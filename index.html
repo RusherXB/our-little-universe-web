@@ -109,6 +109,11 @@
             </button>
           </div>
           <input type="range" id="sensitivity" min="25" max="250" step="5" value="100">
+          <div class="sensitivityLabel volumeLabel">
+            <label for="volumeSlider">Master volume</label>
+            <output for="volumeSlider" id="volumeValue">100%</output>
+          </div>
+          <input type="range" id="volumeSlider" min="0" max="100" step="5" value="100">
           <button id="invertY" aria-pressed="false">Invert vertical look · Off</button>
           <div class="mixOptions">
             <button id="quality" hidden>Graphics · Cinematic</button>

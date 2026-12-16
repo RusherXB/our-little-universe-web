@@ -298,6 +298,26 @@ function setSensitivity(value, save) {
 setSensitivity(settings.sensitivity, false)
 $('sensitivity').addEventListener('input', (event) => setSensitivity(event.target.value, true))
 bind('resetSensitivity', () => setSensitivity(100, true))
+let volume = 100
+try {
+  const savedVol = Number(storage?.getItem('ourLittleUniverse.volume'))
+  if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 100 && storage?.getItem('ourLittleUniverse.volume') !== null)
+    volume = savedVol
+} catch {}
+function setVolume(value, save) {
+  volume = clamp(Number(value), 0, 100)
+  $('volumeSlider').value = String(volume)
+  $('volumeValue').textContent = volume + '%'
+  $('volumeSlider').setAttribute('aria-valuetext', volume + ' percent')
+  sound.setVolume(volume / 100)
+  if (save) {
+    try {
+      storage?.setItem('ourLittleUniverse.volume', String(volume))
+    } catch {}
+  }
+}
+setVolume(volume, false)
+$('volumeSlider').addEventListener('input', (event) => setVolume(event.target.value, true))
 bind('pause', () => openPanel('pauseMenu'))
 bind('mapButton', () => openPanel('atlas'))
 bind('unpin', () => {

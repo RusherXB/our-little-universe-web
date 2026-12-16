@@ -1123,10 +1123,14 @@ noscript {
   align-items: center;
   gap: 9px;
 }
-#sensitivityValue {
+#sensitivityValue,
+#volumeValue {
   margin-left: auto;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+}
+.volumeLabel {
+  margin-top: 11px;
 }
 #resetSensitivity {
   width: 26px;
@@ -1137,14 +1141,16 @@ noscript {
   width: 16px;
   height: 16px;
 }
-#sensitivity {
+#sensitivity,
+#volumeSlider {
   width: 100%;
   margin: 4px 0 0;
   cursor: pointer;
   accent-color: var(--gold);
   touch-action: none;
 }
-#sensitivity:focus-visible {
+#sensitivity:focus-visible,
+#volumeSlider:focus-visible {
   outline: 1px solid var(--gold);
   outline-offset: 4px;
 }
