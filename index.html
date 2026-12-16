@@ -109,12 +109,38 @@
             </button>
           </div>
           <input type="range" id="sensitivity" min="25" max="250" step="5" value="100">
-          <div class="sensitivityLabel volumeLabel">
-            <label for="volumeSlider">Master volume</label>
-            <output for="volumeSlider" id="volumeValue">100%</output>
-          </div>
-          <input type="range" id="volumeSlider" min="0" max="100" step="5" value="100">
           <button id="invertY" aria-pressed="false">Invert vertical look · Off</button>
+          <div class="audioMixer">
+            <div class="mixerHeader">
+              <span>Audio mixer</span>
+              <button id="resetAudio" title="Reset audio defaults" aria-label="Reset audio defaults">Reset Audio Defaults</button>
+            </div>
+            <div class="sliderRow">
+              <label for="audioMaster">Master Volume</label>
+              <output for="audioMaster" id="audioMasterValue">85%</output>
+            </div>
+            <input type="range" id="audioMaster" min="0" max="100" step="1" value="85">
+            <div class="sliderRow">
+              <label for="audioMusic">Music</label>
+              <output for="audioMusic" id="audioMusicValue">80%</output>
+            </div>
+            <input type="range" id="audioMusic" min="0" max="100" step="1" value="80">
+            <div class="sliderRow">
+              <label for="audioWater">Water &amp; Ocean</label>
+              <output for="audioWater" id="audioWaterValue">45%</output>
+            </div>
+            <input type="range" id="audioWater" min="0" max="100" step="1" value="45">
+            <div class="sliderRow">
+              <label for="audioWind">Wind &amp; Ambience</label>
+              <output for="audioWind" id="audioWindValue">60%</output>
+            </div>
+            <input type="range" id="audioWind" min="0" max="100" step="1" value="60">
+            <div class="sliderRow">
+              <label for="audioSfx">SFX &amp; Footsteps</label>
+              <output for="audioSfx" id="audioSfxValue">80%</output>
+            </div>
+            <input type="range" id="audioSfx" min="0" max="100" step="1" value="80">
+          </div>
           <div class="mixOptions">
             <button id="quality" hidden>Graphics · Cinematic</button>
             <button id="music" aria-pressed="true">Music · On</button>

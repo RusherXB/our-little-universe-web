@@ -1089,24 +1089,28 @@ noscript {
   cursor: grabbing;
 }
 #pauseMenu .crest {
-  width: 86px;
-  margin-bottom: 8px;
+  width: 72px;
+  margin-bottom: 6px;
 }
 #pauseMenu .primary {
-  margin-top: 16px;
-}
-#pauseMenu > button:not(.primary) {
   margin-top: 14px;
 }
+#pauseMenu > button:not(.primary) {
+  margin-top: 10px;
+}
+.panel:has(#pauseMenu:not([hidden])) {
+  width: min(92vw, 480px);
+  padding: 32px 34px 26px;
+}
 .preferences {
-  margin: 18px auto;
-  padding: 12px 0 16px;
+  margin: 14px auto;
+  padding: 10px 0 12px;
   border-block: 1px solid #ffdda347;
-  max-width: 305px;
-  font-size: 15px;
+  max-width: 332px;
+  font-size: 14px;
 }
 .preferences button {
-  margin: 12px auto 0;
+  margin: 10px auto 0;
 }
 .mixOptions {
   display: flex;
@@ -1118,19 +1122,48 @@ noscript {
   margin-inline: 0;
   font-size: 14px;
 }
-.sensitivityLabel {
+.sensitivityLabel,
+.sliderRow {
   display: flex;
   align-items: center;
   gap: 9px;
 }
+.sliderRow {
+  font-size: 13px;
+  margin-top: 6px;
+}
 #sensitivityValue,
-#volumeValue {
+.sliderRow output {
   margin-left: auto;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
-.volumeLabel {
-  margin-top: 11px;
+.audioMixer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #ffdda32b;
+  text-align: left;
+}
+.mixerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#resetAudio {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: #fff7dfc4;
+  border-bottom: 1px solid #ffde9359;
+}
+#resetAudio:hover {
+  color: var(--gold);
 }
 #resetSensitivity {
   width: 26px;
@@ -1141,16 +1174,15 @@ noscript {
   width: 16px;
   height: 16px;
 }
-#sensitivity,
-#volumeSlider {
+.preferences input[type='range'] {
   width: 100%;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
+  height: 16px;
   cursor: pointer;
   accent-color: var(--gold);
   touch-action: none;
 }
-#sensitivity:focus-visible,
-#volumeSlider:focus-visible {
+.preferences input[type='range']:focus-visible {
   outline: 1px solid var(--gold);
   outline-offset: 4px;
 }

@@ -298,26 +298,46 @@ function setSensitivity(value, save) {
 setSensitivity(settings.sensitivity, false)
 $('sensitivity').addEventListener('input', (event) => setSensitivity(event.target.value, true))
 bind('resetSensitivity', () => setSensitivity(100, true))
-let volume = 100
-try {
-  const savedVol = Number(storage?.getItem('ourLittleUniverse.volume'))
-  if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 100 && storage?.getItem('ourLittleUniverse.volume') !== null)
-    volume = savedVol
-} catch {}
-function setVolume(value, save) {
-  volume = clamp(Number(value), 0, 100)
-  $('volumeSlider').value = String(volume)
-  $('volumeValue').textContent = volume + '%'
-  $('volumeSlider').setAttribute('aria-valuetext', volume + ' percent')
-  sound.setVolume(volume / 100)
+
+const audioChannels = [
+  ['master', 'audioMaster', 'audioMasterValue', 85],
+  ['music', 'audioMusic', 'audioMusicValue', 80],
+  ['water', 'audioWater', 'audioWaterValue', 45],
+  ['wind', 'audioWind', 'audioWindValue', 60],
+  ['sfx', 'audioSfx', 'audioSfxValue', 80]
+]
+function setAudioChannel(name, sliderId, outputId, value, save) {
+  const pct = Math.round(clamp(Number(value), 0, 100))
+  $(sliderId).value = String(pct)
+  $(outputId).textContent = pct + '%'
+  $(sliderId).setAttribute('aria-valuetext', pct + ' percent')
+  sound.setChannel(name, pct / 100)
   if (save) {
     try {
-      storage?.setItem('ourLittleUniverse.volume', String(volume))
+      storage?.setItem(`ourLittleUniverse.audio.${name}`, String(pct))
     } catch {}
   }
 }
-setVolume(volume, false)
-$('volumeSlider').addEventListener('input', (event) => setVolume(event.target.value, true))
+for (const [name, sliderId, outputId, fallback] of audioChannels) {
+  let initial = fallback
+  try {
+    const raw = storage?.getItem(`ourLittleUniverse.audio.${name}`)
+    if (raw !== null && raw !== undefined && raw !== '') {
+      const parsed = Number(raw)
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) initial = parsed
+    }
+  } catch {}
+  setAudioChannel(name, sliderId, outputId, initial, false)
+  $(sliderId).addEventListener('input', (event) =>
+    setAudioChannel(name, sliderId, outputId, event.target.value, true)
+  )
+}
+bind('resetAudio', () => {
+  const defaults = sound.resetChannels()
+  for (const [name, sliderId, outputId] of audioChannels) {
+    setAudioChannel(name, sliderId, outputId, Math.round(defaults[name] * 100), true)
+  }
+})
 bind('pause', () => openPanel('pauseMenu'))
 bind('mapButton', () => openPanel('atlas'))
 bind('unpin', () => {
