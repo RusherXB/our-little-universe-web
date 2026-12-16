@@ -137,12 +137,14 @@ test('the sail closes automatically on splashdown', () => {
 })
 
 test('a pinned marker only targets uncollected shards', async () => {
-  const { shardAt } = await import('../src/map.js')
+  const { pixel, shardAt } = await import('../src/map.js')
   const map = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 360, height: 360 }) }
   const shard = { x: 10, z: 38, found: false }
-  assert.equal(shardAt(map, 295, 287, [shard]), shard)
+  const cx = 100 + pixel(shard.x) * 0.5
+  const cy = 50 + pixel(shard.z) * 0.5
+  assert.equal(shardAt(map, cx, cy, [shard]), shard)
   shard.found = true
-  assert.equal(shardAt(map, 295, 287, [shard]), undefined)
+  assert.equal(shardAt(map, cx, cy, [shard]), undefined)
 })
 
 test('the compass holds Gull Point throughout the opening walk', () => {

@@ -95,90 +95,131 @@ export function createLook(view) {
 }
 
 export function bindLook(canvas, view, settings, isPlaying) {
-  let pointer = null,
-    mouse = false,
-    locked = false
+  let touchId = null,
+    locked = false,
+    hasLast = false
   let lastX = 0,
     lastY = 0
 
+  function requestLock() {
+    if (!isPlaying() || document.pointerLockElement === canvas) return
+    try {
+      const pending = canvas.requestPointerLock?.()
+      if (pending?.catch) pending.catch(() => {})
+    } catch {}
+  }
+
   function end() {
-    const id = pointer
-    pointer = null
-    mouse = false
+    const id = touchId
+    touchId = null
     locked = false
+    hasLast = false
     if (id !== null && canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id)
     if (document.pointerLockElement === canvas) document.exitPointerLock?.()
     canvas.classList.remove('looking')
   }
+  end.lock = requestLock
+
   function lockChanged() {
     if (document.pointerLockElement === canvas) {
-      // A quick click can finish before the browser grants pointer lock.
-      if (!mouse || !isPlaying()) end()
-      else locked = true
-    } else if (locked) {
-      end()
+      if (!isPlaying()) {
+        document.exitPointerLock?.()
+        locked = false
+      } else {
+        locked = true
+        hasLast = false
+        canvas.classList.add('looking')
+      }
+    } else {
+      locked = false
+      hasLast = false
+      canvas.classList.remove('looking')
     }
   }
   document.addEventListener('pointerlockchange', lockChanged)
-  function begin(e) {
-    // A fresh right press supersedes a missed release outside the window.
-    if (mouse && e.pointerId === pointer && e.button === 2) end()
-    if (!isPlaying() || pointer !== null) return
-    mouse = e.pointerType === 'mouse'
-    if (mouse && e.button !== 2) {
-      mouse = false
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!isPlaying()) return
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      if (touchId !== null) return
+      touchId = e.pointerId
+      lastX = e.clientX
+      lastY = e.clientY
+      hasLast = true
+      try {
+        canvas.setPointerCapture?.(touchId)
+      } catch {}
       return
     }
-    pointer = e.pointerId
-    lastX = e.clientX
-    lastY = e.clientY
-    // Capture also keeps drags usable when pointer lock is unavailable.
-    try {
-      canvas.setPointerCapture?.(pointer)
-    } catch {}
-    if (mouse) {
-      canvas.classList.add('looking')
-      try {
-        canvas.requestPointerLock?.()?.catch?.(() => {})
-      } catch {}
-    }
-  }
-  canvas.addEventListener('pointerdown', begin)
-  // A right drag may start over a HUD button. The left button and touch
-  // still belong to that button, even when the play surface is underneath.
-  window.addEventListener('pointerdown', (e) => {
-    if (e.target !== canvas && e.pointerType === 'mouse' && e.button === 2 && isPlaying()) {
-      e.preventDefault()
-      begin(e)
+    if (e.pointerType === 'mouse' || !e.pointerType) {
+      if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+        lastX = e.clientX
+        lastY = e.clientY
+        hasLast = true
+      }
+      requestLock()
     }
   })
+
   window.addEventListener('pointermove', (e) => {
-    // With another button down, pressing the right button sends a
-    // pointermove with button=2 instead of a second pointerdown.
-    if (pointer === null && e.pointerType === 'mouse' && e.button === 2 && e.buttons & 2 && e.buttons & 5)
-      return begin(e)
-    if (pointer === null || e.pointerId !== pointer) return
-    if (!isPlaying() || (mouse && !(e.buttons & 2))) return end()
-    const relative = mouse && document.pointerLockElement === canvas
-    const dx = relative ? e.movementX : e.clientX - lastX
-    const dy = relative ? e.movementY : e.clientY - lastY
-    lastX = e.clientX
-    lastY = e.clientY
-    view.look.turn(...lookDelta(dx, dy, !mouse, innerHeight, settings))
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      if (touchId === null || e.pointerId !== touchId || !isPlaying()) return
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
+      view.look.turn(...lookDelta(dx, dy, true, innerHeight, settings))
+      return
+    }
+
+    const relative = document.pointerLockElement === canvas
+    if (!isPlaying()) {
+      if (relative) end()
+      else if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+        lastX = e.clientX
+        lastY = e.clientY
+        hasLast = true
+      }
+      return
+    }
+
+    let dx = 0,
+      dy = 0
+    if (relative) {
+      dx = e.movementX || 0
+      dy = e.movementY || 0
+      hasLast = false
+    } else {
+      const cx = e.clientX
+      const cy = e.clientY
+      if (!hasLast) {
+        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+          lastX = cx
+          lastY = cy
+          hasLast = true
+        }
+        dx = e.movementX || 0
+        dy = e.movementY || 0
+      } else {
+        dx = (Number.isFinite(cx) ? cx - lastX : 0) || 0
+        dy = (Number.isFinite(cy) ? cy - lastY : 0) || 0
+        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+          lastX = cx
+          lastY = cy
+        }
+      }
+    }
+    if (dx || dy) view.look.turn(...lookDelta(dx, dy, false, innerHeight, settings))
   })
+
   window.addEventListener('pointerup', (e) => {
-    if (e.pointerId === pointer && (!mouse || e.button === 2 || !(e.buttons & 2))) end()
-  })
-  // With multiple buttons held, pointerup only fires on the last release.
-  window.addEventListener('mouseup', (e) => {
-    if (mouse && e.button === 2) end()
+    if (e.pointerId === touchId) end()
   })
   window.addEventListener('pointercancel', (e) => {
-    if (e.pointerId === pointer) end()
+    if (e.pointerId === touchId) end()
   })
   canvas.addEventListener('lostpointercapture', (e) => {
-    // Successfully locking the mouse also releases its previous capture.
-    if (e.pointerId === pointer && (!mouse || document.pointerLockElement !== canvas)) end()
+    if (e.pointerId === touchId) end()
   })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('contextmenu', (e) => {

@@ -5,6 +5,7 @@ import { createSound } from './sound.js'
 import { drawMap, shardAt } from './map.js'
 import { createHUD } from './hud.js'
 import { bindLook, readLookSettings } from './look.js'
+import { REGIONS, MAP_HALF } from './island.js'
 
 const $ = (id) => document.getElementById(id)
 const { sin, cos, PI, max, min, hypot } = Math
@@ -52,7 +53,18 @@ const hud = createHUD(game, reduced)
 const { tip } = hud
 let mode = 'title',
   panel = '',
-  muted = false
+  muted = false,
+  aerial = false
+const aerialVec = new T.Vector3()
+const aerialLabelNodes = REGIONS.map((region) => {
+  const el = document.createElement('div')
+  el.className = 'aerialRegion'
+  el.textContent = region.name
+  if (region.water) el.dataset.water = '1'
+  if (region.kind === 'new') el.dataset.new = '1'
+  $('aerialLabels').append(el)
+  return { region, el }
+})
 let resolution = 1,
   redraw = true,
   backToPause = false,
@@ -77,7 +89,7 @@ try {
   storage = window.localStorage
 } catch {}
 const settings = readLookSettings(storage)
-const endLook = bindLook(canvas, view, settings, () => mode === 'play' && !panel)
+const endLook = bindLook(canvas, view, settings, () => mode === 'play' && !panel && !aerial)
 function release() {
   keys.clear()
   jump = heldJump = false
@@ -164,7 +176,50 @@ function setFinaleReady(ready) {
   $('win').inert = !ready
   $('lookout').disabled = $('restart').disabled = $('wander').disabled = !ready
 }
+function updateAerialOverlay() {
+  if (!aerial && view.aerial.blend < 0.02) return
+  for (const { region, el } of aerialLabelNodes) {
+    aerialVec.set(region.x, region.y + 3, region.z).project(game.camera)
+    const visible = aerial && aerialVec.z > 0 && aerialVec.z < 1
+    el.hidden = !visible
+    if (visible) {
+      const px = Math.round((aerialVec.x * 0.5 + 0.5) * innerWidth)
+      const py = Math.round((-aerialVec.y * 0.5 + 0.5) * innerHeight)
+      el.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -50%)`
+    }
+  }
+  const p = game.motor.position
+  aerialVec.set(p.x, p.y + 1.5, p.z).project(game.camera)
+  const playerPin = $('aerialPlayer')
+  const showPin = aerial && aerialVec.z > 0 && aerialVec.z < 1
+  playerPin.hidden = !showPin
+  if (showPin) {
+    const px = Math.round((aerialVec.x * 0.5 + 0.5) * innerWidth)
+    const py = Math.round((-aerialVec.y * 0.5 + 0.5) * innerHeight)
+    playerPin.style.transform = `translate3d(${px}px, ${py}px, 0) rotate(${game.motor.heading}rad)`
+  }
+}
+function setAerial(open, relock = true) {
+  const next = Boolean(open)
+  if (next && mode !== 'play') return
+  if (next === aerial) return
+  if (next) {
+    release()
+    aerial = true
+    document.body.dataset.aerial = '1'
+    $('aerialOverlay').hidden = false
+    game.setAerial(true, true)
+    updateAerialOverlay()
+  } else {
+    aerial = false
+    delete document.body.dataset.aerial
+    $('aerialOverlay').hidden = true
+    game.setAerial(false)
+    if (relock && mode === 'play' && !panel) endLook.lock()
+  }
+}
 function openPanel(next) {
+  if (next && aerial) setAerial(false, false)
   release()
   sound.setPaused(mode === 'title' || (next !== '' && next !== 'win'))
   backToPause = panel === 'pauseMenu' && next === 'instructions'
@@ -180,6 +235,8 @@ function openPanel(next) {
     $('sheet').setAttribute('aria-labelledby', panel + 'Title')
     document.querySelector('.panel').scrollTop = 0
     $('sheet').focus?.({ preventScroll: true })
+  } else if (mode === 'play' && !aerial) {
+    endLook.lock()
   }
 }
 function closePanel() {
@@ -189,6 +246,7 @@ function closePanel() {
 }
 function enter(fresh, resuming = false) {
   sound.start()
+  if (aerial) setAerial(false, false)
   if (fresh) game.reset()
   if (mode === 'won' || resuming) fadeScene()
   mode = 'play'
@@ -200,6 +258,7 @@ function enter(fresh, resuming = false) {
   else tip('The light of Our Little Universe is restored')
 }
 function home() {
+  if (aerial) setAerial(false, false)
   fadeScene()
   canContinue = true
   $('begin').querySelector('span').textContent = 'Continue journey'
@@ -215,7 +274,7 @@ function toggleMute() {
   $('mute')
     .querySelector('use')
     .setAttribute('href', muted ? '#silent' : '#volume')
-  $('mute').title = muted ? 'Unmute (M)' : 'Mute (M)'
+  $('mute').title = muted ? 'Unmute sound' : 'Mute sound'
   $('mute').setAttribute('aria-label', $('mute').title)
 }
 async function fullscreen() {
@@ -341,6 +400,7 @@ bind('resetAudio', () => {
 })
 bind('pause', () => openPanel('pauseMenu'))
 bind('mapButton', () => openPanel('atlas'))
+bind('aerialButton', () => setAerial(!aerial))
 bind('unpin', () => {
   navigation.pin(null)
   refreshMap()
@@ -372,22 +432,74 @@ document.querySelector('.dismiss').onclick = closePanel
 $('sheet').addEventListener('click', (e) => {
   if (e.target === $('sheet') && mode !== 'won') closePanel()
 })
+let aerialDragId = null,
+  aerialDragX = 0,
+  aerialDragY = 0
+const aerialOverlay = $('aerialOverlay')
+aerialOverlay.addEventListener('pointerdown', (e) => {
+  if (!aerial || aerialDragId !== null) return
+  aerialDragId = e.pointerId
+  aerialDragX = e.clientX
+  aerialDragY = e.clientY
+  aerialOverlay.classList.add('dragging')
+  try {
+    aerialOverlay.setPointerCapture?.(aerialDragId)
+  } catch {}
+})
+aerialOverlay.addEventListener('pointermove', (e) => {
+  if (!aerial || e.pointerId !== aerialDragId) return
+  const dx = e.clientX - aerialDragX
+  const dy = e.clientY - aerialDragY
+  aerialDragX = e.clientX
+  aerialDragY = e.clientY
+  const spanScale = (view.aerial.zoom * 1.05) / max(400, innerHeight)
+  const limit = MAP_HALF - 16
+  view.aerial.panX = clamp(view.aerial.panX - dx * spanScale, -limit, limit)
+  view.aerial.panZ = clamp(view.aerial.panZ - dy * spanScale, -limit, limit)
+})
+const endAerialDrag = (e) => {
+  if (e.pointerId !== aerialDragId) return
+  aerialDragId = null
+  aerialOverlay.classList.remove('dragging')
+}
+aerialOverlay.addEventListener('pointerup', endAerialDrag)
+aerialOverlay.addEventListener('pointercancel', endAerialDrag)
+aerialOverlay.addEventListener('lostpointercapture', endAerialDrag)
+aerialOverlay.addEventListener('contextmenu', (e) => e.preventDefault())
+aerialOverlay.addEventListener(
+  'wheel',
+  (e) => {
+    if (!aerial || e.ctrlKey) return
+    e.preventDefault()
+    const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1)
+    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.14, 105, 480)
+  },
+  { passive: false }
+)
+
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   const k = e.code
   if (k === 'Escape') {
     e.preventDefault()
     if (e.repeat) return
-    if (panel) closePanel()
+    if (aerial) setAerial(false, true)
+    else if (panel) closePanel()
     else if (mode === 'play') openPanel('pauseMenu')
     return
   }
-  if (!e.repeat && k === 'KeyM') toggleMute()
+  if (!e.repeat && k === 'KeyM' && mode === 'play' && (!panel || panel === 'atlas')) {
+    e.preventDefault()
+    if (panel === 'atlas') openPanel('')
+    setAerial(!aerial)
+    return
+  }
   if (!e.repeat && k === 'KeyF') fullscreen()
   if (!e.repeat && k === 'KeyH' && mode !== 'won')
     return panel === 'instructions' ? closePanel() : openPanel('instructions')
   if (k === 'Tab' && mode === 'play' && (!panel || panel === 'atlas')) {
     e.preventDefault()
+    if (aerial) setAerial(false, false)
     if (!e.repeat) openPanel(panel ? '' : 'atlas')
     return
   }
@@ -433,7 +545,7 @@ window.addEventListener('keydown', (e) => {
       return
     }
   }
-  if (panel || mode !== 'play') return
+  if (panel || aerial || mode !== 'play') return
   if (!e.repeat && k === 'Enter' && game.atEntrance && game.restored) return visitLookout()
   if (!e.repeat && k === 'KeyG') faceShard()
   if (!e.repeat && k === 'KeyP') document.body.classList.toggle('clean')
@@ -494,7 +606,10 @@ function loop(now) {
     const paused = panel && mode !== 'won'
     const input = readInput()
     game.render(paused ? 0 : dt, mode, input)
-    if (mode === 'play') hud.update(paused ? 0 : dt, input)
+    if (mode === 'play') {
+      hud.update(paused ? 0 : dt, input)
+      updateAerialOverlay()
+    }
     if (mode === 'won' && game.finaleReady && $('win').inert) setFinaleReady(true)
     if (!started && (game.ready || now > 4500)) {
       started = true

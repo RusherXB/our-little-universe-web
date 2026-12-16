@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { wrap } from './motion.js'
+import { MAP_HALF } from './island.js'
 
 const { PI, abs, atan, atan2, hypot, tan, min, max } = Math
 const { clamp, smoothstep } = MathUtils
@@ -108,7 +109,7 @@ export function createHUD(game, reduced) {
     // Keep a small sighting mark above the destination when the terrain
     // hides it. At close range the physical floating crystal takes over.
     aim.set(goal.x, goal.y + 2.7, goal.z).project(camera)
-    const show = range > 11 && aim.z < 1 && aim.z > 0 && abs(aim.x) < 0.95 && abs(offset) < 1.55
+    const show = !view.aerial.active && view.aerial.blend < 0.08 && range > 11 && aim.z < 1 && aim.z > 0 && abs(aim.x) < 0.95 && abs(offset) < 1.55
     const mark = $('sighting')
     mark.hidden = !show
     if (show) {
@@ -142,7 +143,7 @@ export function createHUD(game, reduced) {
     else if (game.atEntrance && game.restored)
       cue = coarse ? 'Visit the lookout from the pause menu' : 'Enter  ·  Climb to the lookout'
     else if (game.atEntrance && goal) cue = 'Light the beacon to open the lookout'
-    else if (hypot(p.x, p.z) > 119) cue = 'Open sea  ·  Turn back toward the island'
+    else if (hypot(p.x, p.z) > MAP_HALF - 1) cue = 'Open sea  ·  Turn back toward the island'
     else if (motor.gliding && goal && p.y - goal.y > 4.25 && hypot(p.x - goal.x, p.z - goal.z) < 14)
       cue = coarse ? 'Release jump to descend toward the shard' : 'Shard below  ·  Release Space to descend'
     else if (flight > 0.36 && flight < 5.6)

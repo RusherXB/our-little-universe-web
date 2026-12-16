@@ -1,11 +1,12 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { trails } from './island.js'
+import { trails, MAP_HALF, BRIDGE_SPECS, PIER_SPECS, HIGH_WINDMILL_SITE } from './island.js'
 
 const { max, min, abs, sin, cos, PI } = Math
 const size = 720,
-  half = size / 2,
-  scale = 3
-const pixel = (x) => half + x * scale
+  half = size / 2
+export const scale = half / MAP_HALF
+export const pixel = (x) => half + x * scale
+export const worldCoord = (u) => (u - half) / scale
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (t) => max(0, min(t, 1))
 const sea = '#153942',
@@ -199,17 +200,72 @@ function frame(c) {
   }
   c.restore()
   compass(c, 614, 108)
-  // Twenty-five metres on the ground, five divisions of five metres.
+  // Fifty metres on the ground, five divisions of ten metres.
+  const barW = 50 * scale
+  const stepW = barW / 5
   c.fillStyle = paper
   c.textAlign = 'center'
   c.font = '18px Georgia, serif'
-  c.fillText('25 m', 93, 630)
+  c.fillText('50 m', 55 + barW / 2, 630)
   for (let j = 0; j < 5; j++) {
     c.fillStyle = j % 2 ? sea : paper
-    c.fillRect(55 + j * 15, 640, 15, 6)
+    c.fillRect(55 + j * stepW, 640, stepW, 6)
   }
   c.strokeStyle = paper
-  c.strokeRect(55, 640, 75, 6)
+  c.strokeRect(55, 640, barW, 6)
+}
+
+function structures(c) {
+  c.save()
+  c.lineCap = 'round'
+  // Wooden piers
+  for (const p of PIER_SPECS) {
+    c.strokeStyle = '#6f422d'
+    c.lineWidth = 6
+    c.beginPath()
+    c.moveTo(pixel(p.x), pixel(p.z))
+    c.lineTo(pixel(p.x + p.dx * p.length), pixel(p.z + p.dz * p.length))
+    c.stroke()
+    c.strokeStyle = '#e8c48b'
+    c.lineWidth = 3
+    c.stroke()
+  }
+  // Twin stone bridges
+  for (const b of BRIDGE_SPECS) {
+    c.strokeStyle = '#243e42'
+    c.lineWidth = 8.5
+    c.beginPath()
+    c.moveTo(pixel(b.ax), pixel(b.az))
+    c.lineTo(pixel(b.bx), pixel(b.bz))
+    c.stroke()
+    c.strokeStyle = '#f3dfba'
+    c.lineWidth = 4.5
+    c.stroke()
+  }
+  // Windmill markers at Windmill Ridge & High Windmill Plateau
+  for (const [wx, wz] of [
+    [-43, -51.5],
+    [HIGH_WINDMILL_SITE.x, HIGH_WINDMILL_SITE.z]
+  ]) {
+    c.save()
+    c.translate(pixel(wx), pixel(wz))
+    circle(c, 0, 0, 6, '#f6e7c6', sea, 2.2)
+    for (let i = 0; i < 4; i++) {
+      const a = (i * PI) / 2 + 0.45
+      polygon(
+        c,
+        [
+          [0, 0],
+          [cos(a) * 9, sin(a) * 9]
+        ],
+        null,
+        sea,
+        2
+      )
+    }
+    c.restore()
+  }
+  c.restore()
 }
 
 function trailLines(c) {
@@ -235,6 +291,7 @@ function trailLines(c) {
 function lighthouse(c) {
   c.save()
   c.translate(pixel(26), pixel(-19))
+  c.scale(0.84, 0.84)
   c.lineJoin = 'round'
   c.strokeStyle = sea
   c.lineWidth = 2.7
@@ -312,25 +369,31 @@ function lighthouse(c) {
 
 function labels(c) {
   c.save()
-  c.font = 'italic 21px Georgia, serif'
   c.textAlign = 'center'
   c.lineJoin = 'round'
   c.lineWidth = 4.5
   const names = [
-    ['Sunward Hill', 405, 556],
-    ['Shell Beach', 184, 569, true],
-    ['North Pass', 316, 188],
-    ['Dawn Peak', 453, 171],
-    ['East Haven', 611, 454, true],
-    ['Foxglove', 497, 482],
-    ['Gull Point', 315, 380, true],
-    ['Lighthouse', 520, 311]
+    ['Sunward Hill', 11, 66, false, true],
+    ['Shell Beach', -56, 72, true, false],
+    ['North Pass', -15, -63, false, false],
+    ['Dawn Peak', 49, -62, false, false],
+    ['East Haven', 96, 17, true, true],
+    ['Foxglove', 43, 45, false, false],
+    ['Gull Point', -10, 0, true, false],
+    ['Lighthouse', 52, -18, false, true],
+    ['Windmill Ridge', -48, -68, false, true],
+    ['Whispering Birch Grove', -94, -108, false, true],
+    ['Starlight Lagoon', 105, 139, true, true],
+    ['Misty Crag Overlook', -126, 56, false, true]
   ]
-  for (const [text, x, y, water] of names) {
+  for (const [text, wx, wz, water, major] of names) {
+    c.font = major ? 'italic bold 16px Georgia, serif' : 'italic 14px Georgia, serif'
+    const px = pixel(wx),
+      py = pixel(wz)
     c.fillStyle = water ? '#ffeecc' : ink
-    c.strokeStyle = water ? 'rgba(19,59,68,.8)' : 'rgba(239,228,181,.73)'
-    c.strokeText(text, x, y)
-    c.fillText(text, x, y)
+    c.strokeStyle = water ? 'rgba(19,59,68,.84)' : 'rgba(239,228,181,.78)'
+    c.strokeText(text, px, py)
+    c.fillText(text, px, py)
   }
   c.restore()
 }
@@ -338,6 +401,7 @@ function labels(c) {
 function pin(c, x, z, found) {
   c.save()
   c.translate(pixel(x), pixel(z))
+  c.scale(0.84, 0.84)
   c.lineJoin = 'round'
   if (found) {
     circle(c, 0, 0, 10, ink, paper, 2)
@@ -406,6 +470,7 @@ export function drawMap(canvas, height, shards, player, yaw, tracked = null, tar
     const map = plate.getContext('2d')
     topography(map, height)
     trailLines(map)
+    structures(map)
     frame(map)
     labels(map)
     lighthouse(map)
@@ -424,19 +489,20 @@ export function drawMap(canvas, height, shards, player, yaw, tracked = null, tar
     c.lineTo(pixel(tracked.x), pixel(tracked.z))
     c.stroke()
     c.setLineDash([])
-    circle(c, pixel(tracked.x), pixel(tracked.z), 24, null, '#fffae1', 3)
+    circle(c, pixel(tracked.x), pixel(tracked.z), 20, null, '#fffae1', 2.8)
     c.restore()
   } else if (target) {
     c.save()
     c.shadowColor = '#234739'
     c.shadowBlur = 3
-    circle(c, pixel(target.x), pixel(target.z), 24, null, '#fffae1', 3)
+    circle(c, pixel(target.x), pixel(target.z), 20, null, '#fffae1', 2.8)
     c.restore()
   }
   for (const shard of shards) pin(c, shard.x, shard.z, shard.found)
   c.save()
   c.translate(min(690, max(30, pixel(player.x))), min(690, max(30, pixel(player.z))))
   c.rotate(yaw)
+  c.scale(0.84, 0.84)
   c.lineJoin = 'round'
   c.shadowColor = 'rgba(0,28,43,.48)'
   c.shadowBlur = 6

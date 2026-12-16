@@ -1,13 +1,25 @@
 import * as THREE from 'three'
 import { createFoliageMaterials, loadQuaterniusFoliage } from './foliage.js'
 
-const { sin, cos, sqrt, floor, hypot, min, max, PI } = Math
+const { sin, cos, sqrt, floor, hypot, min, max, abs, PI } = Math
 const TAU = 2 * PI
 const clamp = (v) => min(1, max(0, v))
 const mix = (a, b, t) => a + t * (b - a)
 function ease(t) {
   t = clamp(t)
   return t * t * (3 - 2 * t)
+}
+// Quintic C2 smootherstep for crease-free terrain transitions.
+function sstep(t) {
+  t = clamp(t)
+  return t * t * t * (t * (t * 6 - 15) + 10)
+}
+function smaxC2(a, b, k) {
+  const h = max(k - abs(a - b), 0) / k
+  return max(a, b) + h * h * h * k * (1 / 6)
+}
+function sminC2(a, b, k) {
+  return -smaxC2(-a, -b, k)
 }
 function hash(x, z) {
   let n = Math.imul(x, 1597334677) ^ Math.imul(z, 3812015801)
@@ -17,51 +29,199 @@ function hash(x, z) {
 function noise(x, z) {
   const a = floor(x),
     b = floor(z),
-    u = ease(x - a),
-    v = ease(z - b)
+    u = sstep(x - a),
+    v = sstep(z - b)
   return mix(mix(hash(a, b), hash(a + 1, b), u), mix(hash(a, b + 1), hash(a + 1, b + 1), u), v) * 2 - 1
 }
 
-// A warped coastline cut by a deep west-facing inlet. Vary the profile
-// between cliff and beach independently of the shape of the waterline.
-function surface(x, z) {
+export const WATER_LEVEL = 0
+export const WORLD_HALF = 192
+export const MAP_HALF = 186
+export const SEA_HALF = 216
+export const SEA_SPAN = SEA_HALF * 2
+export const SWIM_BOUND = 188
+
+export const REGIONS = [
+  { name: 'Sunward Hill', x: 10, z: 62, y: 12.2, kind: 'core' },
+  { name: 'East Haven', x: 68, z: 16, y: 8.5, kind: 'core' },
+  { name: 'Windmill Ridge', x: -41, z: -53, y: 15.5, kind: 'core' },
+  { name: 'Whispering Birch Grove', x: -92, z: -86, y: 13.5, kind: 'new' },
+  { name: 'Starlight Lagoon', x: 102, z: 92, y: 2.2, kind: 'new', water: true },
+  { name: 'Misty Crag Overlook', x: -124, z: 34, y: 22.8, kind: 'new' }
+]
+
+export const BRIDGE_SPECS = [
+  { id: 'west-lagoon', ax: 66, az: 98, bx: 88, bz: 114, width: 3.4, archRise: 1.75 },
+  { id: 'east-lagoon', ax: 118, az: 110, bx: 136, bz: 86, width: 3.4, archRise: 1.75 }
+]
+
+export const PIER_SPECS = [
+  { id: 'north-pier', x: 92, z: 72, dx: 0.35, dz: 0.936, length: 12, width: 2.8, deckY: 0.92 },
+  { id: 'east-pier', x: 119, z: 79, dx: -0.92, dz: 0.39, length: 10, width: 2.6, deckY: 0.92 }
+]
+
+export const GLIDE_DECK_SPEC = {
+  x: -117,
+  z: 34,
+  yaw: Math.atan2(143, 53),
+  length: 12,
+  width: 3.2,
+  level: 21.12
+}
+
+export const GROVE_ARCHES = [
+  { x: -72, z: -70, angle: 0.72 },
+  { x: -114, z: -94, angle: -0.45 }
+]
+
+export const HIGH_WINDMILL_SITE = { x: -136, z: 24 }
+export const LAGOON_COTTAGE_SITE = { x: 108, z: 58, angle: -0.58 }
+
+const hillAt = (x, z, a, b, w, h) => Math.exp(-((x - a) ** 2 / (w * w) + (z - b) ** 2 / (h * h)))
+
+// Original island core preserved smoothly so Sunward Hill, Lighthouse, East Haven,
+// Windmill Ridge, and all 7 Sun Shard routes remain intact.
+function coreSurface(x, z) {
   const crag = 7 * noise(x * 0.08, z * 0.08) + 2.7 * noise(x * 0.18, z * 0.18) + noise(x * 0.48, z * 0.48)
   const sea = 93 - hypot(x * 0.98, z) + 15 * noise(x * 0.032 + 3, z * 0.032) + crag
   const bay = (hypot((x + 62) / 66, (z - 5) / 35) - 1) * 42 + crag * 0.6
   const d = min(sea, bay)
   if (d < -12) return -7
-  const hill = (a, b, w, h) => Math.exp(-((x - a) ** 2 / (w * w) + (z - b) ** 2 / (h * h)))
-  const headland = hill(24, -21, 22, 24)
-  const lookout = hill(7, 54, 24, 14)
+  const headland = hillAt(x, z, 24, -21, 22, 24)
+  const lookout = hillAt(x, z, 7, 54, 24, 14)
   const coast = clamp(
     0.4 +
       0.8 * noise(x * 0.023 - 1, z * 0.023 + 8) +
       headland * 1.7 -
-      hill(-45, 56, 24, 15) -
-      hill(74, 18, 17, 32)
+      hillAt(x, z, -45, 56, 24, 15) -
+      hillAt(x, z, 74, 18, 17, 32)
   )
   const base =
     5 +
     12 * headland +
     8 * lookout +
-    16 * hill(29, -56, 34, 19) +
-    8 * hill(59, 45, 18, 27) +
-    11 * hill(-41, -56, 18, 23) +
-    6 * hill(-17, 62, 18, 18) +
+    16 * hillAt(x, z, 29, -56, 34, 19) +
+    8 * hillAt(x, z, 59, 45, 18, 27) +
+    11 * hillAt(x, z, -41, -56, 18, 23) +
+    6 * hillAt(x, z, -17, 62, 18, 18) +
     3 * noise(x * 0.055, z * 0.055) +
     1.1 * noise(x * 0.11, z * 0.11) +
     crag * 0.09
   const sand = d * 0.19 + max(0, d - 7) * 0.43
-  const rock = base * ease((d + 2) / 12) + min(d, 0) * 0.67
+  const rock = base * sstep((d + 2) / 12) + min(d, 0) * 0.67
   let y = mix(min(base, sand), rock, coast) + 0.11 * noise(x * 0.64, z * 0.64)
-  y *= 1 - 0.58 * hill(-20, -48, 14, 23)
-  y = mix(y, 18, ease((14 - hypot(x - 26, z + 19)) / 7))
-  y = mix(y, 11.7 + 0.065 * (z - 49), ease((10 - hypot(x - 8, z - 49)) / 8))
+  y *= 1 - 0.58 * hillAt(x, z, -20, -48, 14, 23)
+  y = mix(y, 18, sstep((14 - hypot(x - 26, z + 19)) / 7))
+  y = mix(y, 11.7 + 0.065 * (z - 49), sstep((10 - hypot(x - 8, z - 49)) / 8))
   return max(y, -7)
 }
 
-const HALF = 120,
-  STEP = 0.8,
+// Sculpted C2-continuous signed-distance expansion adding 3 interconnected regions:
+// 1. Whispering Birch & Autumn Grove (NW Highland)
+// 2. Starlight Lagoon & Twin Stone Bridges (SE Coast)
+// 3. Misty Crag Overlook & High Windmill Plateau (W Summit)
+function regionSurface(x, z) {
+  const warp = 10 * noise(x * 0.026 + 7.1, z * 0.026 - 4.3) + 2.2 * noise(x * 0.05, z * 0.05)
+  const roll = 2.6 * noise(x * 0.045 - 2, z * 0.045 + 5) + 0.9 * noise(x * 0.11, z * 0.11) + 0.1 * noise(x * 0.52, z * 0.52)
+
+  // Distance fields (> 0 = land) for the three outer peninsulas and smooth links (~2.3x island area).
+  const nwGrove = (1 - hypot((x + 94) / 74, (z + 88) / 60)) * 62 + warp * 0.85
+  const nwNeck = (1 - hypot((x + 56) / 34, (z + 64) / 26)) * 30 + warp * 0.4
+  const westArm = (1 - hypot((x + 136) / 30, (z + 20) / 64)) * 32 + warp * 0.55
+
+  const wCrag = (1 - hypot((x + 126) / 54, (z - 36) / 58)) * 54 + warp * 0.72
+  const wNeck = (1 - hypot((x + 76) / 38, (z - 58) / 25)) * 26 + warp * 0.35
+
+  const seBody = (1 - hypot((x - 94) / 72, (z - 76) / 60)) * 62 + warp * 0.8
+  const seLink = (1 - hypot((x - 58) / 40, (z - 56) / 32)) * 32 + warp * 0.4
+  const seIslet = (1 - hypot((x - 104) / 34, (z - 120) / 21)) * 25 + warp * 0.35
+  const seHeadland = (1 - hypot((x - 138) / 28, (z - 76) / 36)) * 28 + warp * 0.38
+
+  const dNw = smaxC2(smaxC2(nwGrove, nwNeck, 14), westArm, 16)
+  const dW = smaxC2(wCrag, wNeck, 14)
+  const dSe = smaxC2(smaxC2(smaxC2(seBody, seLink, 14), seIslet, 12), seHeadland, 12)
+  const outerD = smaxC2(smaxC2(dNw, dW, 18), dSe, 18)
+
+  if (outerD < -14) return -7
+
+  // Ensure dry ground support pads beneath both ends of the twin lagoon bridges and pier starts.
+  const bridgeEnds = max(
+    (1 - hypot((x - 65) / 11, (z - 98) / 11)) * 11,
+    (1 - hypot((x - 89) / 11, (z - 116) / 11)) * 11,
+    (1 - hypot((x - 118) / 11, (z - 112) / 11)) * 11,
+    (1 - hypot((x - 138) / 12, (z - 86) / 12)) * 11
+  )
+  let d = smaxC2(outerD, bridgeEnds, 4)
+
+  // Carve Starlight Lagoon & two narrow tidal channels passing cleanly under mid-spans.
+  const lx = (x - 102) * 0.94 + (z - 92) * 0.34
+  const lz = -(x - 102) * 0.34 + (z - 92) * 0.94
+  const lagoonPool = (hypot(lx / 23, lz / 16.5) - 1) * 18 + noise(x * 0.09, z * 0.09) * 1.1
+  // Channel 1 passes through midpoint (77, 106) toward SW open sea.
+  const c1u = (x - 77) * 0.809 + (z - 106) * 0.588 // along bridge axis -> +/- 13.6 at bridge ends
+  const c1v = -(x - 77) * 0.588 + (z - 106) * 0.809 // along tidal flow
+  const wInlet = (hypot(c1u / 6.2, c1v / 26) - 1) * 12
+  // Channel 2 passes through midpoint (127, 98) toward SE open sea.
+  const c2u = (x - 127) * 0.6 - (z - 98) * 0.8 // along bridge axis -> +/- 15.0 at bridge ends
+  const c2v = (x - 127) * 0.8 + (z - 98) * 0.6 // along tidal flow
+  const eInlet = (hypot(c2u / 6.2, c2v / 28) - 1) * 12
+  const waterCut = sminC2(sminC2(lagoonPool, wInlet, 3.5), eInlet, 3.5)
+  d = sminC2(d, waterCut, 3.5)
+
+  // Region target heights: rolling NW highland, low sandy SE lagoon, terraced W summit.
+  const hNw = 8.5 + 5.2 * hillAt(x, z, -96, -92, 46, 38) + 3.2 * hillAt(x, z, -124, -68, 28, 28) + roll
+  const hW = 9.5 + 11.8 * hillAt(x, z, -124, 34, 36, 36) + 3.4 * hillAt(x, z, -134, -22, 22, 34) + roll * 0.85
+  const hSe =
+    3.1 +
+    5.2 * hillAt(x, z, 96, 48, 32, 22) +
+    3.2 * hillAt(x, z, 138, 74, 22, 28) +
+    2.6 * hillAt(x, z, 103, 121, 26, 15) +
+    2.2 * hillAt(x, z, 65, 98, 12, 12) +
+    roll * 0.45
+
+  const wNw = hillAt(x, z, -100, -80, 68, 56) + hillAt(x, z, -134, -24, 34, 48) * 0.75
+  const wWest = hillAt(x, z, -124, 34, 48, 54)
+  const wSe = hillAt(x, z, 98, 82, 68, 58) + 0.08
+  const targetBase = (hNw * wNw + hW * wWest + hSe * wSe) / (wNw + wWest + wSe)
+
+  // Sandy crescent profile around Starlight Lagoon, firmer smooth coastal bluffs on NW/W.
+  const sandyZone = clamp(sstep((2.5 - waterCut) / 10) + sstep((x - 50) / 30) * sstep((z - 40) / 30) * 0.8)
+  const sandSlope = d * 0.22 + max(0, d - 9) * 0.28
+  const bluff = targetBase * sstep((d + 3.5) / 22) + min(d, 0) * 0.52
+  let y = mix(bluff, min(targetBase, sandSlope), sandyZone)
+
+  // Smooth C2 terraces for the scenic Birch clearing, Misty Crag summit, High Windmill, and bridge abutments.
+  y = mix(y, 12.6, 0.72 * sstep((18 - hypot(x + 92, z + 86)) / 10))
+  y = mix(y, 21.5, 0.88 * sstep((17 - hypot(x + 124, z - 34)) / 10))
+  y = mix(y, 21.2, 0.65 * sstep((11 - hypot(x + 136, z - 24)) / 6))
+  for (const [bx, bz, bh] of [
+    [66, 98, 1.55],
+    [88, 114, 1.55],
+    [118, 110, 1.45],
+    [136, 86, 1.55]
+  ]) {
+    y = mix(y, bh, 0.88 * sstep((10 - hypot(x - bx, z - bz)) / 5.5))
+  }
+  // Keep lagoon & channels smoothly submerged around -2.6m (zero cliffs underwater!).
+  const lagoonFloor = sstep((2.5 - waterCut) / 5) * sstep((outerD + 4) / 10)
+  y = mix(y, max(-2.6, -0.35 + d * 0.34), lagoonFloor)
+
+  return max(y, -7)
+}
+
+function surface(x, z) {
+  const c = coreSurface(x, z)
+  const r = regionSurface(x, z)
+  // Protect the iconic core island (Sunward Hill, Lighthouse, 7 shards, inlet glide)
+  // from accidental lifts inside the central bay and south beach corridor.
+  const protect = sstep((1 - hypot((x + 28) / 56, (z - 4) / 38)) * 2.5)
+  const ext = mix(r, -7, protect)
+  if (c <= -6.99 && ext <= -6.99) return -7
+  return smaxC2(c, ext, 1.85)
+}
+
+const HALF = WORLD_HALF,
+  STEP = 0.96,
   N = (HALF * 2) / STEP + 1
 const heights = new Float32Array(N * N)
 for (let i = 0; i < N * N; i++) heights[i] = surface((i % N) * STEP - HALF, floor(i / N) * STEP - HALF)
@@ -82,6 +242,7 @@ export function height(x, z) {
 // Bake the distance to each footpath once. This also lets scattered objects
 // follow precisely the same route as the color on the terrain.
 export const trails = [
+  // Trail 0: Shell Beach -> Sunward Hill -> Gull Point -> Lighthouse
   [
     [-47, 56],
     [-38, 60],
@@ -103,6 +264,7 @@ export const trails = [
     [32, -16],
     [26, -19]
   ],
+  // Trail 1: Core cross-island ridge -> Foxglove -> East Haven -> Dawn Peak -> North Pass -> Windmill Ridge
   [
     [17, 20],
     [24, 25],
@@ -123,6 +285,7 @@ export const trails = [
     [-27, -51],
     [-36, -50]
   ],
+  // Trail 2: North Pass -> Lighthouse
   [
     [0, -48],
     [7, -38],
@@ -130,11 +293,65 @@ export const trails = [
     [24, -31],
     [26, -19]
   ],
+  // Trail 3: Lighthouse -> East Cottage
   [
     [26, -19],
     [37, -23],
     [46, -20],
     [56, -20]
+  ],
+  // Trail 4: Whispering Birch & Autumn Grove (NW Highland -> Western Ridge Arm)
+  [
+    [-36, -50],
+    [-49, -56],
+    [-61, -63],
+    [-72, -70],
+    [-84, -79],
+    [-95, -87],
+    [-112, -93],
+    [-128, -82],
+    [-136, -60],
+    [-136, -32],
+    [-134, -4],
+    [-131, 18]
+  ],
+  // Trail 5: Starlight Lagoon & Twin Stone Bridges Loop (SE Coast)
+  [
+    [61, 24],
+    [67, 38],
+    [72, 54],
+    [78, 68],
+    [92, 72],
+    [108, 66],
+    [122, 66],
+    [134, 74],
+    [136, 86],
+    [118, 110],
+    [103, 120],
+    [88, 114],
+    [66, 98],
+    [63, 84],
+    [72, 68],
+    [52, 60],
+    [38, 44],
+    [42, 28]
+  ],
+  // Trail 6: Misty Crag Overlook Switchback (Shell Beach -> Summit Plateau & Gliding Deck)
+  [
+    [-47, 56],
+    [-62, 58],
+    [-78, 62],
+    [-98, 66],
+    [-118, 62],
+    [-134, 52],
+    [-136, 36],
+    [-131, 18]
+  ],
+  // Trail 7: Summit spur to panoramic gliding deck
+  [
+    [-136, 36],
+    [-126, 34],
+    [-117, 34]
   ]
 ]
 const clearings = [
@@ -150,7 +367,22 @@ const clearings = [
   [56, -20, 3],
   [-36, -50, 3],
   [-13, 54, 3],
-  [17, 20, 3]
+  [17, 20, 3],
+  // New regional clearings for landmarks, arches, bridges, piers, and overlook deck.
+  [-92, -86, 6.2],
+  [-72, -70, 4.5],
+  [-114, -94, 4.5],
+  [-124, 34, 6.0],
+  [-136, 24, 5.2],
+  [-108, 34, 5.5],
+  [108, 58, 6.5],
+  [92, 72, 4.8],
+  [119, 79, 4.6],
+  [66, 98, 4.8],
+  [88, 114, 4.8],
+  [118, 110, 4.8],
+  [136, 86, 4.8],
+  [103, 120, 4.8]
 ]
 
 // Small terraces give each sun shard a gentle landing, with a blended
@@ -161,6 +393,7 @@ for (const [x, z] of clearings.slice(2, 9)) {
     row = floor((z + HALF) / STEP)
   for (let i = col - 6; i <= col + 6; i++)
     for (let j = row - 6; j <= row + 6; j++) {
+      if (i < 0 || j < 0 || i >= N || j >= N) continue
       const d = hypot(i * STEP - HALF - x, j * STEP - HALF - z)
       heights[i + j * N] = mix(heights[i + j * N], h, 0.9 * ease((4.7 - d) / 3.35))
     }
@@ -172,8 +405,8 @@ function bakeTrails() {
     for (const { x, z } of curve.getPoints(waypoints.length * 45)) {
       const u = (x + HALF) / STEP,
         v = (z + HALF) / STEP
-      for (let j = floor(v) - 7; j <= v + 7; j++)
-        for (let i = floor(u) - 7; i <= u + 7; i++) {
+      for (let j = max(0, floor(v) - 7); j <= min(N - 1, v + 7); j++)
+        for (let i = max(0, floor(u) - 7); i <= min(N - 1, u + 7); i++) {
           const d = (u - i) ** 2 + (v - j) ** 2
           const k = i + j * N
           if (d * STEP * STEP < trailMap[k] ** 2) trailMap[k] = sqrt(d) * STEP
@@ -181,22 +414,55 @@ function bakeTrails() {
     }
   }
 }
-function path(x, z) {
+export function pathDistance(x, z) {
   const u = (x + HALF) / STEP,
-    v = (z + HALF) / STEP,
-    i = floor(u) + floor(v) * N
+    v = (z + HALF) / STEP
+  if (u < 0 || v < 0 || u >= N - 1 || v >= N - 1) return 8
+  const i = floor(u) + floor(v) * N
   return (
     mix(mix(trailMap[i], trailMap[i + 1], u % 1), mix(trailMap[i + N], trailMap[i + N + 1], u % 1), v % 1) +
     0.24 * noise(x * 0.74, z * 0.74) +
     0.22 * noise(x * 0.18, z * 0.18)
   )
 }
-const cleared = (x, z, r = 0) =>
+const path = pathDistance
+export const cleared = (x, z, r = 0) =>
   path(x, z) < r + 1.35 || clearings.some(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 < (d + r) ** 2)
+
+export function normalAt(x, z) {
+  const eps = 0.65
+  const dx = height(x - eps, z) - height(x + eps, z)
+  const dy = 2 * eps
+  const dz = height(x, z - eps) - height(x, z + eps)
+  const len = hypot(dx, dy, dz) || 1
+  return { x: dx / len, y: dy / len, z: dz / len }
+}
+
+// Deterministic placement & grounding solver shared by trees, rocks, shrubs, and props.
+export function canPlaceProp(x, z, obstacles, opts = {}) {
+  const {
+    minY = WATER_LEVEL + 1.5,
+    maxY = 40,
+    minNormalY = 0.88,
+    trailPad = 1.2,
+    minDist = 2.8,
+    avoidClearings = true
+  } = opts
+  const y = height(x, z)
+  if (!Number.isFinite(y) || y < minY || y > maxY) return false
+  if (normalAt(x, z).y < minNormalY) return false
+  if (avoidClearings) {
+    if (cleared(x, z, trailPad)) return false
+  } else if (path(x, z) < trailPad + 1.35) return false
+  const minDistSq = minDist * minDist
+  if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < max(minDistSq, (o.r + 0.5) ** 2))) return false
+  return true
+}
 
 const meadow = new THREE.Color(0x689445)
 const ochre = new THREE.Color(0xc8b44d)
 const lush = new THREE.Color(0x25695c)
+const autumn = new THREE.Color(0xc78946)
 const rock = new THREE.Color(0x706870)
 const sand = new THREE.Color(0xfbd391)
 const shore = new THREE.Color(0xae8470)
@@ -206,8 +472,11 @@ function meadowTint(x, z) {
     noise(x * 0.087, z * 0.087) * 0.69 + noise(x * 0.275, z * 0.275) * 0.34 + noise(x * 0.94, z * 0.94) * 0.16
   )
 }
-function grassColor(col, shade) {
-  return col.copy(meadow).lerp(shade > 0 ? ochre : lush, clamp(Math.abs(shade)))
+function grassColor(col, shade, x = 0, z = 0) {
+  col.copy(meadow).lerp(shade > 0 ? ochre : lush, clamp(Math.abs(shade)))
+  const grove = sstep((1 - hypot((x + 92) / 68, (z + 86) / 56)) * 1.6)
+  if (grove > 0) col.lerp(autumn, grove * clamp(0.18 + 0.24 * shade))
+  return col
 }
 // Coarse, view-independent ambient occlusion for exposed roots, boulders
 // and hollows. Applied to terrain and vegetation so the colors stay in sync.
@@ -225,8 +494,8 @@ function bakeOcclusion(obstacles, treeCount) {
     const w = (tree ? r * 12 + 1 : r * 2.1 + 0.35) / STEP
     const u = (x + HALF) / STEP,
       v = (z + HALF) / STEP
-    for (let a = floor(u - w); a <= u + w; a++)
-      for (let b = floor(v - w); b <= v + w; b++) {
+    for (let a = max(0, floor(u - w)); a <= min(N - 1, u + w); a++)
+      for (let b = max(0, floor(v - w)); b <= min(N - 1, v + w); b++) {
         const dist = hypot(a - u, b - v) / w
         const shadow = tree ? 0.44 * ease(1 - dist) + 0.45 * ease(1 - dist * 3) : 0.82 * ease(1 - dist * 0.96)
         occlusion[a + b * N] = max(0.16, occlusion[a + b * N] * (1 - shadow))
@@ -234,7 +503,9 @@ function bakeOcclusion(obstacles, treeCount) {
   }
 }
 function occlude(x, z) {
-  return occlusion[Math.round((x + HALF) / STEP) + N * Math.round((z + HALF) / STEP)]
+  const i = min(N - 1, max(0, Math.round((x + HALF) / STEP)))
+  const j = min(N - 1, max(0, Math.round((z + HALF) / STEP)))
+  return occlusion[i + N * j]
 }
 function groundMesh(scene) {
   const geometry = new THREE.PlaneGeometry(HALF * 2, HALF * 2, N - 1, N - 1)
@@ -247,7 +518,7 @@ function groundMesh(scene) {
     const a = geometry.index.array[i],
       b = geometry.index.array[i + 1],
       c = geometry.index.array[i + 2]
-    if (max(heights[a], heights[b], heights[c]) > -6.8) indices.push(a, b, c)
+    if (max(heights[a], heights[b], heights[c]) > -6.5) indices.push(a, b, c)
   }
   geometry.setIndex(indices)
   const colors = new Float32Array(N * N * 3),
@@ -259,7 +530,7 @@ function groundMesh(scene) {
     const up = geometry.attributes.normal.getY(i)
     const patch = meadowTint(x, z),
       grain = noise(x * 0.81, z * 0.81)
-    grassColor(col, patch + 0.04).multiplyScalar(0.88)
+    grassColor(col, patch + 0.04, x, z).multiplyScalar(0.88)
     col.lerp(sand, ease((2.35 - y) * 0.92 + 0.29 * patch))
     col.lerp(shore, ease((0.68 - y) * 1.8 + grain * 0.19))
     col.lerp(rock, ease((0.9 - up) * 4 + 0.35 * grain + 0.22 * patch))
@@ -286,7 +557,7 @@ function groundMesh(scene) {
   map.minFilter = THREE.LinearMipmapLinearFilter
   map.generateMipmaps = true
   map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.repeat.set(32, 32)
+  map.repeat.set(48, 48)
   map.needsUpdate = true
   const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, map }))
   ground.receiveShadow = true
@@ -413,21 +684,64 @@ function forest(scene, obstacles) {
   tree('birch', 9, -17, 4.9, false, 0)
   tree('pine', 6, -18, 4.2, false, 1)
   tree('maple', 36.25, -12, 5.8, false, 0)
+  // Regional accent trees framing the stone arches, Birch Grove, Lagoon, and Crag Overlook
+  for (const [sp, ax, az, ah] of [
+    ['birch', -78, -66, 7.8],
+    ['maple', -85, -90, 7.4],
+    ['birch', -102, -83, 8.2],
+    ['birch', -118, -101, 7.9],
+    ['maple', -104, -97, 7.5],
+    ['broadleaf', 101, 52, 7.1],
+    ['pine', -119, 43, 8.2],
+    ['pine', -143, 35, 8.6]
+  ]) {
+    if (canPlaceProp(ax, az, obstacles, { minY: 2.3, minNormalY: 0.88, trailPad: 1.4, minDist: 2.6, avoidClearings: false }))
+      tree(sp, ax, az, ah)
+  }
+  // Core forest distribution.
   for (let i = 0; i < 670; i++) {
     const x = between(-93, 93),
-      z = between(-90, 90),
-      y = height(x, z)
-    if (y < 2.8 || cleared(x, z, 1.2) || noise(x * 0.093, z * 0.093) < 0.09) continue
+      z = between(-90, 90)
+    if (noise(x * 0.093, z * 0.093) < 0.09) continue
     if (z < 54 && z > -42 && x < 25 && x > -35) continue
     if (z < 55 && z > 22 && x > -18 && x < 30) continue
     if (x > -30 && x < 0 && z < -35) continue
-    if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < 10)) continue
-    if (absSlope(x, z) > 0.55) continue
+    if (!canPlaceProp(x, z, obstacles, { minY: 2.8, minNormalY: 0.88, trailPad: 1.25, minDist: 3.17, checkSlopeFn: true })) continue
     const roll = random()
     if (roll < 0.42) tree('broadleaf', x, z, between(4.2, 8.2))
     else if (roll < 0.64) tree('birch', x, z, between(4.4, 8.4))
     else if (roll < 0.80) tree('maple', x, z, between(4.5, 7.8))
     else tree('pine', x, z, between(4.5, 9.2))
+  }
+  // Outer expanded regions: Whispering Birch & Autumn Grove (NW), Starlight Lagoon (SE),
+  // and Misty Crag Overlook (W), placed strictly via normal.y >= 0.88 and trail/structure clearances.
+  for (let i = 0; i < 4800; i++) {
+    const x = between(-166, 166),
+      z = between(-154, 154)
+    if (x > -82 && x < 82 && z > -78 && z < 78) continue
+    // Keep launch corridor in front of the Misty Crag gliding deck wide open.
+    if (hypot(x + 106, z - 36) < 13) continue
+    const inBirchGrove = x < -42 && z < 8
+    const inMistyCrag = x < -65 && z >= 8
+    const density = inBirchGrove ? -0.22 : -0.06
+    if (noise(x * 0.085, z * 0.085) < density) continue
+    if (!canPlaceProp(x, z, obstacles, { minY: 2.3, minNormalY: 0.88, trailPad: 1.45, minDist: 3.1 })) continue
+    const roll = random()
+    if (inBirchGrove) {
+      if (roll < 0.44) tree('birch', x, z, between(5.0, 8.9))
+      else if (roll < 0.76) tree('maple', x, z, between(4.8, 8.4))
+      else if (roll < 0.91) tree('broadleaf', x, z, between(4.6, 8.0))
+      else tree('pine', x, z, between(5.0, 8.8))
+    } else if (inMistyCrag) {
+      if (roll < 0.50) tree('pine', x, z, between(4.8, 9.2))
+      else if (roll < 0.82) tree('broadleaf', x, z, between(4.4, 7.8))
+      else tree('birch', x, z, between(4.6, 7.9))
+    } else {
+      // Starlight Lagoon coastal belt
+      if (roll < 0.54) tree('broadleaf', x, z, between(4.3, 8.0))
+      else if (roll < 0.84) tree('pine', x, z, between(4.6, 8.6))
+      else tree('birch', x, z, between(4.5, 7.6))
+    }
   }
   return placements
 }
@@ -505,7 +819,14 @@ function cliffs(scene, obstacles) {
     [81, 48, 4, 4],
     [89, 49, 3, 2],
     [18, -101, 6, 4],
-    [14, -102, 8, 3.6]
+    [14, -102, 8, 3.6],
+    // Coastal sea stacks & crag shoulders in outer regions (verified clear of paths & channels).
+    [-106, 56, 7.2, 3.2],
+    [-146, 42, 6.8, 3.5],
+    [-152, 22, 7.5, 3.8],
+    [144, 62, 5.4, 3.1],
+    [148, 86, 4.8, 2.8],
+    [-130, -108, 6.4, 3.4]
   ]) {
     spire(x, -4, z, r, y + 4, y > 3)
   }
@@ -514,6 +835,7 @@ function cliffs(scene, obstacles) {
   // after sampling so these clearings don't re-seed the rest of the island.
   const gaps = [
     [17, 6.5, 1.4, 3],
+    [15.8, 5.0, 1.8, 3],
     [43.5, -26.5, 1.25, -2],
     [-3.25, -43.5, 0.85, -1]
   ]
@@ -532,13 +854,30 @@ function cliffs(scene, obstacles) {
       spire(place, height(place, z) - 0.19 * r, z, r, h, y > 2.4 && random() > 0.5)
     }
   }
-  for (let i = 0; i < 2200; i++) {
-    const x = between(-96, 96),
-      z = between(-96, 96),
+  // Outer cliff talus and coastal boulders (strictly cleared of trails & bridges/piers).
+  for (let i = 0; i < 1600; i++) {
+    const x = between(-166, 166),
+      z = between(-160, 154)
+    if (x > -90 && x < 90 && z > -90 && z < 90) continue
+    const y = height(x, z)
+    if (y < -1.2 || cleared(x, z, 1.35)) continue
+    const up = normalAt(x, z).y
+    const steep = up < 0.87
+    if (!steep && y > 1.2 && random() < 0.92) continue
+    const r = steep ? between(0.75, 2.05) : between(0.28, 1.15)
+    if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r * 0.7) ** 2)) continue
+    const h = r * between(0.55, steep ? 1.48 : 0.92)
+    if (y + h > 0.1) {
+      spire(x, y - 0.2 * r, z, r, h, y > 2.5 && random() > 0.45)
+    }
+  }
+  for (let i = 0; i < 2400; i++) {
+    const x = between(-162, 162),
+      z = between(-154, 150),
       y = height(x, z)
     if (y < -0.22 || random() > 0.45) continue
     const c = violet.clone().lerp(shale, random())
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < 2; j++) {
       const u = x + random(),
         v = z + random(),
         r = between(0.06, 0.24)
@@ -574,17 +913,21 @@ function cliffs(scene, obstacles) {
 
 // Broad thickets of salt-tolerant herbs sit at the edge of dunes and
 // along rocky shoulders. They are soft enough to run straight through.
-function shrubs() {
+function shrubs(obstacles) {
   const placements = []
   const emerald = new THREE.Color(0x8ec472),
-    warmLime = new THREE.Color(0xb6d682)
+    warmLime = new THREE.Color(0xb6d682),
+    autumnGold = new THREE.Color(0xdcb463)
   const state = seed
   function thicket(x, z, r) {
     const y = height(x, z)
-    if (y < 1 || y > 20 || cleared(x, z, r * 0.52) || absSlope(x, z) > 1.27) return
+    if (y < 1 || y > 25 || cleared(x, z, r * 0.55 + 0.5) || normalAt(x, z).y < 0.62) return
+    if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r * 0.55) ** 2)) return
+    const grove = sstep((1 - hypot((x + 92) / 68, (z + 86) / 56)) * 1.4)
     const color = emerald
       .clone()
       .lerp(warmLime, random())
+      .lerp(autumnGold, grove * between(0.15, 0.65))
       .multiplyScalar(mix(0.84, 1.08, occlude(x, z)) * between(0.9, 1.08))
     const roll = random()
     // Mix leafy bushes, flowering shrubs, and fern clusters cleanly.
@@ -601,17 +944,17 @@ function shrubs() {
       heightRatio: between(0.76, 1.08),
       color
     })
-    const a = Math.round((x + HALF) / STEP),
-      b = Math.round((z + HALF) / STEP)
+    const a = min(N - 3, max(2, Math.round((x + HALF) / STEP))),
+      b = min(N - 3, max(2, Math.round((z + HALF) / STEP)))
     for (let u = a - 2; u <= a + 2; u++)
       for (let v = b - 2; v <= b + 2; v++) {
         const d = hypot(u * STEP - x - HALF, v * STEP - z - HALF)
         occlusion[u + v * N] *= 1 - 0.52 * ease(1 - d / (r * 1.68))
       }
   }
-  for (let i = 0; i < 1030; i++) {
-    const x = between(-92, 92),
-      z = between(-90, 91)
+  for (let i = 0; i < 2350; i++) {
+    const x = between(-160, 160),
+      z = between(-150, 148)
     if (meadowTint(x, z) > 0.06 || (x < 18 && x > -2 && z > 33 && z < 56)) continue
     thicket(x, z, between(0.43, 1.15))
   }
@@ -652,9 +995,9 @@ function wildflowers(scene, time, player) {
       where[type].push([u, y, v])
     }
   }
-  for (let i = 0; i < 1050; i++) {
-    const x = between(-89, 89),
-      z = between(-86, 89)
+  for (let i = 0; i < 2200; i++) {
+    const x = between(-158, 158),
+      z = between(-148, 148)
     if (height(x, z) < 1.5 || meadowTint(x, z) < -0.27) continue
     patch(x, z, floor(random() * 4), floor(between(5, 14)), between(0.7, 2.8))
   }
@@ -671,7 +1014,11 @@ function wildflowers(scene, time, player) {
     [11, 51.1, 3],
     [9, 40.2, 0],
     [11.7, 40, 1],
-    [15, 34, 2]
+    [15, 34, 2],
+    [-89, -83, 3],
+    [-95, -89, 0],
+    [103, 62, 1],
+    [-122, 31, 2]
   ])
     patch(x, z, type, 18, 1.2)
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
@@ -850,8 +1197,8 @@ function makeMeadow(scene, time, player) {
   const tileSize = 16
   const tiles = [],
     col = new THREE.Color()
-  for (let tz = -6; tz < 6; tz++)
-    for (let tx = -7; tx < 7; tx++) {
+  for (let tz = -11; tz < 11; tz++)
+    for (let tx = -11; tx < 11; tx++) {
       const tuft = [],
         tint = []
       const bounds = new THREE.Box3(),
@@ -867,7 +1214,7 @@ function makeMeadow(scene, time, player) {
         const b = meadowTint(x, z)
         const size = (between(0.19, 0.48) + b * 0.15) * (0.3 + 0.7 * coverage)
         tuft.push(x, y, z, size)
-        grassColor(col, b + between(-0.18, 0.41)).multiplyScalar(between(0.7, 1.23) * occlude(x, z))
+        grassColor(col, b + between(-0.18, 0.41), x, z).multiplyScalar(between(0.7, 1.23) * occlude(x, z))
         tint.push(col.r, col.g, col.b)
         bounds.expandByPoint(point.set(x, y, z))
       }
@@ -906,7 +1253,7 @@ export function createIsland(scene, skyUniforms, onFoliageReady) {
   const treeCount = obstacles.length
   cliffs(scene, obstacles)
   bakeOcclusion(obstacles, treeCount)
-  const shrubPlacements = shrubs()
+  const shrubPlacements = shrubs(obstacles)
   groundMesh(scene)
   const updateGrass = makeMeadow(scene, time, player)
   const updateFlowers = wildflowers(scene, time, player)
@@ -931,6 +1278,8 @@ export function createIsland(scene, skyUniforms, onFoliageReady) {
 
   return {
     obstacles,
+    treePlacements,
+    shrubPlacements,
     get isReady() {
       return ready
     },

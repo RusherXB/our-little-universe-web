@@ -39,6 +39,7 @@
       <symbol id="guide" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1zm0 0v14"/></symbol>
       <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14m8-14v14"/></symbol>
       <symbol id="chart" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3Zm7-3v15m6-12v15"/></symbol>
+      <symbol id="aerialIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10m-5-5 2.5 5-2.5 5-2.5-5z"/></symbol>
       <symbol id="arrow" viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></symbol>
       <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
     </defs>
@@ -51,7 +52,7 @@
     <button id="new" hidden>New journey</button>
   </main>
   <div class="bar" id="tools">
-    <button id="mute" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#volume"/></svg></button>
+    <button id="mute" aria-label="Mute sound" title="Mute sound"><svg><use href="#volume"/></svg></button>
     <button id="fullscreen" aria-label="Fullscreen" title="Fullscreen (F)"><svg><use href="#expand"/></svg></button>
     <button id="pause" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pauseIcon"/></svg></button>
   </div>
@@ -79,17 +80,27 @@
       <path d="M20 7q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9" fill="#fff3c5"/>
     </svg></div>
     <div class="bar" id="actions">
-      <button id="mapButton" aria-label="Map" title="Island map (Tab)"><svg><use href="#chart"/></svg></button>
+      <button id="mapButton" aria-label="Island map" title="Island map (Tab)"><svg><use href="#chart"/></svg></button>
+      <button id="aerialButton" aria-label="3D Aerial Map" title="3D Aerial Map (M)"><svg><use href="#aerialIcon"/></svg></button>
       <button id="clock" aria-label="Change time" title="Change time (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
       <button id="help" aria-label="How to play" title="How to play (H)"><svg><use href="#guide"/></svg></button>
     </div>
     <div id="tip" role="status"></div>
     <div id="primer">
-      <span><kbd>W A S D</kbd> Move</span><span><kbd>Right-drag</kbd> Look</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>Tab</kbd> Map</span>
+      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
     </div>
     <div id="cue" hidden></div>
     <div id="joystick"><div></div></div>
     <button id="jump" aria-label="Jump"><svg><use href="#arrow"/></svg></button>
+  </div>
+  <div id="aerialOverlay" hidden aria-label="Top-down 3D aerial map">
+    <div class="aerialHeader">
+      <span class="aerialBadge">3D Aerial Map</span>
+      <strong>Our Little Universe</strong>
+    </div>
+    <div id="aerialLabels"></div>
+    <div id="aerialPlayer" aria-label="Traveler position"><svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21Z"/></svg></div>
+    <div class="aerialHint">Drag to pan · Scroll to zoom · <kbd>M</kbd> or <kbd>Esc</kbd> to return</div>
   </div>
   <div id="sheet" hidden role="dialog" aria-modal="true" tabindex="-1">
     <section class="panel">
@@ -169,13 +180,14 @@
               <dt>Glide</dt><dd>Hold <kbd>Space</kbd></dd>
               <dt>Bank in flight</dt><dd><kbd>A</kbd> <kbd>D</kbd></dd>
               <dt>Brake in flight</dt><dd><kbd>S</kbd></dd>
-              <dt>Island map</dt><dd><kbd>Tab</kbd></dd>
+              <dt>2D Island map</dt><dd><kbd>Tab</kbd></dd>
+              <dt>3D Aerial map</dt><dd><kbd>M</kbd></dd>
             </dl>
           </div>
           <div>
             <h3>Camera</h3>
             <dl>
-              <dt>Look around</dt><dd>Hold right mouse button</dd>
+              <dt>Look around</dt><dd>Move mouse (auto lock)</dd>
               <dt>Turn</dt><dd><kbd>Q</kbd> <kbd>E</kbd></dd>
               <dt>Tilt</dt><dd><kbd>Z</kbd> <kbd>X</kbd></dd>
               <dt>Recenter</dt><dd><kbd>R</kbd></dd>
@@ -186,7 +198,7 @@
           </div>
         </div>
         <div class="shortcuts">
-          <span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> Mute</span>
+          <span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
           <span><kbd>H</kbd> Help</span><span><kbd>Esc</kbd> Pause</span>
         </div>
         <button class="primary" id="understood"><span>Got it</span></button>

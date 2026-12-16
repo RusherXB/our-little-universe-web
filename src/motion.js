@@ -1,5 +1,6 @@
-import { Vector3, MathUtils } from 'three'
+import { Vector3, Quaternion, MathUtils } from 'three'
 import { createLook, MIN_PITCH } from './look.js'
+import { SWIM_BOUND } from './island.js'
 
 const { sin, cos, hypot, min, max } = Math
 const { damp, clamp } = MathUtils
@@ -108,11 +109,11 @@ export function createMotor(height, obstacles) {
           vz += tangent * a
         }
       }
-      const bounds = max(1, hypot(x, z) / 122)
+      const bounds = max(1, hypot(x, z) / SWIM_BOUND)
       x /= bounds
       z /= bounds
       if (bounds > 1) {
-        const outward = max(0, (vx * x + vz * z) / (122 * 122))
+        const outward = max(0, (vx * x + vz * z) / (SWIM_BOUND * SWIM_BOUND))
         vx -= x * outward
         vz -= z * outward
       }
@@ -142,13 +143,25 @@ export function createMotor(height, obstacles) {
 }
 
 export function createView(camera, height, obstacles) {
-  const v = { yaw: 0.042, pitch: 0.175, zoom: 6.1, reset, update }
+  const v = {
+    yaw: 0.042,
+    pitch: 0.175,
+    zoom: 6.1,
+    aerial: { active: false, blend: 0, panX: 0, panZ: -2, zoom: 355 },
+    reset,
+    update
+  }
   v.look = createLook(v)
   const origin = new Vector3(),
     desired = new Vector3(),
     look = new Vector3(),
     spawn = new Vector3(8, height(8, 49), 49),
-    up = new Vector3(0, 1, 0)
+    up = new Vector3(0, 1, 0),
+    aerialPos = new Vector3(),
+    aerialTarget = new Vector3(),
+    basePos = new Vector3(),
+    baseQuat = new Quaternion(),
+    aerialQuat = new Quaternion()
   let smoothY = height(8, 49),
     arm = v.zoom,
     clearance = MIN_PITCH,
@@ -156,6 +169,11 @@ export function createView(camera, height, obstacles) {
     lift = 0
   function reset(point = spawn, yaw = 0.042, pitch = 0.175, zoom = 6.1) {
     v.look.stop()
+    v.aerial.active = false
+    v.aerial.blend = 0
+    v.aerial.panX = 0
+    v.aerial.panZ = -2
+    v.aerial.zoom = 355
     smoothY = point.y
     v.yaw = yaw
     v.pitch = pitch
@@ -246,7 +264,7 @@ export function createView(camera, height, obstacles) {
       camera.lookAt(look)
       if (blend < 1) {
         // Move both ends of the title transition with the player. A quick
-        // right drag on entry should orbit, not pass through the traveler.
+        // drag on entry should orbit, not pass through the traveler.
         const orbit = 0.042 - v.yaw
         origin.sub(spawn).applyAxisAngle(up, orbit).add(p)
         camera.position.lerpVectors(origin, desired, blend)
@@ -259,7 +277,28 @@ export function createView(camera, height, obstacles) {
       camera.position.copy(origin)
       camera.rotation.set(-titlePitch, -titleYaw, 0, 'YXZ')
     }
-    const targetFov = fov + blend * (5 + (reducedMotion ? 0 : max(0, m.speed - 5) * 0.9))
+    const goalBlend = v.aerial.active ? 1 : 0
+    if (reducedMotion || dt <= 0) {
+      if (dt > 0 || reducedMotion) v.aerial.blend = goalBlend
+    } else {
+      v.aerial.blend = damp(v.aerial.blend, goalBlend, goalBlend ? 5.2 : 6.2, dt)
+      if (Math.abs(v.aerial.blend - goalBlend) < 0.001) v.aerial.blend = goalBlend
+    }
+    if (v.aerial.blend > 0) {
+      const k = MathUtils.smootherstep(v.aerial.blend, 0, 1)
+      const aspectFit = aspect < 1.35 ? 1.35 / Math.max(0.65, aspect) : 1
+      const alt = v.aerial.zoom * aspectFit
+      aerialPos.set(v.aerial.panX, alt + 6, v.aerial.panZ + alt * 0.055)
+      aerialTarget.set(v.aerial.panX, 6, v.aerial.panZ)
+      basePos.copy(camera.position)
+      baseQuat.copy(camera.quaternion)
+      camera.position.copy(aerialPos)
+      camera.lookAt(aerialTarget)
+      aerialQuat.copy(camera.quaternion)
+      camera.position.lerpVectors(basePos, aerialPos, k)
+      camera.quaternion.copy(baseQuat).slerp(aerialQuat, k)
+    }
+    const targetFov = fov + blend * (1 - v.aerial.blend) * (5 + (reducedMotion ? 0 : max(0, m.speed - 5) * 0.9))
     if (Math.abs(camera.fov - targetFov) > 0.015) {
       camera.fov = blend ? damp(camera.fov, targetFov, 6, dt) : targetFov
       camera.updateProjectionMatrix()

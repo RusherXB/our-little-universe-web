@@ -10,12 +10,12 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 
 ## World & Technical Features
 
-- **Stylized Procedural Island:** Deterministic terrain height field with winding trails, coastal cliffs, meadows, wildflowers, pine groves, clinker sailboats, a cliffside windmill, and warm lanterns.
-- **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and shoreline depth foam.
-- **Third-Person Traversal:** Responsive ground movement, sprint, jump grace/buffering, automatic swimming in deep water, and a deployable glider sail with banking, braking, and wingtip contrails.
-- **Interactive Island Map & Compass:** Live compass strip with directional shard indicator and a procedurally rendered topographic/bathymetric chart featuring contour lines, coastal sounding rings, trails, and interactive shard pins.
-- **Procedural Web Audio Soundscape:** Synthesized ambient score, spatialized wind/surf/sail physics layers, surface-aware footsteps, harmonic shard chimes, and beacon ignition audio—initialized cleanly on first user interaction.
-- **Playable Anywhere:** Desktop keyboard/mouse (pointer lock or right-drag fallback), responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Performance** toggle with dynamic resolution scaling.
+- **Expanded Stylized Island:** Sculpted C2-continuous terrain across **Sunward Hill**, **East Haven**, **Windmill Ridge**, **Whispering Birch & Autumn Grove**, **Starlight Lagoon & Twin Stone Bridges**, and **Misty Crag Overlook**, featuring Quaternius stylized leaf-card trees, stone arches, wooden piers, sailboats, twin windmills, panoramic gliding decks, and warm lanterns.
+- **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and synchronized shoreline depth foam.
+- **Third-Person Traversal & 360° Camera:** Free-look mouse camera (automatic Pointer Lock + delta fallback) without holding right-click, responsive ground movement, sprint, jump grace/buffering, automatic swimming across coves and bridge arches, and a deployable glider sail with banking, braking, and wingtip contrails.
+- **Dual Map Views (`M` 3D Aerial Map & `Tab` 2D Chart):** Press `M` to fly the camera overhead into an interactive top-down 3D aerial view with projected region pins, drag pan, and scroll zoom; press `Tab` for a 1:1 topographic and bathymetric chart with shard pins and waypoints.
+- **Studio-Grade Procedural Web Audio:** 6-channel pause-menu mixer (`Master`, `Music`, `Ocean Waves`, `Water & Splashes`, `Wind & Ambience`, `SFX & Footsteps`) with asymmetric coastal wave envelopes, resonant bubble water synthesis, anti-masking EQ, and dynamic music ducking.
+- **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Performance** toggle with dynamic resolution scaling.
 
 ---
 
@@ -29,13 +29,14 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 | **Jump** | Tap `Space` |
 | **Glide** | Hold `Space` through a jump or while falling (release to fold sail) |
 | **Steer in Flight** | Look toward your course, bank with `A` / `D`, brake with `S`, boost with `Shift` |
-| **Look Around** | Hold **Right Mouse Button** and move mouse, or turn with `Q` / `E` |
+| **Look Around (360° Free-Look)** | Move mouse freely (click canvas to engage Pointer Lock), or turn with `Q` / `E` |
 | **Tilt & Recenter Camera** | `Z` / `X` to tilt, `R` to face traveler's heading |
 | **Zoom** | Mouse scroll wheel |
 | **Face Marked Shard** | `G` or click the compass label |
-| **Island Map** | `Tab` to toggle · `←` / `→` or click diamond to select · `Enter` to face · `Backspace` to clear pin |
+| **3D Aerial Map** | `M` to toggle overhead 3D view · Drag to pan · Scroll to zoom · `M` or `Esc` to return |
+| **2D Island Map** | `Tab` to toggle · `←` / `→` or click diamond to select · `Enter` to face · `Backspace` to clear pin |
 | **Cycle Time of Day** | `T` (*Golden hour* → *Moonlight* → *Dawn* → *Midday*) |
-| **Toggle HUD / Mute / Fullscreen** | `P` / `M` / `F` |
+| **Toggle HUD / Fullscreen** | `P` / `F` (audio mute button is in the top-right HUD) |
 | **Help / Pause** | `H` / `Esc` |
 
 On touchscreens, use the left thumbstick to move (push to the outer edge to sprint), drag anywhere on the screen to look around, and tap or hold the jump arrow to leap and glide.
@@ -62,7 +63,7 @@ Open the local URL printed by Vite (typically `http://localhost:5173/`) in any W
 | `npm run dev` | Start the Vite development server |
 | `npm run build` | Build the self-contained single-file production bundle (`dist/index.html`) |
 | `npm run preview` | Preview the production build locally |
-| `npm test` | Run all 38 headless simulation tests (`node tests/run.mjs`) |
+| `npm test` | Run all 49 headless simulation tests (`node tests/run.mjs`) |
 
 ---
 

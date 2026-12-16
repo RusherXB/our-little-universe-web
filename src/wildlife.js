@@ -48,17 +48,20 @@ function flock(scene, maxTriangles, lit = true) {
 }
 
 function createGulls(scene) {
-  const { mesh, tri, finish } = flock(scene, 24 * 20, false)
+  const { mesh, tri, finish } = flock(scene, 36 * 20, false)
   const dark = new T.Color(0x463e49),
     light = new T.Color(0xead7b7),
     slate = new T.Color(0xa39690)
-  // Flocks above the inlet, the outer cape, and the eastern coast.
+  // Flocks above the inlet, the outer cape, the eastern coast, and the expanded regions.
   const birds = []
   for (const [x, z, y, r, count, start] of [
     [-17, -3, 20, 24, 6, -0.8],
     [-48, 41, 12, 22, 5, 2],
     [56, -16, 31, 33, 6, 4],
-    [6, -60, 35, 27, 4, 4.7]
+    [6, -60, 35, 27, 4, 4.7],
+    [102, 92, 22, 26, 5, 1.3],
+    [-96, -88, 28, 28, 5, 3.1],
+    [-124, 34, 34, 24, 5, 5.2]
   ]) {
     for (let i = 0; i < count; i++) {
       birds.push({
@@ -117,7 +120,7 @@ function createGulls(scene) {
 }
 
 function createButterflies(scene, height) {
-  const { mesh, tri, finish } = flock(scene, 48 * 12)
+  const { mesh, tri, finish } = flock(scene, 72 * 12)
   const colors = [0xff952c, 0xffdc56, 0xfffaf2, 0x5fe3f4, 0xf87639].map((c) => new T.Color(c))
   const black = new T.Color(0x553644),
     cream = new T.Color(0xffeb96)
@@ -134,7 +137,13 @@ function createButterflies(scene, height) {
     [48, -6],
     [45, 44],
     [17, -31],
-    [7, -42]
+    [7, -42],
+    [-92, -86],
+    [-74, -72],
+    [-114, -92],
+    [98, 66],
+    [106, 118],
+    [-122, 34]
   ]) {
     for (let i = 0; i < 4; i++) meadow.push([x + 1.09 * cos(i * 2.4), z + 0.87 * sin(i * 3.5)])
   }

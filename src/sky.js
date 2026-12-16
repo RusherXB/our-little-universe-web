@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
+import { SEA_HALF, SEA_SPAN } from './island.js'
 
 const TAU = 2 * Math.PI
 const { lerp, smoothstep } = THREE.MathUtils
@@ -50,7 +51,7 @@ function weatherNoise() {
 
 const lighting = /* glsl */ `
   uniform vec3 solar, lunar;
-  uniform float day, dusk, seconds;
+  uniform float day, dusk, seconds, aerial;
   uniform sampler2D weather;
   const vec3 peach = vec3(1., .704, .453);
   const vec3 night = vec3(.165, .234, .405);
@@ -61,7 +62,7 @@ const lighting = /* glsl */ `
 
 function makeSky(uniforms) {
   const globe = new THREE.Mesh(
-    new THREE.SphereGeometry(760, 36, 18),
+    new THREE.SphereGeometry(960, 36, 18),
     new THREE.ShaderMaterial({
       uniforms,
       depthWrite: false,
@@ -151,7 +152,7 @@ function makeArchipelago(uniforms) {
     for (let i = 0; i <= 720; i++) {
       const angle = (i / 720) * TAU,
         a = angle + layer * 2.85
-      const r = 268 + 188 * layer + Math.sin(6 * a) * 51 + Math.cos(19 * a) * 15
+      const r = 420 + 210 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
       const y =
         (14 +
           Math.sin(7 * a) * 17 +
@@ -206,12 +207,12 @@ function makeArchipelago(uniforms) {
       varying vec3 vPos,vNormal;
       void main() {
         vec3 d = vPos-cameraPosition;
-        float haze = smoothstep(130.,580.,length(d));
+        float haze = smoothstep(160.,680.,length(d));
         float sunward = pow(max(dot(normalize(d),solar),0.),5.);
         float light = abs(dot(normalize(vNormal),solar));
         vec3 base = mix(vec3(.032,.052,.129),mix(vec3(.245,.406,.568),vec3(.352,.288,.445),dusk),day);
         base += .080 * light * day;
-        vec3 col = mix(base,horizon(),.14+.45*haze+.24*exp(-max(0.,vPos.y)*.129));
+        vec3 col = mix(base,horizon(),(.14+.45*haze+.24*exp(-max(0.,vPos.y)*.129))*(1.-.72*aerial));
         col += vec3(.22,.092,.024) * sunward * day * dusk;
         gl_FragColor = sRGBTransferEOTF(vec4(col,1.));
         #include <colorspace_fragment>
@@ -224,17 +225,18 @@ function makeArchipelago(uniforms) {
 function makeSea(uniforms, height) {
   // Signed bathymetry is sampled from the same surface as the character.
   // This lets the crests follow every cove, even on steep cliff faces.
-  const n = 512,
-    depth = new Uint8Array(n * n)
+  const n = 864,
+    depth = new Uint8Array(n * n),
+    step = SEA_SPAN / n
   for (let i = 0; i < depth.length; i++) {
-    const v = height(((i % n) + 0.5) * 0.5 - 128, (Math.floor(i / n) + 0.5) * 0.5 - 128)
+    const v = height(((i % n) + 0.5) * step - SEA_HALF, (Math.floor(i / n) + 0.5) * step - SEA_HALF)
     depth[i] = clamp((1 - v) * 0.125) * 255
   }
   const map = new THREE.DataTexture(depth, n, n, THREE.RedFormat)
   map.magFilter = map.minFilter = THREE.LinearFilter
   map.needsUpdate = true
   // Use Three's oblique mirror camera but shade the water procedurally.
-  const ocean = new Water(new THREE.PlaneGeometry(2000, 2000), {
+  const ocean = new Water(new THREE.PlaneGeometry(2600, 2600), {
     textureWidth: 512,
     textureHeight: 320,
     clipBias: 0.001
@@ -262,7 +264,7 @@ function makeSea(uniforms, height) {
       vec3 view = cameraPosition - world.xyz;
       float range = length(view);
       view /= range;
-      float depth = texture2D(coast,p/256.+.5).r*8.-1.;
+      float depth = texture2D(coast,p/${SEA_SPAN.toFixed(1)}+.5).r*8.-1.;
       vec2 uv = p*vec2(.008,.017);
       vec3 a = texture2D(weather,uv+seconds*vec2(.004,.006)).rgb;
       vec4 b = texture2D(weather,uv.yx*1.8+seconds*vec2(.009,-.004)).rbga;
@@ -306,8 +308,8 @@ function makeSea(uniforms, height) {
       float foam = clamp(line*.8+surf,0.,1.) * (.43+.57*holes);
       col = mix(col,mix(vec3(.45,.6,.8),vec3(1.,.997,.883),day),foam);
       vec3 skyline = horizon()+day*dusk*vec3(.216,-.021,.069);
-      col = mix(col,horizon(),.77*smoothstep(118.,510.,range));
-      col = mix(col,skyline,smoothstep(515.,960.,range));
+      col = mix(col,horizon(),.77*smoothstep(145.,580.,range)*(1.-.85*aerial));
+      col = mix(col,skyline,smoothstep(585.,1080.,range)*(1.-.88*aerial));
       gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),1.));
       #include <colorspace_fragment>
     }
@@ -363,7 +365,8 @@ export function createSky(scene, renderer, camera, height) {
     day: { value: 1 },
     dusk: { value: 1 },
     solar: { value: new THREE.Vector3() },
-    lunar: { value: new THREE.Vector3() }
+    lunar: { value: new THREE.Vector3() },
+    aerial: { value: 0 }
   }
   const sky = makeSky(uniforms)
   const sea = makeSea(uniforms, height)
@@ -383,7 +386,9 @@ export function createSky(scene, renderer, camera, height) {
     skyColor = color(0xdedcff)
   const fogColor = color(0xffcd9b),
     groundColor = color(0xeaac99)
-  function update(time, phase, playerPosition) {
+  function update(time, phase, playerPosition, aerial = 0) {
+    uniforms.aerial.value = aerial
+    scene.fog.density = lerp(0.005, 0.00055, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value

@@ -75,9 +75,9 @@ test('centering takes the short arc across ±π and yields to fresh input', () =
   near(view.pitch, MAX_PITCH)
 })
 
-// Minimal DOM event surfaces. Granting lock separately from requesting it
-// reproduces a browser completing the request after a quick button release.
-function pointerRig(t) {
+// Minimal DOM event surfaces covering auto pointer lock, free-look fallback, and touch drag.
+function pointerRig(t, playingInit = true) {
+  let playing = playingInit
   const canvas = new EventTarget()
   const view = { yaw: 0, pitch: 0, zoom: 6 }
   view.look = createLook(view)
@@ -101,103 +101,87 @@ function pointerRig(t) {
   canvas.requestPointerLock = () => {
     requests++
   }
-  bindLook(canvas, view, defaults, () => true)
+  const endLook = bindLook(canvas, view, defaults, () => playing)
   const send = (type, props = {}) => {
     const target = ['pointerdown', 'lostpointercapture', 'wheel'].includes(type) ? canvas : window
     const event = new Event(type, { cancelable: true })
-    const mouse = { pointerId: 1, pointerType: 'mouse', button: 2, buttons: 2, clientX: 30, clientY: 30 }
+    const mouse = { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 0, clientX: 30, clientY: 30 }
     target.dispatchEvent(Object.assign(event, mouse, props))
     view.look.advance(1 / 60, {}, true)
     return event
   }
-  return { canvas, view, document, lock, send, requests: () => requests }
+  return {
+    canvas,
+    view,
+    document,
+    lock,
+    send,
+    endLook,
+    setPlaying: (v) => {
+      playing = v
+    },
+    requests: () => requests
+  }
 }
 
-test('only the right button requests lock and uses relative mouse motion until release', (t) => {
-  const { canvas, view, document, lock, send, requests } = pointerRig(t)
-  for (const button of [0, 1]) send('pointerdown', { button })
-  assert.equal(requests(), 0)
-  send('pointerdown')
+test('360 free-look orbits freely on mouse movement without holding any button', (t) => {
+  const { view, send, endLook } = pointerRig(t)
+  // First move seeds cursor baseline, second move rotates freely with buttons = 0.
+  send('pointermove', { clientX: 100, clientY: 100, buttons: 0 })
+  assert.equal(view.yaw, 0)
+  send('pointermove', { clientX: 140, clientY: 120, buttons: 0 })
+  assert.ok(view.yaw > 0 && view.pitch > 0)
+  const midYaw = view.yaw
+  // Full 360+ wrap works seamlessly without clamping yaw.
+  send('pointermove', { clientX: 1940, clientY: 120, buttons: 0 })
+  assert.ok(view.yaw - midYaw > Math.PI)
+  endLook()
+})
+
+test('pointer lock auto-engages on canvas click and uses relative movementX/Y', (t) => {
+  const { canvas, view, document, lock, send, endLook, requests, setPlaying } = pointerRig(t)
+  send('pointerdown', { button: 0 })
   assert.equal(requests(), 1)
   lock(canvas)
-  send('lostpointercapture')
-  send('pointermove', { movementX: 20, movementY: 20 })
-  const yaw = view.yaw
-  assert.ok(yaw > 0)
-  near(view.pitch, yaw)
-  send('mouseup', { buttons: 1 }) // Left button still down.
+  assert.equal(document.pointerLockElement, canvas)
+  send('pointermove', { movementX: 25, movementY: 15, clientX: 30, clientY: 30 })
+  const lockedYaw = view.yaw
+  assert.ok(lockedYaw > 0 && view.pitch > 0)
+  // Exiting to pause / map releases pointer lock cleanly and blocks camera orbit.
+  setPlaying(false)
+  endLook()
   assert.equal(document.pointerLockElement, null)
-  send('pointermove', { clientX: 100 })
-  near(view.yaw, yaw)
+  send('pointermove', { clientX: 240, clientY: 200 })
+  near(view.yaw, lockedYaw)
+  // Resuming via endLook.lock() re-requests pointer lock.
+  setPlaying(true)
+  endLook.lock()
+  assert.equal(requests(), 2)
 })
 
-test('a late grant is released, external unlock and cancel allow an immediate retry', (t) => {
-  const { canvas, document, lock, send, requests } = pointerRig(t)
-  send('pointerdown')
-  send('pointerup', { buttons: 0 })
-  lock(canvas)
-  assert.equal(document.pointerLockElement, null)
-  send('pointerdown')
-  lock(canvas)
-  lock(null)
-  send('pointerdown')
-  lock(canvas)
-  send('pointercancel')
-  assert.equal(document.pointerLockElement, null)
-  send('pointerdown')
-  assert.equal(requests(), 4)
-})
-
-test('denied lock uses client deltas and recovers from missed releases', (t) => {
-  const { canvas, view, send } = pointerRig(t)
+test('denied pointer lock uses seamless client deltas after menu close', (t) => {
+  const { canvas, view, send, endLook, setPlaying } = pointerRig(t, false)
   canvas.requestPointerLock = () => Promise.reject(new Error('denied'))
-  send('pointerdown')
-  send('pointermove', { clientX: 45, clientY: 45 })
-  const yaw = view.yaw
-  assert.ok(yaw > 0 && view.pitch > 0)
-  send('pointerdown', { clientX: 100 })
-  send('pointermove', { clientX: 115 })
-  near(view.yaw, 2 * yaw)
-  send('lostpointercapture')
-  send('pointermove', { clientX: 160 })
-  near(view.yaw, 2 * yaw)
+  // Mouse moves over pause menu before resuming -> baseline already synced!
+  send('pointermove', { clientX: 400, clientY: 300 })
+  assert.equal(view.yaw, 0)
+  setPlaying(true)
+  endLook.lock()
+  send('pointermove', { clientX: 425, clientY: 315 })
+  assert.ok(view.yaw > 0 && view.pitch > 0)
 })
 
 test('touch retains grab direction without requesting pointer lock', (t) => {
   const { view, send, requests } = pointerRig(t)
-  send('pointerdown', { pointerType: 'touch', button: 0 })
+  send('pointerdown', { pointerType: 'touch', button: 0, clientX: 30, clientY: 30 })
   send('pointermove', { pointerType: 'touch', buttons: 1, clientX: 50, clientY: 50 })
   assert.ok(view.yaw < 0 && view.pitch < 0)
   assert.equal(requests(), 0)
 })
 
-test('right look also starts when another button was pressed first', (t) => {
-  const { send, requests, view } = pointerRig(t)
-  send('pointerdown', { button: 0, buttons: 1 })
-  send('pointermove', { button: 2, buttons: 3 })
-  assert.equal(requests(), 1)
-  send('pointermove', { button: -1, buttons: 3, clientX: 45 })
-  assert.ok(view.yaw > 0)
-  const angle = view.yaw
-  send('mouseup', { button: 2, buttons: 1 })
-  send('pointermove', { button: -1, buttons: 1, clientX: 60 })
-  near(view.yaw, angle)
-})
-
-test('a right drag over the HUD suppresses the context menu and captures the mouse', (t) => {
-  const { send, requests, view } = pointerRig(t)
-  const e = new Event('pointerdown', { cancelable: true })
-  window.dispatchEvent(
-    Object.assign(e, { pointerId: 1, pointerType: 'mouse', button: 2, clientX: 30, clientY: 30 })
-  )
-  assert.ok(e.defaultPrevented && send('contextmenu').defaultPrevented)
-  assert.equal(requests(), 1)
-  send('pointermove', { button: -1, buttons: 2, clientX: 40 })
-  assert.ok(view.yaw > 0)
-})
-
-test('wheel zoom accepts pixels or lines and leaves Ctrl-wheel to the browser', (t) => {
+test('context menu is suppressed during active play and wheel zooms chase arm', (t) => {
   const { view, send } = pointerRig(t)
+  assert.ok(send('contextmenu').defaultPrevented)
   const initial = view.zoom
   assert.ok(send('wheel', { deltaY: -3, deltaMode: 1 }).defaultPrevented)
   assert.ok(view.zoom < initial)

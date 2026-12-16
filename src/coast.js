@@ -191,7 +191,18 @@ function signposts(kit, height, obstacles, scene, texture) {
     [53.4, -23.8, 1.24],
     [1.7, -51, -1.19],
     [45.2, 26, 0.62],
-    [-40.7, 57.1, -0.9]
+    [-40.7, 57.1, -0.9],
+    // Whispering Birch Grove, Misty Crag Overlook & Starlight Lagoon path-shoulder lanterns
+    [-62, -68, -0.52],
+    [-92, -79, 0.85],
+    [-120, -91, -1.1],
+    [-84, 60, -0.22],
+    [-132, 46, 0.42],
+    [-124, 30, 1.05],
+    [75, 62, 0.94],
+    [129, 66, -0.68],
+    [102, 115, 0.12],
+    [69, 92, -1.15]
   ]) {
     const y = height(x, z)
     cyl(wood, 0.093, 0.141, 2.59, x, y + 1.06, z, 8)
@@ -255,10 +266,14 @@ export function createCoast(scene, height, obstacles, texture) {
   const boats = [
     [-6.7, -1.8, -0.21, 1, 0x9f3d25],
     [-61, 26, 0.36, 0.9, 0x216b79],
-    [-99, -29, 1.6, 1.25, 0xb05834],
-    [110, 28, -1.03, 1.35, 0x365371],
-    [36, -105, 0.82, 1.05, 0xbb4227],
-    [17, 112, -0.62, 1.31, 0xc9872d]
+    [-176, -12, 1.6, 1.25, 0xb05834],
+    [168, 48, -1.03, 1.35, 0x365371],
+    [66, 144, 0.82, 1.05, 0xbb4227],
+    [105, 154, -0.62, 1.31, 0xc9872d],
+    // Anchored inside Starlight Lagoon & off the NW Birch shore
+    [98, 92, 0.55, 0.95, 0x258583],
+    [110, 90, -0.82, 0.88, 0xd46134],
+    [-148, -154, 0.92, 1.2, 0x365371]
   ].map(([x, z, angle, scale, color]) => {
     const boat = sailboat(color)
     boat.position.set(x, 0, z)

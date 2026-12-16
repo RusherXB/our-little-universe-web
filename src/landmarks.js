@@ -1,7 +1,18 @@
 import * as T from 'three'
 import { modelKit, radialTexture } from './beacon.js'
+import {
+  BRIDGE_SPECS,
+  PIER_SPECS,
+  GLIDE_DECK_SPEC,
+  GROVE_ARCHES,
+  HIGH_WINDMILL_SITE,
+  LAGOON_COTTAGE_SITE,
+  WATER_LEVEL
+} from './island.js'
 
-const { sin, cos, PI } = Math
+const { sin, cos, PI, hypot, max, min, abs } = Math
+const clamp = (v, lo = 0, hi = 1) => min(hi, max(lo, v))
+const lerp = (a, b, t) => a + (b - a) * t
 const vec = (...args) => new T.Vector3(...args)
 const white = 0xffedcc,
   stone = 0xc5afa0,
@@ -165,8 +176,8 @@ function cottage(scene, height, obstacles, x, z, angle, trim, stucco, windows, l
   return point
 }
 
-function windmill(scene, height, obstacles, x, z, windows) {
-  const { group, solid, point } = site(scene, obstacles, x, height(x, z), z, 0.94)
+function windmill(scene, height, obstacles, x, z, windows, angle = 0.94) {
+  const { group, solid, point } = site(scene, obstacles, x, height(x, z), z, angle)
   const fixed = modelKit(),
     rotor = modelKit()
   const { cyl, box, beam, add } = fixed
@@ -192,7 +203,7 @@ function windmill(scene, height, obstacles, x, z, windows) {
     const a = (i * PI) / 4,
       y = i % 2 ? 4.9 : 2.98,
       r = 2.35 - 0.081 * y
-    windows(0.525, 1.09, point((r + 0.131) * sin(a), y, (r + 0.131) * cos(a)), a + 0.94, -0.083)
+    windows(0.525, 1.09, point((r + 0.131) * sin(a), y, (r + 0.131) * cos(a)), a + angle, -0.083)
     for (const [c, w, h, d, b] of [
       [sea, 0.773, 1.35, 0.146, 0],
       [pine, 0.073, 1.16, 0.141, 0.119],
@@ -254,8 +265,8 @@ function windmill(scene, height, obstacles, x, z, windows) {
 
 // A remnant of the old sun temple. Each side of the arch can be walked
 // around independently, and the surviving keystone spans a clear opening.
-function arch(scene, height, obstacles, x, z) {
-  const { group, solid, point } = site(scene, obstacles, x, height(x, z), z, -0.65)
+function arch(scene, height, obstacles, x, z, angle = -0.65) {
+  const { group, solid, point } = site(scene, obstacles, x, height(x, z), z, angle)
   const kit = modelKit()
   const { box, add, cyl } = kit
   const patina = [0xe6d2b3, 0xd3bfa6, 0xc2b7a3, 0xf3dbb9]
@@ -381,10 +392,242 @@ function clotheslines(scene, height, obstacles, home, left, right) {
   }
 }
 
+const navyCap = 0x244351
+
+// Walkable stone arch bridge over Starlight Lagoon tidal channels.
+function stoneBridge(scene, height, obstacles, spec, lampCenters) {
+  const { ax, az, bx, bz, width, archRise } = spec
+  const span = hypot(bx - ax, bz - az)
+  const ux = (bx - ax) / span,
+    uz = (bz - az) / span
+  const angle = Math.atan2(ux, uz)
+  const vx = cos(angle),
+    vz = -sin(angle)
+  const startY = height(ax, az),
+    endY = height(bx, bz)
+  const deckYAt = (t) => lerp(startY, endY, t) + archRise * 4 * t * (1 - t)
+  const kit = modelKit()
+  const { box, cyl } = kit
+  const steps = 22
+  const segLen = span / steps
+
+  // Grounded stone abutments at both shorelines so ends never float.
+  for (const tEnd of [0, 1]) {
+    const px = ax + ux * span * tEnd,
+      pz = az + uz * span * tEnd,
+      yEnd = tEnd === 0 ? startY : endY
+    box(stone, width + 0.7, 3.2, 2.2, px, yEnd - 1.58, pz, 0, angle)
+    box(0x8a7973, width + 0.9, 1.4, 2.6, px, yEnd - 2.1, pz, 0, angle)
+  }
+
+  for (let i = 0; i < steps; i++) {
+    const t0 = i / steps,
+      t1 = (i + 1) / steps,
+      tc = (t0 + t1) * 0.5
+    const y0 = deckYAt(t0),
+      y1 = deckYAt(t1),
+      yc = (y0 + y1) * 0.5
+    const slope = Math.atan2(y1 - y0, segLen)
+    const cx = ax + ux * span * tc,
+      cz = az + uz * span * tc
+    box(stone, width, 0.58, segLen / cos(slope) + 0.08, cx, yc - 0.31, cz, -slope, angle)
+    box(i % 2 ? 0xe7d3b3 : 0xdcc4a3, width - 0.32, 0.14, segLen / cos(slope) + 0.04, cx, yc - 0.07, cz, -slope, angle)
+    for (const side of [-1, 1]) {
+      const curbX = cx + vx * side * (width * 0.5 - 0.17)
+      const curbZ = cz + vz * side * (width * 0.5 - 0.17)
+      box(0x9a8981, 0.28, 0.52, segLen / cos(slope) + 0.05, curbX, yc + 0.24, curbZ, -slope, angle)
+    }
+  }
+
+  for (const t of [0.15, 0.5, 0.85]) {
+    const yc = deckYAt(t)
+    const cx = ax + ux * span * t,
+      cz = az + uz * span * t
+    if (t === 0.5) {
+      for (const side of [-1, 1]) {
+        const px = cx + vx * side * (width * 0.5 - 0.17)
+        const pz = cz + vz * side * (width * 0.5 - 0.17)
+        box(stone, 0.44, 1.15, 0.44, px, yc + 0.56, pz, 0, angle)
+        cyl(dark, 0.16, 0.18, 0.09, px, yc + 1.18, pz, 6)
+        cyl(0xfff1c4, 0.13, 0.13, 0.26, px, yc + 1.35, pz, 6)
+        cyl(navyCap, 0.03, 0.22, 0.14, px, yc + 1.54, pz, 6)
+        lampCenters.push(vec(px, yc + 1.35, pz))
+      }
+    }
+    for (const side of [-1, 1]) {
+      const ox = cx + vx * side * (width * 0.5 + 0.02)
+      const oz = cz + vz * side * (width * 0.5 + 0.02)
+      obstacles.push({ x: ox, z: oz, r: 0.24, top: yc + 0.8 })
+    }
+  }
+
+  const mesh = kit.finish()
+  mesh.userData.walkable = true
+  scene.add(mesh)
+
+  return function floor(x, z, feet) {
+    const dx = x - ax,
+      dz = z - az
+    const u = dx * ux + dz * uz
+    if (u < -0.5 || u > span + 0.5) return -Infinity
+    const v = dx * vx + dz * vz
+    if (abs(v) > width * 0.5 + 0.1) return -Infinity
+    const topY = deckYAt(clamp(u / span, 0, 1))
+    return feet >= topY - 0.72 ? topY : -Infinity
+  }
+}
+
+// Walkable weathered wooden pier extending into Starlight Lagoon.
+function woodenPier(scene, height, obstacles, spec, lampCenters) {
+  const { x: ox, z: oz, dx: ux, dz: uz, length, width, deckY } = spec
+  const angle = Math.atan2(ux, uz)
+  const vx = cos(angle),
+    vz = -sin(angle)
+  const kit = modelKit()
+  const { box, cyl, beam } = kit
+  const planks = [0x9f6440, 0xb3754a, 0x8d5738, 0xa86c45]
+
+  const bankY = height(ox, oz)
+  const rampLen = 2.0
+  const rampSlope = Math.atan2(deckY - bankY, rampLen)
+  box(
+    0x9b623f,
+    width,
+    0.16,
+    rampLen + 0.4,
+    ox + ux * (rampLen * 0.45),
+    (bankY + deckY) * 0.5 - 0.07,
+    oz + uz * (rampLen * 0.45),
+    -rampSlope,
+    angle
+  )
+
+  const count = Math.round(length * 2.2)
+  const startU = rampLen * 0.75
+  for (let i = 0; i < count; i++) {
+    const u = startU + ((i + 0.5) * (length - startU)) / count
+    const cx = ox + ux * u,
+      cz = oz + uz * u
+    box(planks[i % planks.length], width, 0.14, 0.36, cx, deckY - 0.07, cz, 0, angle)
+  }
+  for (const side of [-1, 1]) {
+    const sx = vx * side * (width * 0.5 - 0.18),
+      sz = vz * side * (width * 0.5 - 0.18)
+    box(
+      cedar,
+      0.18,
+      0.22,
+      length - startU + 0.3,
+      ox + ux * (length + startU) * 0.5 + sx,
+      deckY - 0.2,
+      oz + uz * (length + startU) * 0.5 + sz,
+      0,
+      angle
+    )
+    for (let u = startU + 0.8; u <= length + 0.1; u += 3.2) {
+      const px = ox + ux * u + sx,
+        pz = oz + uz * u + sz
+      const seabed = min(deckY - 0.6, height(px, pz) - 0.6)
+      const postH = deckY + 0.75 - seabed
+      cyl(cedar, 0.11, 0.13, postH, px, seabed + postH * 0.5, pz, 8)
+      cyl(brass, 0.125, 0.125, 0.08, px, deckY + 0.77, pz, 8)
+      obstacles.push({ x: px, z: pz, r: 0.14, top: deckY + 0.8 })
+    }
+    const endU = length - 0.25
+    const lx = ox + ux * endU + sx,
+      lz = oz + uz * endU + sz
+    cyl(navyCap, 0.12, 0.14, 0.08, lx, deckY + 0.85, lz, 6)
+    cyl(0xfff1c4, 0.1, 0.1, 0.24, lx, deckY + 1.01, lz, 6)
+    cyl(navyCap, 0.02, 0.17, 0.12, lx, deckY + 1.18, lz, 6)
+    lampCenters.push(vec(lx, deckY + 1.01, lz))
+  }
+  beam(
+    cedar,
+    0.08,
+    vec(ox + ux * length + vx * width * 0.42, WATER_LEVEL + 0.35, oz + uz * length + vz * width * 0.42),
+    vec(ox + ux * length - vx * width * 0.42, WATER_LEVEL + 0.35, oz + uz * length - vz * width * 0.42)
+  )
+
+  const mesh = kit.finish()
+  mesh.userData.walkable = true
+  scene.add(mesh)
+
+  return function floor(x, z, feet) {
+    const dx = x - ox,
+      dz = z - oz
+    const u = dx * ux + dz * uz
+    if (u < -0.3 || u > length + 0.25) return -Infinity
+    const v = dx * vx + dz * vz
+    if (abs(v) > width * 0.5 + 0.12) return -Infinity
+    const topY = u < startU ? lerp(bankY, deckY, clamp(u / startU, 0, 1)) : deckY
+    return feet >= topY - 0.72 ? topY : -Infinity
+  }
+}
+
+// High panoramic gliding launch deck on Misty Crag Overlook facing the lighthouse & sunset strait.
+function glideOverlookDeck(scene, height, obstacles, spec, lampCenters) {
+  const { x: ox, z: oz, yaw, length, width, level } = spec
+  const ux = sin(yaw),
+    uz = -cos(yaw)
+  const angle = Math.atan2(ux, uz)
+  const vx = cos(angle),
+    vz = -sin(angle)
+  const kit = modelKit()
+  const { box, cyl, beam } = kit
+  const planks = [0xb67443, 0xa36842, 0xc18350, 0xb57344]
+
+  const count = 24
+  for (let i = 0; i < count; i++) {
+    const u = ((i + 0.5) * length) / count
+    box(planks[i % 4], width, 0.16, 0.43, ox + ux * u, level - 0.08, oz + uz * u, 0, angle)
+  }
+  for (const side of [-1, 1]) {
+    const sx = vx * side * (width * 0.5 - 0.16),
+      sz = vz * side * (width * 0.5 - 0.16)
+    box(cedar, 0.22, 0.28, length, ox + ux * length * 0.5 + sx, level - 0.26, oz + uz * length * 0.5 + sz, 0, angle)
+    for (let u = 1.2; u <= length - 0.4; u += 3.2) {
+      const px = ox + ux * u + sx,
+        pz = oz + uz * u + sz
+      const gY = height(px, pz) - 0.5
+      const colH = level - gY
+      cyl(cedar, 0.12, 0.15, colH, px, gY + colH * 0.5, pz, 8)
+      cyl(navyCap, 0.08, 0.1, 0.96, px, level + 0.45, pz, 8)
+      cyl(brass, 0.095, 0.095, 0.08, px, level + 0.95, pz, 8)
+    }
+    const tx = ox + ux * (length - 0.5) + sx,
+      tz = oz + uz * (length - 0.5) + sz
+    cyl(0xfff1c4, 0.11, 0.11, 0.26, tx, level + 1.09, tz, 6)
+    cyl(navyCap, 0.02, 0.18, 0.13, tx, level + 1.28, tz, 6)
+    lampCenters.push(vec(tx, level + 1.09, tz))
+    beam(
+      cedar,
+      0.13,
+      vec(ox + ux * 3.5 + sx * 0.85, height(ox + ux * 3.5, oz + uz * 3.5) - 0.4, oz + uz * 3.5 + sz * 0.85),
+      vec(ox + ux * (length - 1.2) + sx, level - 0.25, oz + uz * (length - 1.2) + sz)
+    )
+  }
+
+  const mesh = kit.finish()
+  mesh.userData.walkable = true
+  scene.add(mesh)
+
+  return function floor(x, z, feet) {
+    const dx = x - ox,
+      dz = z - oz
+    const u = dx * ux + dz * uz
+    if (u < -0.4 || u > length + 0.2) return -Infinity
+    const v = dx * vx + dz * vz
+    if (abs(v) > width * 0.5 + 0.1) return -Infinity
+    return feet >= level - 0.72 ? level : -Infinity
+  }
+}
+
 export function createLandmarks(scene, height, obstacles) {
   // All windows share one draw and a second, soft glow pass after dusk.
   const panes = modelKit(),
-    centers = []
+    centers = [],
+    lampCenters = [],
+    floors = []
   const windows = (w, h, p, angle, tilt) => {
     panes.box(0xffffff, w, h, 0.04, p.x, p.y, p.z, tilt, angle)
     centers.push(p.clone().add(vec(sin(angle) * 0.22, 0, cos(angle) * 0.22)))
@@ -392,9 +635,29 @@ export function createLandmarks(scene, height, obstacles) {
   const home = cottage(scene, height, obstacles, -11.5, 59, 2.93, sea, white, windows)
   const left = cottage(scene, height, obstacles, 58, -14, 2.78, indigo, 0xffd89a, windows)
   const right = cottage(scene, height, obstacles, 61, -21, -1.47, 0x258583, white, windows, 0.87)
+  cottage(
+    scene,
+    height,
+    obstacles,
+    LAGOON_COTTAGE_SITE.x,
+    LAGOON_COTTAGE_SITE.z,
+    LAGOON_COTTAGE_SITE.angle,
+    0x258583,
+    0xffefd2,
+    windows,
+    0.35
+  )
   const flutter = clotheslines(scene, height, obstacles, home, left, right)
-  const wheel = windmill(scene, height, obstacles, -43, -51.5, windows)
-  arch(scene, height, obstacles, 24, -44)
+  const wheels = [
+    windmill(scene, height, obstacles, -43, -51.5, windows, 0.94),
+    windmill(scene, height, obstacles, HIGH_WINDMILL_SITE.x, HIGH_WINDMILL_SITE.z, windows, 1.38)
+  ]
+  arch(scene, height, obstacles, 24, -44, -0.65)
+  for (const a of GROVE_ARCHES) arch(scene, height, obstacles, a.x, a.z, a.angle)
+  for (const spec of BRIDGE_SPECS) floors.push(stoneBridge(scene, height, obstacles, spec, lampCenters))
+  for (const spec of PIER_SPECS) floors.push(woodenPier(scene, height, obstacles, spec, lampCenters))
+  floors.push(glideOverlookDeck(scene, height, obstacles, GLIDE_DECK_SPEC, lampCenters))
+
   const glow = new T.Points(
     new T.BufferGeometry().setFromPoints(centers),
     new T.PointsMaterial({
@@ -406,19 +669,38 @@ export function createLandmarks(scene, height, obstacles) {
       depthWrite: false
     })
   )
+  const beaconGlow = new T.Points(
+    new T.BufferGeometry().setFromPoints(lampCenters),
+    new T.PointsMaterial({
+      color: 0xffc668,
+      size: 4.5,
+      map: radialTexture(),
+      blending: T.AdditiveBlending,
+      transparent: true,
+      depthWrite: false
+    })
+  )
   const glass = panes.finish()
   glass.material = new T.MeshBasicMaterial()
   glass.castShadow = false
-  scene.add(glass, glow)
+  scene.add(glass, glow, beaconGlow)
   const daylightColor = new T.Color(0x354658),
     nightColor = new T.Color(0xffbc63)
   return {
+    floor(x, z, feet = 0) {
+      let best = -Infinity
+      for (const fn of floors) best = max(best, fn(x, z, feet))
+      return best
+    },
     update(time, daylight) {
-      wheel.rotation.z = time * 0.36 + sin(time * 0.51) * 0.05
+      for (let i = 0; i < wheels.length; i++) {
+        wheels[i].rotation.z = time * (0.36 + i * 0.08) + sin(time * 0.51 + i) * 0.05
+      }
       flutter(time)
       glass.material.color.copy(nightColor).lerp(daylightColor, daylight)
-      glow.visible = daylight < 0.98
+      glow.visible = beaconGlow.visible = daylight < 0.98
       glow.material.opacity = 0.53 * (1 - daylight)
+      beaconGlow.material.opacity = 0.85 * (1 - daylight)
     }
   }
 }

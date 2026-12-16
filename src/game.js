@@ -55,7 +55,7 @@ const times = [
 const coastToStop = { forward: 0, side: 0, coast: true }
 export function createGame(renderer, aspect, sound, events, reducedMotion = false) {
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(51, aspect, 0.08, 1100)
+    camera = new T.PerspectiveCamera(51, aspect, 0.08, 1500)
   const film = createFilm(renderer)
   const sky = createSky(scene, renderer, camera, height)
   let revealTraveler
@@ -72,7 +72,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   const shards = createShards(scene, height, tex)
   const finale = createFinale(scene, shards, reducedMotion)
   const beacon = createBeacon(scene, tex)
-  const surface = (x, z, feet) => max(height(x, z), beacon.floor(x, z, feet))
+  const surface = (x, z, feet) => max(height(x, z), beacon.floor(x, z, feet), landmarks.floor(x, z, feet))
   const shadow = groundShadow(scene, tex, surface)
   island.obstacles.push(
     { x: 26, z: -19, r: 3.64, top: 36, occlusionHeight: 30.2 },
@@ -153,10 +153,10 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
         previousZ = p.z
       advanceDay(dt)
       transition = min(1, transition + dt * (reducedMotion ? 12 : 1.18))
-      view.look.advance(dt, input, reducedMotion)
+      if (!view.aerial.active) view.look.advance(dt, input, reducedMotion)
       const { jumped, landed, opened } = motor.advance(
         dt,
-        !guiding && !ending ? coastToStop : input,
+        (!guiding && !ending) || view.aerial.active ? coastToStop : input,
         view.yaw
       )
       if (guiding) {
@@ -220,7 +220,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       const end = phase < 0.26 || phase > 0.74 ? -0.018 : 0.518
       skyPhase = lerp(phase > 0.74 ? phase - 1 : phase, end, smoothstep(wonTime, 0, 2.7))
     }
-    const day = sky.update(t, skyPhase, focus)
+    const day = sky.update(t, skyPhase, focus, view.aerial.blend)
     island.update(t, day, focus)
     wildlife(t, day, focus)
     landmarks.update(t, day)
@@ -229,8 +229,19 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing, height)
     if (won) finale.frame(camera, wonTime)
     else view.update(motor, dt, title ? 0 : transition, t, reducedMotion)
-    revealTraveler(p, playing ? smoothstep(transition, 0.05, 0.45) : 0)
+    revealTraveler(p, playing ? (1 - view.aerial.blend) * smoothstep(transition, 0.05, 0.45) : 0)
     film.draw(scene, camera, day)
+  }
+  function setAerial(active, resetPan = true) {
+    view.aerial.active = Boolean(active)
+    if (view.aerial.active) {
+      view.look.stop()
+      if (resetPan) {
+        view.aerial.panX = 0
+        view.aerial.panZ = -2
+        view.aerial.zoom = 355
+      }
+    }
   }
   function resize(aspect) {
     camera.aspect = aspect
@@ -254,6 +265,10 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       return motor.grounded && beacon.deck.supports(p.x - 26, p.z + 19, p.y)
     },
     view,
+    setAerial,
+    get aerial() {
+      return view.aerial.active
+    },
     reset,
     motor,
     navigation,
