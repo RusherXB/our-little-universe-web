@@ -36,7 +36,7 @@ export function installVisibility(scene, traveler) {
   const done = new Set()
   const skip = new Set()
   traveler.traverse((obj) => skip.add(obj))
-  scene.traverse((obj) => {
+  function patchMesh(obj) {
     if (!obj.isMesh || skip.has(obj) || obj.name === 'West Inlet' || obj.name === 'groundcover stones') return
     const mat = obj.material
     if (!(mat.isMeshLambertMaterial || mat.isMeshBasicMaterial) || mat.transparent || done.has(mat)) return
@@ -95,6 +95,9 @@ export function installVisibility(scene, traveler) {
       `
         )
     }
-  })
-  return (p, strength) => body.value.set(p.x, p.y + 1.04, p.z, strength)
+  }
+  scene.traverse(patchMesh)
+  const update = (p, strength) => body.value.set(p.x, p.y + 1.04, p.z, strength)
+  update.register = (root) => root?.traverse(patchMesh)
+  return update
 }

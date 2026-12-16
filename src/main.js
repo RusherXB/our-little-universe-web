@@ -496,7 +496,7 @@ function loop(now) {
     game.render(paused ? 0 : dt, mode, input)
     if (mode === 'play') hud.update(paused ? 0 : dt, input)
     if (mode === 'won' && game.finaleReady && $('win').inert) setFinaleReady(true)
-    if (!started) {
+    if (!started && (game.ready || now > 4500)) {
       started = true
       $('loading').style.opacity = '0'
     }

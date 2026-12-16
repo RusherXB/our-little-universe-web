@@ -8,5 +8,5 @@ export default defineConfig({
   esbuild: false,
   optimizeDeps: { noDiscovery: true, include: [] },
   build: { target: 'esnext', minify: false, cssMinify: false },
-  server: { watch: { ignored: ['**/.work/**'] } }
+  server: { watch: { ignored: ['**/.work/**', '**/public/draco/**', '**/public/models/**'] } }
 })

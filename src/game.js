@@ -58,7 +58,10 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     camera = new T.PerspectiveCamera(51, aspect, 0.08, 1100)
   const film = createFilm(renderer)
   const sky = createSky(scene, renderer, camera, height)
-  const island = createIsland(scene, sky.uniforms)
+  let revealTraveler
+  const island = createIsland(scene, sky.uniforms, (group) => {
+    revealTraveler?.register?.(group)
+  })
   const hero = createTraveler()
   scene.add(hero.root)
   const tex = radialTexture()
@@ -79,7 +82,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   const start = motor.position.clone()
   const view = createView(camera, height, island.obstacles)
   const navigation = createNavigation(shards, motor.position, view)
-  const revealTraveler = installVisibility(scene, hero.root)
+  revealTraveler = installVisibility(scene, hero.root)
   let t = 0,
     phase = 0.02,
     preset = 0,
@@ -267,6 +270,9 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     },
     get count() {
       return collected
+    },
+    get ready() {
+      return island.isReady
     },
     get time() {
       return t

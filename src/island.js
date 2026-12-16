@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { buildForestInstances, buildShrubInstances, createFoliageMaterials } from './foliage.js'
+import { createFoliageMaterials, loadQuaterniusFoliage } from './foliage.js'
 
 const { sin, cos, sqrt, floor, hypot, min, max, PI } = Math
 const TAU = 2 * PI
@@ -372,58 +372,47 @@ class Batch {
   }
 }
 
-function forest(scene, obstacles, materials) {
+function forest(scene, obstacles) {
   const placements = []
-  const seaPine = new THREE.Color(0x296453),
-    olive = new THREE.Color(0x8aa442)
-  function pine(x, z, h, hero = false) {
+  const palettes = {
+    broadleaf: [0xc8e4ae, 0xb6dba1, 0xd8ebb9, 0xc0de9b],
+    birch: [0xfff0b2, 0xf2e49a, 0xffe296],
+    maple: [0xffd2bd, 0xffbda4, 0xffdfba],
+    pine: [0x76b868, 0x67a85f, 0x89c473]
+  }
+  const pickTint = (species, idx) => {
+    const arr = palettes[species]
+    return new THREE.Color(arr[idx % arr.length])
+  }
+  function tree(species, x, z, h, hero = false, variantOverride, yawOverride) {
     const y = height(x, z)
-    const color = seaPine.clone().lerp(olive, random() * 0.7).multiplyScalar(0.95)
-    obstacles.push({ x, z, r: h * 0.043, top: y + h })
+    const rFactor = species === 'pine' ? 0.036 : 0.043
+    obstacles.push({ x, z, r: h * rFactor, top: y + h })
+    const variant = variantOverride !== undefined ? variantOverride : floor(random() * 5)
+    const colorIdx = floor(random() * 12)
     placements.push({
-      type: 'pine',
+      species,
       hero,
       x,
       y,
       z,
       h,
-      variant: hero ? 0 : floor(random() * 3),
-      yaw: hero ? 0.12 : random() * TAU,
-      tiltX: hero ? 0 : between(-0.045, 0.045),
-      tiltZ: hero ? 0 : between(-0.045, 0.045),
-      scaleXZ: hero ? 1 : between(0.88, 1.14),
-      color
+      variant,
+      yaw: yawOverride !== undefined ? yawOverride : random() * TAU,
+      tiltX: hero ? 0 : between(-0.04, 0.04),
+      tiltZ: hero ? 0 : between(-0.04, 0.04),
+      scaleXZ: hero ? 0.96 : between(0.9, 1.12),
+      color: pickTint(species, colorIdx)
     })
   }
-  function cypress(x, z, h) {
-    const y = height(x, z)
-    const color = seaPine
-      .clone()
-      .lerp(olive, random() * 0.45)
-      .multiplyScalar(0.8)
-    obstacles.push({ x, z, r: h * 0.034, top: y + h })
-    placements.push({
-      type: 'cypress',
-      hero: false,
-      x,
-      y,
-      z,
-      h,
-      variant: floor(random() * 3),
-      yaw: random() * TAU,
-      tiltX: between(-0.03, 0.03),
-      tiltZ: between(-0.03, 0.03),
-      scaleXZ: between(0.88, 1.12),
-      color
-    })
-  }
-  pine(11.93, 47, 8.8, true)
-  pine(-7, 48, 6.2)
-  pine(17, 31, 4.8)
-  pine(21, 28, 3.4)
-  pine(9, -17, 4.9)
-  pine(6, -18, 3.8)
-  pine(36.25, -12, 5.8)
+  // Key landmark trees framing Sunward Hill, footpaths, and the lighthouse headland.
+  tree('broadleaf', 13.2, 47.4, 7.6, true, 1, 2.35)
+  tree('birch', -7, 48, 6.2, false, 1)
+  tree('pine', 17, 31, 4.8, false, 0)
+  tree('broadleaf', 21, 28, 3.8, false, 2)
+  tree('birch', 9, -17, 4.9, false, 0)
+  tree('pine', 6, -18, 4.2, false, 1)
+  tree('maple', 36.25, -12, 5.8, false, 0)
   for (let i = 0; i < 670; i++) {
     const x = between(-93, 93),
       z = between(-90, 90),
@@ -434,10 +423,13 @@ function forest(scene, obstacles, materials) {
     if (x > -30 && x < 0 && z < -35) continue
     if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < 10)) continue
     if (absSlope(x, z) > 0.55) continue
-    if (random() < 0.47) pine(x, z, between(3.5, 8))
-    else cypress(x, z, between(4, 9))
+    const roll = random()
+    if (roll < 0.42) tree('broadleaf', x, z, between(4.2, 8.2))
+    else if (roll < 0.64) tree('birch', x, z, between(4.4, 8.4))
+    else if (roll < 0.80) tree('maple', x, z, between(4.5, 7.8))
+    else tree('pine', x, z, between(4.5, 9.2))
   }
-  buildForestInstances(scene, placements, materials)
+  return placements
 }
 function absSlope(x, z) {
   return hypot(height(x + 0.5, z) - height(x - 0.5, z), height(x, z + 0.5) - height(x, z - 0.5))
@@ -582,28 +574,31 @@ function cliffs(scene, obstacles) {
 
 // Broad thickets of salt-tolerant herbs sit at the edge of dunes and
 // along rocky shoulders. They are soft enough to run straight through.
-function shrubs(scene, materials) {
+function shrubs() {
   const placements = []
-  const juniper = new THREE.Color(0x287464),
-    sage = new THREE.Color(0x92b150)
+  const emerald = new THREE.Color(0x8ec472),
+    warmLime = new THREE.Color(0xb6d682)
   const state = seed
   function thicket(x, z, r) {
     const y = height(x, z)
     if (y < 1 || y > 20 || cleared(x, z, r * 0.52) || absSlope(x, z) > 1.27) return
-    const color = juniper
+    const color = emerald
       .clone()
-      .lerp(sage, between(0.12, 0.87))
-      .multiplyScalar(occlude(x, z) * between(0.85, 1.18))
+      .lerp(warmLime, random())
+      .multiplyScalar(mix(0.84, 1.08, occlude(x, z)) * between(0.9, 1.08))
+    const roll = random()
+    // Mix leafy bushes, flowering shrubs, and fern clusters cleanly.
+    const variant = roll < 0.55 ? 1 : roll < 0.85 ? 2 : 0
     placements.push({
       x,
       y,
       z,
-      r,
-      variant: floor(random() * 3),
+      r: r * 1.05,
+      variant,
       yaw: random() * TAU,
-      tiltX: between(-0.08, 0.08),
-      tiltZ: between(-0.08, 0.08),
-      heightRatio: between(0.68, 1.05),
+      tiltX: between(-0.07, 0.07),
+      tiltZ: between(-0.07, 0.07),
+      heightRatio: between(0.76, 1.08),
       color
     })
     const a = Math.round((x + HALF) / STEP),
@@ -637,8 +632,8 @@ function shrubs(scene, materials) {
     [-12, -30, 1.32]
   ])
     thicket(x, z, r)
-  buildShrubInstances(scene, placements, materials)
   seed = state
+  return placements
 }
 
 function wildflowers(scene, time, player) {
@@ -900,30 +895,52 @@ function makeMeadow(scene, time, player) {
   }
 }
 
-export function createIsland(scene, skyUniforms) {
+export function createIsland(scene, skyUniforms, onFoliageReady) {
   seed = 13497
   bakeTrails()
   const time = { value: 0 },
     player = { value: new THREE.Vector3(8, 11.7, 49) }
   const foliageMaterials = createFoliageMaterials(time, skyUniforms)
   const obstacles = []
-  forest(scene, obstacles, foliageMaterials)
+  const treePlacements = forest(scene, obstacles)
   const treeCount = obstacles.length
   cliffs(scene, obstacles)
   bakeOcclusion(obstacles, treeCount)
-  shrubs(scene, foliageMaterials)
+  const shrubPlacements = shrubs()
   groundMesh(scene)
   const updateGrass = makeMeadow(scene, time, player)
   const updateFlowers = wildflowers(scene, time, player)
   updateGrass()
   updateFlowers()
+
+  let ready = typeof document === 'undefined'
+  let updateFoliage = null
+  let readyPromise = Promise.resolve()
+  if (!ready) {
+    readyPromise = loadQuaterniusFoliage(scene, treePlacements, shrubPlacements, foliageMaterials, (group, updater) => {
+      ready = true
+      updateFoliage = updater
+      updateFoliage?.(player.value, true)
+      scene.userData.envVersion = (scene.userData.envVersion || 0) + 1
+      onFoliageReady?.(group)
+    }).catch((err) => {
+      ready = true
+      console.error('Failed to load foliage models:', err)
+    })
+  }
+
   return {
     obstacles,
+    get isReady() {
+      return ready
+    },
+    readyPromise,
     update(t, daylight, position) {
       time.value = t
       if (position) player.value.copy(position)
       updateGrass()
       updateFlowers()
+      updateFoliage?.(player.value)
     }
   }
 }

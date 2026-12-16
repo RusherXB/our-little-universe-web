@@ -313,13 +313,16 @@ function makeSea(uniforms, height) {
     }
   `
   let excluded,
+    excludedVersion = -1,
     prevTime = -1
   const lastEye = new THREE.Vector3(),
     lastRotation = new THREE.Quaternion()
   const renderReflection = ocean.onBeforeRender
   ocean.onBeforeRender = (renderer, scene, camera) => {
-    if (!excluded) {
+    const version = scene.userData.envVersion || 0
+    if (!excluded || excludedVersion !== version) {
       excluded = []
+      excludedVersion = version
       scene.traverse((obj) => {
         if (/grass|flowers|groundcover/i.test(obj.name)) excluded.push(obj)
       })
