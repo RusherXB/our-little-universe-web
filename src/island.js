@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { tagScenery } from './visibility.js'
+import { buildForestInstances, buildShrubInstances, createFoliageMaterials } from './foliage.js'
 
 const { sin, cos, sqrt, floor, hypot, min, max, PI } = Math
 const TAU = 2 * PI
@@ -372,193 +372,50 @@ class Batch {
   }
 }
 
-function forest(scene, obstacles) {
-  const wood = new Batch(),
-    foliage = new Batch()
-  const trunks = [],
-    crowns = []
-  function tag(x, y, z, h) {
-    trunks.push([wood.positions.length / 3, x, y, z, h])
-    crowns.push([foliage.positions.length / 3, x, y, z, h])
-  }
-  const bark = new THREE.Color(0x694133)
+function forest(scene, obstacles, materials) {
+  const placements = []
   const seaPine = new THREE.Color(0x296453),
     olive = new THREE.Color(0x8aa442)
   function pine(x, z, h, hero = false) {
     const y = height(x, z)
-    const col = seaPine.clone().lerp(olive, random() * 0.7)
-    const lean = hero ? 0.52 : between(-0.15, 0.2)
-    const sweep = between(-0.1, 0.1)
-    const p = [0, -0.14, 0, 0.061],
-      knee = hero ? [0.022, 0.28, sweep * 0.3, 0.046] : [lean * 0.1, 0.22, sweep * 0.3, 0.041],
-      crook = [lean * 0.73, 0.46, sweep * 0.8, 0.032],
-      bend = [lean, 0.63, sweep, 0.022],
-      tip = [lean * 0.8, 0.82, sweep * 1.4, 0.015]
-    const trunk = hero
-      ? [
-          p,
-          [0, 0.065, 0, 0.056],
-          [-0.018, 0.164, 0.006, 0.044],
-          knee,
-          [0.074, 0.39, 0.012, 0.035],
-          crook,
-          bend,
-          tip
-        ]
-      : [p, [0, 0.065, 0, 0.048], knee, crook, bend, tip]
-    wood.branch(x, y, z, h, trunk, bark, hero ? 10 : 6)
-    if (hero) {
-      const state = seed
-      wood.branch(
-        x,
-        y,
-        z,
-        h,
-        [
-          knee,
-          [-0.014, 0.375, 0.007, 0.028],
-          [-0.025, 0.46, 0.002, 0.019],
-          [0.047, 0.58, -0.04, 0.015],
-          [0.18, 0.62, -0.06, 0.01]
-        ],
-        bark,
-        8
-      )
-      wood.branch(
-        x,
-        y,
-        z,
-        h,
-        [
-          [-0.015, 0.418, 0, 0.02],
-          [-0.083, 0.45, -0.025, 0.013],
-          [-0.092, 0.51, -0.03, 0.006]
-        ],
-        bark,
-        5
-      )
-      for (let i = 0; i < 4; i++) {
-        const a = (TAU * i) / 4 + 0.4
-        foliage.crown(
-          x - 0.46 + 0.55 * cos(a),
-          y + 4.6 + between(-0.34, 0.17),
-          z - 0.21 + 0.38 * sin(a),
-          0.67,
-          0.44,
-          0.58,
-          col,
-          8
-        )
-      }
-      seed = state
-    }
+    const color = seaPine.clone().lerp(olive, random() * 0.7).multiplyScalar(0.95)
     obstacles.push({ x, z, r: h * 0.043, top: y + h })
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.57 + random()
-      wood.branch(
-        x,
-        y,
-        z,
-        h,
-        [
-          [0.125 * cos(a), -0.067, 0.125 * sin(a), 0.029],
-          [0.063 * cos(a), 0.061, 0.063 * sin(a), 0.024],
-          [0, 0.17, 0, 0.015]
-        ],
-        bark,
-        4
-      )
-    }
-    const branches = hero ? 10 : 6
-    const phase = random() * TAU
-    for (let i = 0; i < branches; i++) {
-      const a = phase + i * 2.4,
-        f = i / (branches - 1),
-        start = f < 0.4 ? crook : f < 0.69 ? bend : tip
-      const span = (0.31 * (1 - f) + 0.04) * between(0.72, 1.22)
-      const u = start[0] + span * cos(a) + 0.055,
-        w = start[2] + span * sin(a)
-      const v = 0.56 + 0.39 * f + between(-0.03, 0.03)
-      const fork = [mix(start[0], u, 0.48), start[1] + 0.048, mix(start[2], w, 0.55), 0.015]
-      wood.branch(
-        x,
-        y,
-        z,
-        h,
-        [[...start.slice(0, 3), 0.023], fork, [u - 0.04, v - 0.07, w, 0.009], [u, v, w, 0.005]],
-        bark,
-        hero ? 6 : 4
-      )
-      const r = h * between(0.158, 0.236)
-      const cx = x + u * h,
-        cy = y + v * h,
-        cz = z + w * h
-      const tint = col.clone().multiplyScalar(0.72 + 0.44 * f)
-      foliage.crown(cx, cy, cz, r * 1.12, r * 0.46, r, tint, hero ? 13 : 8)
-      const count = hero ? 12 : 3
-      for (let j = 0; j < count; j++) {
-        const angle = (TAU * j) / count + random() * 0.8
-        const size = r * between(0.29, 0.6)
-        const bx = cx + cos(angle) * r * 0.86,
-          bz = cz + sin(angle) * r * 0.75
-        const by = cy + between(-0.21, 0.25) * r
-        foliage.crown(bx, by, bz, size, size * 0.58, size * 0.9, tint, hero ? 7 : 5)
-        if (hero || j === 0)
-          wood.branch(
-            x,
-            y,
-            z,
-            h,
-            [fork, [u, v - 0.07, w, 0.007], [(bx - x) / h, (by - y) / h, (bz - z) / h, 0.004]],
-            bark,
-            3
-          )
-      }
-    }
-    tag(x, y, z, h)
-  }
-  function cypress(x, z, h) {
-    const y = height(x, z),
-      col = seaPine
-        .clone()
-        .lerp(olive, random() * 0.4)
-        .multiplyScalar(0.75)
-    obstacles.push({ x, z, r: h * 0.034, top: y + h })
-    wood.branch(
+    placements.push({
+      type: 'pine',
+      hero,
       x,
       y,
       z,
       h,
-      [
-        [0, -0.07, 0, 0.041],
-        [0, 0.26, 0, 0.02],
-        [0.024, 0.8, 0, 0.01]
-      ],
-      bark
-    )
-    for (let j = 0; j < 3; j++) {
-      const r = between(0.08, 0.135) * h * (1 - j * 0.16)
-      foliage.crown(x + h * 0.02 * j, y + h * (0.33 + j * 0.204), z, r, h * 0.29, r, col, 8)
-      // Layer short spires into tapered Mediterranean cypresses.
-      const state = seed
-      for (let k = 0; k < 3; k++) {
-        const a = (TAU * k) / 3 + j * 2.39,
-          d = r * 0.72,
-          w = r * between(0.36, 0.65)
-        foliage.crown(
-          x + h * 0.02 * j + cos(a) * d,
-          y + h * (0.29 + j * 0.185 + 0.048 * k),
-          z + sin(a) * d,
-          w,
-          h * between(0.105, 0.2),
-          w,
-          col.clone().lerp(olive, between(0.04, 0.22)),
-          5
-        )
-      }
-      seed = state
-    }
-    tag(x, y, z, h)
+      variant: hero ? 0 : floor(random() * 3),
+      yaw: hero ? 0.12 : random() * TAU,
+      tiltX: hero ? 0 : between(-0.045, 0.045),
+      tiltZ: hero ? 0 : between(-0.045, 0.045),
+      scaleXZ: hero ? 1 : between(0.88, 1.14),
+      color
+    })
+  }
+  function cypress(x, z, h) {
+    const y = height(x, z)
+    const color = seaPine
+      .clone()
+      .lerp(olive, random() * 0.45)
+      .multiplyScalar(0.8)
+    obstacles.push({ x, z, r: h * 0.034, top: y + h })
+    placements.push({
+      type: 'cypress',
+      hero: false,
+      x,
+      y,
+      z,
+      h,
+      variant: floor(random() * 3),
+      yaw: random() * TAU,
+      tiltX: between(-0.03, 0.03),
+      tiltZ: between(-0.03, 0.03),
+      scaleXZ: between(0.88, 1.12),
+      color
+    })
   }
   pine(11.93, 47, 8.8, true)
   pine(-7, 48, 6.2)
@@ -580,8 +437,7 @@ function forest(scene, obstacles) {
     if (random() < 0.47) pine(x, z, between(3.5, 8))
     else cypress(x, z, between(4, 9))
   }
-  tagScenery(wood.mesh(scene, 'Corkscrew pines'), trunks)
-  tagScenery(foliage.mesh(scene, 'Pine crowns'), crowns)
+  buildForestInstances(scene, placements, materials)
 }
 function absSlope(x, z) {
   return hypot(height(x + 0.5, z) - height(x - 0.5, z), height(x, z + 0.5) - height(x, z - 0.5))
@@ -726,25 +582,30 @@ function cliffs(scene, obstacles) {
 
 // Broad thickets of salt-tolerant herbs sit at the edge of dunes and
 // along rocky shoulders. They are soft enough to run straight through.
-function shrubs(scene) {
-  const bank = new Batch()
+function shrubs(scene, materials) {
+  const placements = []
   const juniper = new THREE.Color(0x287464),
     sage = new THREE.Color(0x92b150)
   const state = seed
   function thicket(x, z, r) {
     const y = height(x, z)
     if (y < 1 || y > 20 || cleared(x, z, r * 0.52) || absSlope(x, z) > 1.27) return
-    const c = juniper.clone().lerp(sage, between(0.12, 0.87)).multiplyScalar(occlude(x, z))
-    const n = floor(between(3, 6))
-    for (let i = 0; i < n; i++) {
-      const a = i * 2.4,
-        u = x + cos(a) * 0.63 * r,
-        v = z + sin(a) * 0.46 * r
-      const s = r * between(0.36, 0.86),
-        h = s * between(0.61, 1.08)
-      const tint = c.clone().multiplyScalar(between(0.72, 1.36))
-      bank.crown(u, height(u, v) + h * 0.34, v, s, h, s * 0.85, tint, 5)
-    }
+    const color = juniper
+      .clone()
+      .lerp(sage, between(0.12, 0.87))
+      .multiplyScalar(occlude(x, z) * between(0.85, 1.18))
+    placements.push({
+      x,
+      y,
+      z,
+      r,
+      variant: floor(random() * 3),
+      yaw: random() * TAU,
+      tiltX: between(-0.08, 0.08),
+      tiltZ: between(-0.08, 0.08),
+      heightRatio: between(0.68, 1.05),
+      color
+    })
     const a = Math.round((x + HALF) / STEP),
       b = Math.round((z + HALF) / STEP)
     for (let u = a - 2; u <= a + 2; u++)
@@ -776,7 +637,7 @@ function shrubs(scene) {
     [-12, -30, 1.32]
   ])
     thicket(x, z, r)
-  bank.mesh(scene, 'groundcover juniper', false)
+  buildShrubInstances(scene, placements, materials)
   seed = state
 }
 
@@ -1039,18 +900,19 @@ function makeMeadow(scene, time, player) {
   }
 }
 
-export function createIsland(scene) {
+export function createIsland(scene, skyUniforms) {
   seed = 13497
   bakeTrails()
+  const time = { value: 0 },
+    player = { value: new THREE.Vector3(8, 11.7, 49) }
+  const foliageMaterials = createFoliageMaterials(time, skyUniforms)
   const obstacles = []
-  forest(scene, obstacles)
+  forest(scene, obstacles, foliageMaterials)
   const treeCount = obstacles.length
   cliffs(scene, obstacles)
   bakeOcclusion(obstacles, treeCount)
-  shrubs(scene)
+  shrubs(scene, foliageMaterials)
   groundMesh(scene)
-  const time = { value: 0 },
-    player = { value: new THREE.Vector3(8, 11.7, 49) }
   const updateGrass = makeMeadow(scene, time, player)
   const updateFlowers = wildflowers(scene, time, player)
   updateGrass()

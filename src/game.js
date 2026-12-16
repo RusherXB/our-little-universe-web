@@ -57,8 +57,8 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(51, aspect, 0.08, 1100)
   const film = createFilm(renderer)
-  const island = createIsland(scene)
   const sky = createSky(scene, renderer, camera, height)
+  const island = createIsland(scene, sky.uniforms)
   const hero = createTraveler()
   scene.add(hero.root)
   const tex = radialTexture()

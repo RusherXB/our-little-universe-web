@@ -421,5 +421,5 @@ export function createSky(scene, renderer, camera, height) {
       .lerp(color(0x233461), 1 - day)
     return day
   }
-  return { update, sun, sky, sea }
+  return { update, sun, sky, sea, uniforms }
 }
