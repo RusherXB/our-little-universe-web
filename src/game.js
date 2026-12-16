@@ -223,7 +223,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     landmarks.update(t, day)
     coast(t, day)
     effects.update(t, day, motor, landing, title)
-    if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing)
+    if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing, height)
     if (won) finale.frame(camera, wonTime)
     else view.update(motor, dt, title ? 0 : transition, t, reducedMotion)
     revealTraveler(p, playing ? smoothstep(transition, 0.05, 0.45) : 0)

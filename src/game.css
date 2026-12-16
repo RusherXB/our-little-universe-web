@@ -1089,28 +1089,28 @@ noscript {
   cursor: grabbing;
 }
 #pauseMenu .crest {
-  width: 72px;
-  margin-bottom: 6px;
+  width: 68px;
+  margin-bottom: 4px;
 }
 #pauseMenu .primary {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 #pauseMenu > button:not(.primary) {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .panel:has(#pauseMenu:not([hidden])) {
   width: min(92vw, 480px);
-  padding: 32px 34px 26px;
+  padding: 26px 34px 22px;
 }
 .preferences {
-  margin: 14px auto;
-  padding: 10px 0 12px;
+  margin: 12px auto;
+  padding: 8px 0 10px;
   border-block: 1px solid #ffdda347;
-  max-width: 332px;
+  max-width: 336px;
   font-size: 14px;
 }
 .preferences button {
-  margin: 10px auto 0;
+  margin: 8px auto 0;
 }
 .mixOptions {
   display: flex;
@@ -1130,7 +1130,7 @@ noscript {
 }
 .sliderRow {
   font-size: 13px;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 #sensitivityValue,
 .sliderRow output {
@@ -1139,8 +1139,8 @@ noscript {
   font-variant-numeric: tabular-nums;
 }
 .audioMixer {
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
   border-top: 1px solid #ffdda32b;
   text-align: left;
 }

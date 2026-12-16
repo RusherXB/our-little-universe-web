@@ -300,11 +300,12 @@ $('sensitivity').addEventListener('input', (event) => setSensitivity(event.targe
 bind('resetSensitivity', () => setSensitivity(100, true))
 
 const audioChannels = [
-  ['master', 'audioMaster', 'audioMasterValue', 85],
+  ['master', 'audioMaster', 'audioMasterValue', 80],
   ['music', 'audioMusic', 'audioMusicValue', 80],
-  ['water', 'audioWater', 'audioWaterValue', 45],
-  ['wind', 'audioWind', 'audioWindValue', 60],
-  ['sfx', 'audioSfx', 'audioSfxValue', 80]
+  ['ocean', 'audioOcean', 'audioOceanValue', 35],
+  ['water', 'audioWater', 'audioWaterValue', 65],
+  ['wind', 'audioWind', 'audioWindValue', 40],
+  ['sfx', 'audioSfx', 'audioSfxValue', 75]
 ]
 function setAudioChannel(name, sliderId, outputId, value, save) {
   const pct = Math.round(clamp(Number(value), 0, 100))
