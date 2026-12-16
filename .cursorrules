@@ -1,0 +1,7 @@
+# Our Little Universe — Project Instructions
+
+## Mandatory Git Commit & Push Rule
+After every completed feature, bugfix, visual tweak, shader update, or asset change in `D:\Our Little Universe`:
+1. Verify `npm run build` passes with zero errors (and run `npm test` when touching gameplay, motion, look, or UI logic).
+2. Immediately stage changes (`git add -A`), commit with a clear conventional commit message (`feat:`, `fix:`, `style:`, `perf:`, `refactor:`, `docs:`, `chore:`), and push to `origin main` (`https://github.com/RusherXB/our-little-universe-web`) so the GitHub repository stays 100% up to date.
+3. Never commit credentials, tokens, or secrets into any tracked file.
