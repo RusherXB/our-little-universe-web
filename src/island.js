@@ -69,6 +69,18 @@ export const GLIDE_DECK_SPEC = {
   level: 21.12
 }
 
+export const COTTAGE_SITES = [
+  { x: -11.5, z: 59, name: 'Sunward Cottage' },
+  { x: 58, z: -14, name: 'East Haven' },
+  { x: 61, z: -21, name: 'Harbor Cottages' },
+  { x: 108, z: 58, name: 'Lagoon Cottage' }
+]
+
+export const WINDMILL_SITES = [
+  { x: -43, z: -51.5, name: 'West Windmill' },
+  { x: -136, z: 24, name: 'Highland Windmill' }
+]
+
 export const GROVE_ARCHES = [
   { x: -72, z: -70, angle: 0.72 },
   { x: -114, z: -94, angle: -0.45 }
@@ -76,6 +88,30 @@ export const GROVE_ARCHES = [
 
 export const HIGH_WINDMILL_SITE = { x: -136, z: 24 }
 export const LAGOON_COTTAGE_SITE = { x: 108, z: 58, angle: -0.58 }
+
+// Check if (x, z) falls inside any lagoon bridge, wooden pier, or approach ramp footprint.
+export function inStructureFootprint(x, z, extraWidth = 1.4, extraLength = 2.6) {
+  for (const b of BRIDGE_SPECS) {
+    const ux = b.bx - b.ax,
+      uz = b.bz - b.az
+    const span = hypot(ux, uz) || 1
+    const nx = ux / span,
+      nz = uz / span
+    const dx = x - b.ax,
+      dz = z - b.az
+    const along = dx * nx + dz * nz
+    const across = Math.abs(dx * nz - dz * nx)
+    if (along >= -extraLength && along <= span + extraLength && across <= b.width * 0.5 + extraWidth) return true
+  }
+  for (const p of PIER_SPECS) {
+    const dx = x - p.x,
+      dz = z - p.z
+    const along = dx * p.dx + dz * p.dz
+    const across = Math.abs(dx * p.dz - dz * p.dx)
+    if (along >= -1.8 && along <= p.length + 1.2 && across <= p.width * 0.5 + extraWidth) return true
+  }
+  return false
+}
 
 const hillAt = (x, z, a, b, w, h) => Math.exp(-((x - a) ** 2 / (w * w) + (z - b) ** 2 / (h * h)))
 
@@ -427,7 +463,9 @@ export function pathDistance(x, z) {
 }
 const path = pathDistance
 export const cleared = (x, z, r = 0) =>
-  path(x, z) < r + 1.35 || clearings.some(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 < (d + r) ** 2)
+  path(x, z) < r + 1.35 ||
+  inStructureFootprint(x, z, r + 1.3, r + 2.8) ||
+  clearings.some(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 < (d + r) ** 2)
 
 export function normalAt(x, z) {
   const eps = 0.65
@@ -875,7 +913,7 @@ function cliffs(scene, obstacles) {
     const x = between(-162, 162),
       z = between(-154, 150),
       y = height(x, z)
-    if (y < -0.22 || random() > 0.45) continue
+    if (y < -0.22 || random() > 0.45 || inStructureFootprint(x, z, 1.4, 2.4)) continue
     const c = violet.clone().lerp(shale, random())
     for (let j = 0; j < 2; j++) {
       const u = x + random(),
@@ -991,7 +1029,7 @@ function wildflowers(scene, time, player) {
         u = x + cos(a) * d,
         v = z + sin(a) * d
       const y = height(u, v)
-      if (y < 1.7 || path(u, v) < 0.95 || absSlope(u, v) > 0.8) continue
+      if (y < 1.7 || path(u, v) < 0.95 || absSlope(u, v) > 0.8 || inStructureFootprint(u, v, 1.35, 2.5)) continue
       where[type].push([u, y, v])
     }
   }
@@ -1103,20 +1141,19 @@ function wildflowers(scene, time, player) {
     beds.push(mesh)
     scene.add(mesh)
   }
-  // Distant flowers are smaller than one pixel. Rebuild compact instance
-  // lists only after a few metres of movement, never on every frame.
+  // Distant flowers stay sharp across overlooks without popping in close.
   let oldX = Infinity,
     oldZ = Infinity
   return () => {
     const { x, z } = player.value
-    if ((oldX - x) ** 2 + (oldZ - z) ** 2 < 16) return
+    if ((oldX - x) ** 2 + (oldZ - z) ** 2 < 25) return
     oldX = x
     oldZ = z
     for (let t = 0; t < beds.length; t++) {
       const mesh = beds[t]
       mesh.count = 0
       for (const m of where[t]) {
-        if ((m.elements[12] - x) ** 2 + (m.elements[14] - z) ** 2 < 53 * 53) mesh.setMatrixAt(mesh.count++, m)
+        if ((m.elements[12] - x) ** 2 + (m.elements[14] - z) ** 2 < 105 * 105) mesh.setMatrixAt(mesh.count++, m)
       }
       mesh.instanceMatrix.needsUpdate = true
       mesh.computeBoundingSphere()
@@ -1209,6 +1246,7 @@ function makeMeadow(scene, time, player) {
           y = height(x, z)
         if (y < between(1.15, 2.05)) continue
         if (absSlope(x, z) > 0.82) continue
+        if (inStructureFootprint(x, z, 1.35, 2.6)) continue
         const coverage = ease((path(x, z) - 0.64) / 0.94)
         if (coverage < random() * 0.74) continue
         const b = meadowTint(x, z)
@@ -1236,8 +1274,8 @@ function makeMeadow(scene, time, player) {
   return () => {
     for (const tile of tiles) {
       const d = hypot(player.value.x - tile.x, player.value.z - tile.z)
-      tile.mesh.visible = d < 56
-      tile.mesh.geometry.instanceCount = Math.round(tile.count * (1 - ease((d - 15) / 41)))
+      tile.mesh.visible = d < 130
+      tile.mesh.geometry.instanceCount = Math.round(tile.count * (1 - ease((d - 52) / 78)))
     }
   }
 }

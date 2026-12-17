@@ -94,15 +94,24 @@ export function createLook(view) {
   return { stop, turn, center, advance }
 }
 
-export function bindLook(canvas, view, settings, isPlaying) {
+export const MAX_MOUSE_SPIKE = 120
+
+export function bindLook(canvas, view, settings, canOrbit) {
   let touchId = null,
-    locked = false,
-    hasLast = false
+    hasLast = false,
+    skipMoves = 2
   let lastX = 0,
     lastY = 0
 
+  function arm(count = 2) {
+    skipMoves = Math.max(skipMoves, count)
+    hasLast = false
+    view.look.stop()
+  }
+
   function requestLock() {
-    if (!isPlaying() || document.pointerLockElement === canvas) return
+    if (!canOrbit() || document.pointerLockElement === canvas) return
+    arm(2)
     try {
       const pending = canvas.requestPointerLock?.()
       if (pending?.catch) pending.catch(() => {})
@@ -112,34 +121,33 @@ export function bindLook(canvas, view, settings, isPlaying) {
   function end() {
     const id = touchId
     touchId = null
-    locked = false
     hasLast = false
+    skipMoves = 2
+    view.look.stop()
     if (id !== null && canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id)
     if (document.pointerLockElement === canvas) document.exitPointerLock?.()
     canvas.classList.remove('looking')
   }
   end.lock = requestLock
+  end.arm = arm
 
   function lockChanged() {
+    arm(2)
     if (document.pointerLockElement === canvas) {
-      if (!isPlaying()) {
+      if (!canOrbit()) {
         document.exitPointerLock?.()
-        locked = false
+        canvas.classList.remove('looking')
       } else {
-        locked = true
-        hasLast = false
         canvas.classList.add('looking')
       }
     } else {
-      locked = false
-      hasLast = false
       canvas.classList.remove('looking')
     }
   }
   document.addEventListener('pointerlockchange', lockChanged)
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!isPlaying()) return
+    if (!canOrbit()) return
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       if (touchId !== null) return
       touchId = e.pointerId
@@ -152,18 +160,18 @@ export function bindLook(canvas, view, settings, isPlaying) {
       return
     }
     if (e.pointerType === 'mouse' || !e.pointerType) {
+      if (document.pointerLockElement !== canvas) requestLock()
       if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
         lastX = e.clientX
         lastY = e.clientY
         hasLast = true
       }
-      requestLock()
     }
   })
 
   window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-      if (touchId === null || e.pointerId !== touchId || !isPlaying()) return
+      if (touchId === null || e.pointerId !== touchId || !canOrbit()) return
       const dx = e.clientX - lastX
       const dy = e.clientY - lastY
       lastX = e.clientX
@@ -173,42 +181,46 @@ export function bindLook(canvas, view, settings, isPlaying) {
     }
 
     const relative = document.pointerLockElement === canvas
-    if (!isPlaying()) {
+    if (!canOrbit()) {
       if (relative) end()
-      else if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
-        lastX = e.clientX
-        lastY = e.clientY
-        hasLast = true
-      }
+      hasLast = false
       return
     }
 
     let dx = 0,
       dy = 0
     if (relative) {
-      dx = e.movementX || 0
-      dy = e.movementY || 0
+      // Single clean input path when Pointer Lock is active: movementX/Y only.
       hasLast = false
+      if (skipMoves > 0) {
+        skipMoves--
+        return
+      }
+      dx = Number.isFinite(e.movementX) ? e.movementX : 0
+      dy = Number.isFinite(e.movementY) ? e.movementY : 0
     } else {
+      // Fallback relative delta path only runs when Pointer Lock is not active.
       const cx = e.clientX
       const cy = e.clientY
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) return
       if (!hasLast) {
-        if (Number.isFinite(cx) && Number.isFinite(cy)) {
-          lastX = cx
-          lastY = cy
-          hasLast = true
-        }
-        dx = e.movementX || 0
-        dy = e.movementY || 0
-      } else {
-        dx = (Number.isFinite(cx) ? cx - lastX : 0) || 0
-        dy = (Number.isFinite(cy) ? cy - lastY : 0) || 0
-        if (Number.isFinite(cx) && Number.isFinite(cy)) {
-          lastX = cx
-          lastY = cy
-        }
+        lastX = cx
+        lastY = cy
+        hasLast = true
+        return
+      }
+      dx = cx - lastX
+      dy = cy - lastY
+      lastX = cx
+      lastY = cy
+      if (skipMoves > 0) {
+        skipMoves--
+        return
       }
     }
+
+    // Reject Chromium/Windows pointer-lock focus/warp jump spikes cleanly.
+    if (Math.abs(dx) > MAX_MOUSE_SPIKE || Math.abs(dy) > MAX_MOUSE_SPIKE) return
     if (dx || dy) view.look.turn(...lookDelta(dx, dy, false, innerHeight, settings))
   })
 
@@ -223,12 +235,12 @@ export function bindLook(canvas, view, settings, isPlaying) {
   })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('contextmenu', (e) => {
-    if (isPlaying()) e.preventDefault()
+    if (canOrbit()) e.preventDefault()
   })
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!isPlaying() || e.ctrlKey) return
+      if (!canOrbit() || e.ctrlKey) return
       e.preventDefault()
       const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1)
       view.zoom = clamp(view.zoom + clamp(pixels * 0.004, -1.2, 1.2), 3, 10)

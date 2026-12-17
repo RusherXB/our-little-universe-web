@@ -12,11 +12,12 @@ import {
   BRIDGE_SPECS,
   PIER_SPECS,
   GLIDE_DECK_SPEC,
-  trails
+  trails,
+  inStructureFootprint
 } from '../src/island.js'
-import { createLandmarks } from '../src/landmarks.js'
+import { createLandmarks, getBridgeSurfaceHeight } from '../src/landmarks.js'
 import { createGame } from '../src/game.js'
-import { pixel, worldCoord, shardAt, scale } from '../src/map.js'
+import { pixel, worldCoord, shardAt, scale, projectMinimap, minimapWindow, MINIMAP_CROP } from '../src/map.js'
 
 const still = { forward: 0, side: 0, jump: false, turn: 0, tilt: 0 }
 
@@ -68,12 +69,17 @@ test('deterministic prop placement keeps scattered trees grounded, flat-sloped, 
   assert.ok(trails.length >= 8, 'all outer region trail routes present')
 })
 
-test('twin lagoon stone bridges, wooden piers, and Misty Crag gliding deck provide walkable surfaces', () => {
+test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag deck match strict geometry & floor checks', () => {
   const scene = new THREE.Scene()
   const obstacles = []
   const landmarks = createLandmarks(scene, height, obstacles)
 
-  for (const b of BRIDGE_SPECS) {
+  assert.equal(landmarks.bridges.length, 2)
+  assert.equal(landmarks.piers.length, 2)
+
+  for (let idx = 0; idx < BRIDGE_SPECS.length; idx++) {
+    const b = BRIDGE_SPECS[idx]
+    const bridge = landmarks.bridges[idx]
     assert.ok(height(b.ax, b.az) > 1.0 && height(b.bx, b.bz) > 1.0, `${b.id} abutments must sit on dry land`)
     const mx = (b.ax + b.bx) * 0.5
     const mz = (b.az + b.bz) * 0.5
@@ -81,13 +87,36 @@ test('twin lagoon stone bridges, wooden piers, and Misty Crag gliding deck provi
     assert.equal(landmarks.floor(mx, mz, -1.25), -Infinity, `${b.id} must let swimmer pass underneath the arch`)
     const bridgeFloor = landmarks.floor(mx, mz, 3.8)
     assert.ok(bridgeFloor > 3.2, `${b.id} must support player above water at mid-span, got ${bridgeFloor}`)
+    assert.equal(bridgeFloor, getBridgeSurfaceHeight(b, height, mx, mz, 3.8))
+    // 4 matching corner lantern pillars parented inside bridge THREE.Group with halo Sprites
+    assert.equal(bridge.lanterns.length, 4, `${b.id} must have 4 corner lanterns`)
+    assert.equal(bridge.sprites.length, 4)
+    for (const sp of bridge.sprites) assert.equal(sp.parent, bridge.group)
+    assert.ok(inStructureFootprint(mx, mz), `${b.id} midpoint inside structure exclusion footprint`)
   }
 
-  for (const p of PIER_SPECS) {
+  for (let idx = 0; idx < PIER_SPECS.length; idx++) {
+    const p = PIER_SPECS[idx]
+    const pier = landmarks.piers[idx]
     const tipX = p.x + p.dx * (p.length - 1)
     const tipZ = p.z + p.dz * (p.length - 1)
     assert.ok(height(tipX, tipZ) < -0.5, `${p.id} tip should extend over water`)
     assert.ok(landmarks.floor(tipX, tipZ, p.deckY) >= p.deckY - 0.01, `${p.id} must support player at pier tip`)
+    // Zero protruding structural under-deck pilings
+    assert.ok(pier.pilings.length >= 6)
+    for (const pl of pier.pilings) {
+      assert.ok(pl.topY <= pier.deckY - 0.14, `${p.id} piling protrudes above deck: ${pl.topY} > ${pier.deckY - 0.14}`)
+    }
+    // Every lantern is parented directly inside pierGroup and centered identically on its corner bollard
+    assert.equal(pier.lanterns.length, 2, `${p.id} should have 2 end-corner lanterns`)
+    assert.equal(pier.sprites.length, 2)
+    const lanternBollards = pier.bollards.filter((b) => b.hasLantern)
+    assert.equal(lanternBollards.length, 2)
+    for (let j = 0; j < 2; j++) {
+      assert.equal(pier.sprites[j].parent, pier.group)
+      assert.ok(Math.hypot(pier.lanterns[j].x - lanternBollards[j].x, pier.lanterns[j].z - lanternBollards[j].z) < 1e-6)
+      assert.ok(Math.hypot(pier.sprites[j].position.x - lanternBollards[j].x, pier.sprites[j].position.z - lanternBollards[j].z) < 1e-6)
+    }
   }
 
   const deckMidX = GLIDE_DECK_SPEC.x + Math.sin(GLIDE_DECK_SPEC.yaw) * 7
@@ -95,7 +124,7 @@ test('twin lagoon stone bridges, wooden piers, and Misty Crag gliding deck provi
   assert.equal(landmarks.floor(deckMidX, deckMidZ, GLIDE_DECK_SPEC.level), GLIDE_DECK_SPEC.level)
 })
 
-test('M top-down 3D aerial camera flies overhead, clears fog, and returns smoothly', () => {
+test('render distance camera far, fog density, and M overhead aerial mode match full-world specs', () => {
   const noop = () => {}
   const game = createGame(
     { render: noop },
@@ -103,16 +132,17 @@ test('M top-down 3D aerial camera flies overhead, clears fog, and returns smooth
     { land: noop, jump: noop, glide: noop, update: noop, collect: noop, win: noop },
     { found: noop, won: noop }
   )
+  assert.ok(game.camera.near >= 0.4 && game.camera.far >= 3200)
   game.render(1 / 30, 'play', still)
+  assert.ok(game.scene.fog.density <= 0.0016, `expected low gameplay fog density, got ${game.scene.fog.density}`)
   const chasePos = game.camera.position.clone()
   assert.equal(game.aerial, false)
 
   game.setAerial(true)
   assert.equal(game.aerial, true)
   for (let i = 0; i < 45; i++) game.render(1 / 30, 'play', { ...still, forward: 1 })
-  // Frozen traveler position & overhead camera looking steeply downward (~87 deg)
   assert.ok(game.camera.position.y > 240, `expected overhead height, got ${game.camera.position.y}`)
-  assert.ok(game.scene.fog.density < 0.001, `expected reduced aerial fog, got ${game.scene.fog.density}`)
+  assert.ok(game.scene.fog.density < 0.0005, `expected near-zero aerial fog, got ${game.scene.fog.density}`)
   const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(game.camera.quaternion)
   assert.ok(lookDir.y < -0.99, `expected near-vertical downward view, got y=${lookDir.y}`)
 
@@ -120,10 +150,10 @@ test('M top-down 3D aerial camera flies overhead, clears fog, and returns smooth
   assert.equal(game.aerial, false)
   for (let i = 0; i < 45; i++) game.render(1 / 30, 'play', still)
   assert.ok(game.camera.position.distanceTo(chasePos) < 2, 'camera should smoothly fly back behind traveler')
-  assert.ok(game.scene.fog.density > 0.0045, 'fog density should restore on exit')
+  assert.ok(game.scene.fog.density > 0.0012, 'fog density should restore on exit')
 })
 
-test('Tab 2D map projection scales 1:1 with MAP_HALF across core and outer coordinates', () => {
+test('Tab 2D map and live desktop minimap project 1:1 with MAP_HALF across core and outer coordinates', () => {
   const expectedScale = 360 / MAP_HALF
   assert.ok(Math.abs(scale - expectedScale) < 1e-9)
   assert.equal(pixel(-MAP_HALF), 0)
@@ -134,4 +164,14 @@ test('Tab 2D map projection scales 1:1 with MAP_HALF across core and outer coord
   const rect = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 720 }) }
   const edgeShard = { x: 136, z: 86, found: false }
   assert.equal(shardAt(rect, pixel(edgeShard.x), pixel(edgeShard.z), [edgeShard]), edgeShard)
+
+  // Live minimap viewport centers on player and maps relative coordinates identically to pixel().
+  const player = { x: 102, z: 92 }
+  const win = minimapWindow(player)
+  const [mx, my] = projectMinimap(102, 92, player, 220)
+  assert.ok(Math.abs(mx - 110) < 1e-6 && Math.abs(my - 110) < 1e-6)
+  const [bx, by] = projectMinimap(70, 98, player, 220)
+  const expectedBx = ((pixel(70) - win.sx) / MINIMAP_CROP) * 220
+  const expectedBy = ((pixel(98) - win.sy) / MINIMAP_CROP) * 220
+  assert.ok(Math.abs(bx - expectedBx) < 1e-6 && Math.abs(by - expectedBy) < 1e-6)
 })

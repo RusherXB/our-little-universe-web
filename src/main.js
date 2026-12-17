@@ -2,7 +2,7 @@ import './game.css'
 import * as T from 'three'
 import { createGame } from './game.js'
 import { createSound } from './sound.js'
-import { drawMap, shardAt } from './map.js'
+import { drawMap, drawMinimap, shardAt } from './map.js'
 import { createHUD } from './hud.js'
 import { bindLook, readLookSettings } from './look.js'
 import { REGIONS, MAP_HALF } from './island.js'
@@ -13,6 +13,7 @@ const clamp = T.MathUtils.clamp
 const canvas = $('world')
 const sound = createSound()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const desktopPointer = matchMedia('(hover: hover) and (pointer: fine)')
 let renderer
 try {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -54,7 +55,9 @@ const { tip } = hud
 let mode = 'title',
   panel = '',
   muted = false,
-  aerial = false
+  aerial = false,
+  cursorUnlocked = false,
+  savedCursor = false
 const aerialVec = new T.Vector3()
 const aerialLabelNodes = REGIONS.map((region) => {
   const el = document.createElement('div')
@@ -89,23 +92,39 @@ try {
   storage = window.localStorage
 } catch {}
 const settings = readLookSettings(storage)
-const endLook = bindLook(canvas, view, settings, () => mode === 'play' && !panel && !aerial)
+const canOrbit = () => mode === 'play' && !panel && !aerial && !cursorUnlocked
+const endLook = bindLook(canvas, view, settings, canOrbit)
+function syncCursorUI() {
+  const playingClean = mode === 'play' && !panel && !aerial
+  document.body.dataset.cursor = playingClean ? (cursorUnlocked ? 'free' : 'locked') : 'free'
+  $('cursorHint').hidden = !(playingClean && cursorUnlocked)
+}
+function setCursorUnlocked(unlocked, tryLock = true) {
+  cursorUnlocked = Boolean(unlocked)
+  syncCursorUI()
+  if (cursorUnlocked) {
+    endLook()
+  } else {
+    endLook.arm(2)
+    if (tryLock && canOrbit()) endLook.lock()
+  }
+}
 function release() {
   keys.clear()
   jump = heldJump = false
   stickX = stickY = 0
   endLook()
-  view.look.stop()
   stickId = null
   $('joystick').firstElementChild.style.transform = ''
 }
 function readInput() {
   const press = (...codes) => Number(codes.some((c) => keys.has(c)))
+  const lockCam = cursorUnlocked || aerial || Boolean(panel) || mode !== 'play'
   const input = {
     forward: press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown') - stickY,
     side: press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft') + stickX,
-    turn: press('KeyE') - press('KeyQ'),
-    tilt: press('KeyX') - press('KeyZ'),
+    turn: lockCam ? 0 : press('KeyE') - press('KeyQ'),
+    tilt: lockCam ? 0 : press('KeyX') - press('KeyZ'),
     jump,
     glide: heldJump || keys.has('Space'),
     fast: press('ShiftLeft', 'ShiftRight') || hypot(stickX, stickY) > 0.91
@@ -204,21 +223,27 @@ function setAerial(open, relock = true) {
   if (next && mode !== 'play') return
   if (next === aerial) return
   if (next) {
+    if (!panel) savedCursor = cursorUnlocked
     release()
     aerial = true
     document.body.dataset.aerial = '1'
     $('aerialOverlay').hidden = false
     game.setAerial(true, true)
+    syncCursorUI()
     updateAerialOverlay()
   } else {
     aerial = false
     delete document.body.dataset.aerial
     $('aerialOverlay').hidden = true
     game.setAerial(false)
-    if (relock && mode === 'play' && !panel) endLook.lock()
+    cursorUnlocked = savedCursor
+    syncCursorUI()
+    endLook.arm(2)
+    if (relock && canOrbit()) endLook.lock()
   }
 }
 function openPanel(next) {
+  if (next && !panel && !aerial && mode === 'play') savedCursor = cursorUnlocked
   if (next && aerial) setAerial(false, false)
   release()
   sound.setPaused(mode === 'title' || (next !== '' && next !== 'win'))
@@ -232,11 +257,15 @@ function openPanel(next) {
   if (panel !== 'win') $('sheet').classList.remove('waiting')
   for (const node of [$('tools'), $('title'), $('how'), $('hud')]) node.inert = !!panel
   if (panel) {
+    syncCursorUI()
     $('sheet').setAttribute('aria-labelledby', panel + 'Title')
     document.querySelector('.panel').scrollTop = 0
     $('sheet').focus?.({ preventScroll: true })
-  } else if (mode === 'play' && !aerial) {
-    endLook.lock()
+  } else {
+    if (mode === 'play' && !aerial) cursorUnlocked = savedCursor
+    syncCursorUI()
+    endLook.arm(2)
+    if (canOrbit()) endLook.lock()
   }
 }
 function closePanel() {
@@ -247,11 +276,14 @@ function closePanel() {
 function enter(fresh, resuming = false) {
   sound.start()
   if (aerial) setAerial(false, false)
+  savedCursor = false
+  cursorUnlocked = false
   if (fresh) game.reset()
   if (mode === 'won' || resuming) fadeScene()
   mode = 'play'
   document.body.dataset.mode = mode
   openPanel('')
+  setCursorUnlocked(false, true)
   hud.start(fresh)
   if (fresh) return
   if (resuming) tip('Journey resumed', 1.7)
@@ -259,6 +291,8 @@ function enter(fresh, resuming = false) {
 }
 function home() {
   if (aerial) setAerial(false, false)
+  savedCursor = false
+  cursorUnlocked = false
   fadeScene()
   canContinue = true
   $('begin').querySelector('span').textContent = 'Continue journey'
@@ -266,6 +300,7 @@ function home() {
   mode = 'title'
   document.body.dataset.mode = mode
   openPanel('')
+  syncCursorUI()
 }
 function toggleMute() {
   muted = !muted
@@ -400,6 +435,9 @@ bind('resetAudio', () => {
 })
 bind('pause', () => openPanel('pauseMenu'))
 bind('mapButton', () => openPanel('atlas'))
+bind('minimapWrap', () => {
+  if (mode === 'play' && !panel && !aerial) openPanel('atlas')
+})
 bind('aerialButton', () => setAerial(!aerial))
 bind('unpin', () => {
   navigation.pin(null)
@@ -478,8 +516,16 @@ aerialOverlay.addEventListener(
 )
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.metaKey || e.ctrlKey) return
   const k = e.code
+  if (k === 'AltLeft' || k === 'AltRight') {
+    if (mode === 'play') e.preventDefault()
+    if (!e.repeat && mode === 'play' && !panel && !aerial) {
+      setCursorUnlocked(!cursorUnlocked, true)
+    }
+    return
+  }
+  if (e.altKey) return
   if (k === 'Escape') {
     e.preventDefault()
     if (e.repeat) return
@@ -557,7 +603,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (!e.repeat) keys.add(k)
 })
-window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'AltLeft' || e.code === 'AltRight') {
+    if (mode === 'play') e.preventDefault()
+  }
+  keys.delete(e.code)
+})
 window.addEventListener('blur', release)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -608,6 +659,9 @@ function loop(now) {
     game.render(paused ? 0 : dt, mode, input)
     if (mode === 'play') {
       hud.update(paused ? 0 : dt, input)
+      if (!paused && !aerial && desktopPointer.matches) {
+        drawMinimap($('minimap'), game.height, game.shards, game.motor.position, view.yaw, navigation.pinned, navigation.target)
+      }
       updateAerialOverlay()
     }
     if (mode === 'won' && game.finaleReady && $('win').inert) setFinaleReady(true)

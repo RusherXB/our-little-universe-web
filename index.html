@@ -85,9 +85,15 @@
       <button id="clock" aria-label="Change time" title="Change time (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
       <button id="help" aria-label="How to play" title="How to play (H)"><svg><use href="#guide"/></svg></button>
     </div>
+    <button id="minimapWrap" aria-label="Open full map" title="Live Minimap · Hold or press Alt for cursor · Click or Tab for full map">
+      <canvas id="minimap" width="220" height="220"></canvas>
+      <span class="minimapNorth" aria-hidden="true">N</span>
+      <span class="minimapFooter" aria-hidden="true"><kbd>Tab</kbd> Map · <kbd>M</kbd> 3D</span>
+    </button>
+    <div id="cursorHint" hidden><kbd>Alt</kbd> Cursor unlocked · Camera locked</div>
     <div id="tip" role="status"></div>
     <div id="primer">
-      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
+      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Alt</kbd> Cursor</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
     </div>
     <div id="cue" hidden></div>
     <div id="joystick"><div></div></div>
@@ -188,6 +194,7 @@
             <h3>Camera</h3>
             <dl>
               <dt>Look around</dt><dd>Move mouse (auto lock)</dd>
+              <dt>Cursor lock / unlock</dt><dd><kbd>Alt</kbd></dd>
               <dt>Turn</dt><dd><kbd>Q</kbd> <kbd>E</kbd></dd>
               <dt>Tilt</dt><dd><kbd>Z</kbd> <kbd>X</kbd></dd>
               <dt>Recenter</dt><dd><kbd>R</kbd></dd>
@@ -198,7 +205,7 @@
           </div>
         </div>
         <div class="shortcuts">
-          <span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
+          <span><kbd>Alt</kbd> Cursor</span><span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
           <span><kbd>H</kbd> Help</span><span><kbd>Esc</kbd> Pause</span>
         </div>
         <button class="primary" id="understood"><span>Got it</span></button>

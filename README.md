@@ -12,8 +12,8 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 
 - **Expanded Stylized Island:** Sculpted C2-continuous terrain across **Sunward Hill**, **East Haven**, **Windmill Ridge**, **Whispering Birch & Autumn Grove**, **Starlight Lagoon & Twin Stone Bridges**, and **Misty Crag Overlook**, featuring Quaternius stylized leaf-card trees, stone arches, wooden piers, sailboats, twin windmills, panoramic gliding decks, and warm lanterns.
 - **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and synchronized shoreline depth foam.
-- **Third-Person Traversal & 360° Camera:** Free-look mouse camera (automatic Pointer Lock + delta fallback) without holding right-click, responsive ground movement, sprint, jump grace/buffering, automatic swimming across coves and bridge arches, and a deployable glider sail with banking, braking, and wingtip contrails.
-- **Dual Map Views (`M` 3D Aerial Map & `Tab` 2D Chart):** Press `M` to fly the camera overhead into an interactive top-down 3D aerial view with projected region pins, drag pan, and scroll zoom; press `Tab` for a 1:1 topographic and bathymetric chart with shard pins and waypoints.
+- **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view.
+- **Third-Person Traversal & 360° Free-Look + `Alt` Cursor Toggle:** Spike-guarded 360° free-look camera with automatic Pointer Lock, `Alt` to toggle OS cursor & camera lock cleanly, responsive ground movement, sprint, jump grace/buffering, automatic swimming, and gliding sail.
 - **Studio-Grade Procedural Web Audio:** 6-channel pause-menu mixer (`Master`, `Music`, `Ocean Waves`, `Water & Splashes`, `Wind & Ambience`, `SFX & Footsteps`) with asymmetric coastal wave envelopes, resonant bubble water synthesis, anti-masking EQ, and dynamic music ducking.
 - **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Performance** toggle with dynamic resolution scaling.
 
@@ -29,7 +29,7 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 | **Jump** | Tap `Space` |
 | **Glide** | Hold `Space` through a jump or while falling (release to fold sail) |
 | **Steer in Flight** | Look toward your course, bank with `A` / `D`, brake with `S`, boost with `Shift` |
-| **Look Around (360° Free-Look)** | Move mouse freely (click canvas to engage Pointer Lock), or turn with `Q` / `E` |
+| **Look Around (360° Free-Look)** | Move mouse freely (click canvas for Pointer Lock) or `Q` / `E`; press `Alt` to toggle OS cursor & camera lock |
 | **Tilt & Recenter Camera** | `Z` / `X` to tilt, `R` to face traveler's heading |
 | **Zoom** | Mouse scroll wheel |
 | **Face Marked Shard** | `G` or click the compass label |

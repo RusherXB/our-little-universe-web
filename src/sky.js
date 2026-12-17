@@ -62,7 +62,7 @@ const lighting = /* glsl */ `
 
 function makeSky(uniforms) {
   const globe = new THREE.Mesh(
-    new THREE.SphereGeometry(960, 36, 18),
+    new THREE.SphereGeometry(2200, 36, 18),
     new THREE.ShaderMaterial({
       uniforms,
       depthWrite: false,
@@ -207,7 +207,7 @@ function makeArchipelago(uniforms) {
       varying vec3 vPos,vNormal;
       void main() {
         vec3 d = vPos-cameraPosition;
-        float haze = smoothstep(160.,680.,length(d));
+        float haze = smoothstep(320.,1150.,length(d));
         float sunward = pow(max(dot(normalize(d),solar),0.),5.);
         float light = abs(dot(normalize(vNormal),solar));
         vec3 base = mix(vec3(.032,.052,.129),mix(vec3(.245,.406,.568),vec3(.352,.288,.445),dusk),day);
@@ -236,7 +236,7 @@ function makeSea(uniforms, height) {
   map.magFilter = map.minFilter = THREE.LinearFilter
   map.needsUpdate = true
   // Use Three's oblique mirror camera but shade the water procedurally.
-  const ocean = new Water(new THREE.PlaneGeometry(2600, 2600), {
+  const ocean = new Water(new THREE.PlaneGeometry(5600, 5600), {
     textureWidth: 512,
     textureHeight: 320,
     clipBias: 0.001
@@ -308,8 +308,8 @@ function makeSea(uniforms, height) {
       float foam = clamp(line*.8+surf,0.,1.) * (.43+.57*holes);
       col = mix(col,mix(vec3(.45,.6,.8),vec3(1.,.997,.883),day),foam);
       vec3 skyline = horizon()+day*dusk*vec3(.216,-.021,.069);
-      col = mix(col,horizon(),.77*smoothstep(145.,580.,range)*(1.-.85*aerial));
-      col = mix(col,skyline,smoothstep(585.,1080.,range)*(1.-.88*aerial));
+      col = mix(col,horizon(),.77*smoothstep(290.,980.,range)*(1.-.85*aerial));
+      col = mix(col,skyline,smoothstep(980.,1950.,range)*(1.-.88*aerial));
       gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),1.));
       #include <colorspace_fragment>
     }
@@ -375,12 +375,12 @@ export function createSky(scene, renderer, camera, height) {
   const sun = new THREE.DirectionalLight()
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 0.5, far: 175 })
+  Object.assign(sun.shadow.camera, { left: -82, right: 82, top: 82, bottom: -82, near: 1, far: 300 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00012
-  sun.shadow.normalBias = 0.026
+  sun.shadow.bias = -0.0002
+  sun.shadow.normalBias = 0.036
   sun.shadow.radius = 2
-  scene.fog = new THREE.FogExp2(0xffd1a9, 0.005)
+  scene.fog = new THREE.FogExp2(0xffd1a9, 0.00145)
   scene.add(sky, hills, sea, hemi, sun, sun.target)
   const sunColor = color(0xffcd81),
     skyColor = color(0xdedcff)
@@ -388,7 +388,7 @@ export function createSky(scene, renderer, camera, height) {
     groundColor = color(0xeaac99)
   function update(time, phase, playerPosition, aerial = 0) {
     uniforms.aerial.value = aerial
-    scene.fog.density = lerp(0.005, 0.00055, aerial)
+    scene.fog.density = lerp(0.00145, 0.00022, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value
@@ -407,7 +407,7 @@ export function createSky(scene, renderer, camera, height) {
     const key = solar.y > -0.025 ? solar : lunar
     sun.position.copy(key)
     sun.position.y = Math.max(0.395, sun.position.y)
-    sun.position.normalize().multiplyScalar(83).add(playerPosition)
+    sun.position.normalize().multiplyScalar(135).add(playerPosition)
     sun.color.set(0xfff9ed).lerp(sunColor, dusk)
     sun.intensity = (2.86 + dusk * 0.54) * smoothstep(solar.y, -0.025, 0.107)
     if (key === lunar) {

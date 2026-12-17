@@ -55,7 +55,7 @@ const times = [
 const coastToStop = { forward: 0, side: 0, coast: true }
 export function createGame(renderer, aspect, sound, events, reducedMotion = false) {
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(51, aspect, 0.08, 1500)
+    camera = new T.PerspectiveCamera(51, aspect, 0.42, 3600)
   const film = createFilm(renderer)
   const sky = createSky(scene, renderer, camera, height)
   let revealTraveler

@@ -588,7 +588,7 @@ export async function loadQuaterniusFoliage(
         const farList = []
         for (const p of prepared) {
           const d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)
-          if (d2 <= 46 * 46) nearList.push(p)
+          if (d2 <= 105 * 105) nearList.push(p)
           else farList.push(p)
         }
         refreshTier(near, nearList)
@@ -596,7 +596,7 @@ export async function loadQuaterniusFoliage(
       })
     }
 
-    // Distance-cull small groundcover bushes (> 78m) similarly to meadow grass & flowers.
+    // Keep groundcover bushes rendered island-wide (up to 420m) so distant hillsides & lagoon shores stay lush.
     if (bushVariants.length) {
       const bushBuckets = bushVariants.map(() => [])
       for (const item of shrubPlacements) {
@@ -625,7 +625,7 @@ export async function loadQuaterniusFoliage(
           for (const { mesh, isFlowers } of meshes) {
             let count = 0
             for (const p of prepared) {
-              if ((p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz) <= 78 * 78) {
+              if ((p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz) <= 420 * 420) {
                 mesh.setMatrixAt(count, p.matrix)
                 if (!isFlowers) mesh.setColorAt(count, p.color)
                 count++

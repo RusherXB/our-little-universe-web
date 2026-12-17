@@ -124,30 +124,37 @@ function pointerRig(t, playingInit = true) {
   }
 }
 
-test('360 free-look orbits freely on mouse movement without holding any button', (t) => {
+test('360 free-look orbits freely on mouse movement after settling events and wraps smoothly', (t) => {
   const { view, send, endLook } = pointerRig(t)
-  // First move seeds cursor baseline, second move rotates freely with buttons = 0.
+  // First move seeds cursor baseline, followed by 2 settling skips for spike safety, then rotates freely.
   send('pointermove', { clientX: 100, clientY: 100, buttons: 0 })
+  send('pointermove', { clientX: 115, clientY: 105, buttons: 0 })
+  send('pointermove', { clientX: 130, clientY: 110, buttons: 0 })
   assert.equal(view.yaw, 0)
-  send('pointermove', { clientX: 140, clientY: 120, buttons: 0 })
+  send('pointermove', { clientX: 170, clientY: 130, buttons: 0 })
   assert.ok(view.yaw > 0 && view.pitch > 0)
-  const midYaw = view.yaw
-  // Full 360+ wrap works seamlessly without clamping yaw.
-  send('pointermove', { clientX: 1940, clientY: 120, buttons: 0 })
-  assert.ok(view.yaw - midYaw > Math.PI)
+  const stepYaw = view.yaw
+  for (let i = 0; i < 60; i++) send('pointermove', { clientX: 170 + (i + 1) * 40, clientY: 130, buttons: 0 })
+  assert.ok(view.yaw - stepYaw > Math.PI * 1.5)
   endLook()
 })
 
-test('pointer lock auto-engages on canvas click and uses relative movementX/Y', (t) => {
+test('pointer lock auto-engages on click, ignores lock/unlock spikes, and uses movementX/Y', (t) => {
   const { canvas, view, document, lock, send, endLook, requests, setPlaying } = pointerRig(t)
   send('pointerdown', { button: 0 })
   assert.equal(requests(), 1)
   lock(canvas)
   assert.equal(document.pointerLockElement, canvas)
+  // First 2 movement events right after acquiring lock are ignored + any >120px spike is rejected.
+  send('pointermove', { movementX: 300, movementY: 200 })
+  send('pointermove', { movementX: 30, movementY: 20 })
+  assert.equal(view.yaw, 0)
+  send('pointermove', { movementX: 250, movementY: 10 }) // abnormal spike rejected
+  assert.equal(view.yaw, 0)
   send('pointermove', { movementX: 25, movementY: 15, clientX: 30, clientY: 30 })
   const lockedYaw = view.yaw
   assert.ok(lockedYaw > 0 && view.pitch > 0)
-  // Exiting to pause / map releases pointer lock cleanly and blocks camera orbit.
+  // Exiting to Alt cursor / pause / map releases pointer lock cleanly and freezes camera.
   setPlaying(false)
   endLook()
   assert.equal(document.pointerLockElement, null)
@@ -159,15 +166,20 @@ test('pointer lock auto-engages on canvas click and uses relative movementX/Y', 
   assert.equal(requests(), 2)
 })
 
-test('denied pointer lock uses seamless client deltas after menu close', (t) => {
+test('denied pointer lock uses seamless client deltas without menu-exit jump', (t) => {
   const { canvas, view, send, endLook, setPlaying } = pointerRig(t, false)
   canvas.requestPointerLock = () => Promise.reject(new Error('denied'))
-  // Mouse moves over pause menu before resuming -> baseline already synced!
   send('pointermove', { clientX: 400, clientY: 300 })
   assert.equal(view.yaw, 0)
   setPlaying(true)
+  endLook.arm(2)
   endLook.lock()
-  send('pointermove', { clientX: 425, clientY: 315 })
+  // Baseline + 2 settling events prevent sudden jump on Alt / menu resume.
+  send('pointermove', { clientX: 420, clientY: 310 })
+  send('pointermove', { clientX: 440, clientY: 320 })
+  send('pointermove', { clientX: 460, clientY: 330 })
+  assert.equal(view.yaw, 0)
+  send('pointermove', { clientX: 485, clientY: 345 })
   assert.ok(view.yaw > 0 && view.pitch > 0)
 })
 

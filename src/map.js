@@ -1,14 +1,16 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { trails, MAP_HALF, BRIDGE_SPECS, PIER_SPECS, HIGH_WINDMILL_SITE } from './island.js'
+import { trails, MAP_HALF, BRIDGE_SPECS, PIER_SPECS, HIGH_WINDMILL_SITE, COTTAGE_SITES } from './island.js'
 
 const { max, min, abs, sin, cos, PI } = Math
 const size = 720,
   half = size / 2
 export const scale = half / MAP_HALF
+export const MINIMAP_CROP = 288
 export const pixel = (x) => half + x * scale
 export const worldCoord = (u) => (u - half) / scale
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (t) => max(0, min(t, 1))
+const clampRange = (v, lo, hi) => max(lo, min(hi, v))
 const sea = '#153942',
   paper = '#f1dda3',
   brass = '#d2af69',
@@ -265,6 +267,24 @@ function structures(c) {
     }
     c.restore()
   }
+  // Cottage roof markers
+  for (const site of COTTAGE_SITES) {
+    c.save()
+    c.translate(pixel(site.x), pixel(site.z))
+    polygon(
+      c,
+      [
+        [-5, -4],
+        [5, -4],
+        [5, 4],
+        [-5, 4]
+      ],
+      '#e25a34',
+      '#243d44',
+      1.6
+    )
+    c.restore()
+  }
   c.restore()
 }
 
@@ -461,22 +481,42 @@ function pin(c, x, z, found) {
   c.restore()
 }
 
-let plate, terrain
-export function drawMap(canvas, height, shards, player, yaw, tracked = null, target = null) {
-  const c = canvas.getContext('2d')
-  if (!plate || terrain !== height) {
-    plate = canvas.ownerDocument.createElement('canvas')
-    plate.width = plate.height = size
-    const map = plate.getContext('2d')
-    topography(map, height)
-    trailLines(map)
-    structures(map)
-    frame(map)
-    labels(map)
-    lighthouse(map)
+let worldPlate, atlasPlate, terrain
+function ensurePlates(doc, height) {
+  if (!worldPlate || terrain !== height) {
+    worldPlate = doc.createElement('canvas')
+    worldPlate.width = worldPlate.height = size
+    const base = worldPlate.getContext('2d')
+    topography(base, height)
+    trailLines(base)
+    structures(base)
+    labels(base)
+    lighthouse(base)
+
+    atlasPlate = doc.createElement('canvas')
+    atlasPlate.width = atlasPlate.height = size
+    const full = atlasPlate.getContext('2d')
+    full.drawImage(worldPlate, 0, 0)
+    frame(full)
     terrain = height
   }
-  c.drawImage(plate, 0, 0)
+}
+
+export function minimapWindow(player, cropSize = MINIMAP_CROP) {
+  const cx = clampRange(pixel(player.x), cropSize * 0.5, size - cropSize * 0.5)
+  const cy = clampRange(pixel(player.z), cropSize * 0.5, size - cropSize * 0.5)
+  return { sx: cx - cropSize * 0.5, sy: cy - cropSize * 0.5, cropSize }
+}
+
+export function projectMinimap(wx, wz, player, miniSize = 220, cropSize = MINIMAP_CROP) {
+  const { sx, sy } = minimapWindow(player, cropSize)
+  return [((pixel(wx) - sx) / cropSize) * miniSize, ((pixel(wz) - sy) / cropSize) * miniSize]
+}
+
+export function drawMap(canvas, height, shards, player, yaw, tracked = null, target = null) {
+  const c = canvas.getContext('2d')
+  ensurePlates(canvas.ownerDocument, height)
+  c.drawImage(atlasPlate, 0, 0)
   if (tracked) {
     c.save()
     c.setLineDash([6, 7])
@@ -517,6 +557,82 @@ export function drawMap(canvas, height, shards, player, yaw, tracked = null, tar
     '#fffdf2',
     '#133344',
     3.5
+  )
+  c.restore()
+}
+
+export function drawMinimap(canvas, height, shards, player, yaw, tracked = null, target = null) {
+  const c = canvas.getContext('2d')
+  const miniSize = canvas.width
+  ensurePlates(canvas.ownerDocument, height)
+  const { sx, sy, cropSize } = minimapWindow(player)
+  const ratio = miniSize / cropSize
+  c.clearRect(0, 0, miniSize, miniSize)
+  c.drawImage(worldPlate, sx, sy, cropSize, cropSize, 0, 0, miniSize, miniSize)
+
+  const [px, py] = projectMinimap(player.x, player.z, player, miniSize, cropSize)
+  const activeGoal = tracked || target
+  if (activeGoal) {
+    const [gx, gy] = projectMinimap(activeGoal.x, activeGoal.z, player, miniSize, cropSize)
+    if (tracked) {
+      c.save()
+      c.setLineDash([4, 5])
+      c.strokeStyle = 'rgba(255, 248, 204, 0.85)'
+      c.lineWidth = 2
+      c.beginPath()
+      c.moveTo(px, py)
+      c.lineTo(gx, gy)
+      c.stroke()
+      c.restore()
+    }
+    if (gx >= -16 && gx <= miniSize + 16 && gy >= -16 && gy <= miniSize + 16) {
+      circle(c, gx, gy, 13, null, '#fffae1', 2.2)
+    }
+  }
+
+  for (const shard of shards) {
+    const [ux, uy] = projectMinimap(shard.x, shard.z, player, miniSize, cropSize)
+    if (ux < -14 || ux > miniSize + 14 || uy < -14 || uy > miniSize + 14) continue
+    c.save()
+    c.translate(ux, uy)
+    c.scale(shard.found ? 0.56 : 0.62, shard.found ? 0.56 : 0.62)
+    c.lineJoin = 'round'
+    if (shard.found) {
+      circle(c, 0, 0, 9, ink, paper, 2.2)
+      polygon(c, [[-4, 0], [-1, 3], [5, -4]], null, paper, 2.4)
+    } else {
+      polygon(c, [[0, -14], [10, 0], [0, 14], [-10, 0]], '#ffefad', '#4e3624', 2.6)
+      polygon(c, [[0, -9], [6, 0], [0, 9], [-6, 0]], '#ffa803')
+    }
+    c.restore()
+  }
+
+  // Soft golden camera view cone + crisp traveler dot/arrow synced live to player & yaw
+  c.save()
+  c.translate(px, py)
+  c.rotate(yaw)
+  const coneRadius = 46 * (ratio / (220 / MINIMAP_CROP))
+  const grad = c.createRadialGradient(0, 0, 3, 0, 0, coneRadius)
+  grad.addColorStop(0, 'rgba(255, 232, 152, 0.48)')
+  grad.addColorStop(1, 'rgba(255, 224, 130, 0.0)')
+  c.fillStyle = grad
+  c.beginPath()
+  c.moveTo(0, 0)
+  c.arc(0, 0, coneRadius, -PI * 0.5 - 0.52, -PI * 0.5 + 0.52)
+  c.closePath()
+  c.fill()
+  c.lineJoin = 'round'
+  polygon(
+    c,
+    [
+      [0, -11],
+      [7, 7],
+      [0, 4],
+      [-7, 7]
+    ],
+    '#fffdf2',
+    '#133344',
+    2.6
   )
   c.restore()
 }

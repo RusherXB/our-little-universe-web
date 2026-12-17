@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { modelKit, radialTexture } from './beacon.js'
+import { modelKit, radialTexture, glow } from './beacon.js'
 import {
   BRIDGE_SPECS,
   PIER_SPECS,
@@ -392,175 +392,420 @@ function clotheslines(scene, height, obstacles, home, left, right) {
   }
 }
 
-const navyCap = 0x244351
+// Procedural warm weathered flagstone paver texture for lagoon stone bridges.
+let bridgeStoneTex
+function getBridgeStoneTexture() {
+  if (bridgeStoneTex) return bridgeStoneTex
+  const n = 256
+  const data = new Uint8Array(n * n * 4)
+  const hash2 = (a, b) => {
+    let h = Math.imul(a, 1597334677) ^ Math.imul(b, 3812015801)
+    h = Math.imul(h ^ (h >>> 16), 2246822519)
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296
+  }
+  const rows = 8
+  const cols = 4
+  const rowH = n / rows
+  const colW = n / cols
+  for (let y = 0; y < n; y++) {
+    const rIdx = Math.floor(y / rowH)
+    const ly = (y % rowH) / rowH
+    const offset = (rIdx % 2) * (colW * 0.5)
+    for (let x = 0; x < n; x++) {
+      const sx = (x + offset) % n
+      const cIdx = Math.floor(sx / colW)
+      const lx = (sx % colW) / colW
+      const grain = (hash2(x, y) - 0.5) * 14 + Math.sin(x * 0.19 + y * 0.11) * 4
+      const edgeDist = Math.min(lx, 1 - lx, ly * 0.65, (1 - ly) * 0.65)
+      const mortar = edgeDist < 0.055 ? 0 : Math.min(1, (edgeDist - 0.055) / 0.05)
+      const blockTint = 0.93 + 0.13 * hash2(cIdx + rIdx * 13, rIdx + 7)
+      const bevel = 0.72 + 0.28 * mortar
+      const baseR = (218 * blockTint * bevel + grain) * (mortar === 0 ? 0.68 : 1)
+      const baseG = (196 * blockTint * bevel + grain * 0.92) * (mortar === 0 ? 0.67 : 1)
+      const baseB = (165 * blockTint * bevel + grain * 0.85) * (mortar === 0 ? 0.69 : 1)
+      const idx = (x + y * n) * 4
+      data[idx] = clamp(Math.round(baseR), 0, 255)
+      data[idx + 1] = clamp(Math.round(baseG), 0, 255)
+      data[idx + 2] = clamp(Math.round(baseB), 0, 255)
+      data[idx + 3] = 255
+    }
+  }
+  const tex = new T.DataTexture(data, n, n, T.RGBAFormat)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.magFilter = T.LinearFilter
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.generateMipmaps = true
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  bridgeStoneTex = tex
+  return tex
+}
 
-// Walkable stone arch bridge over Starlight Lagoon tidal channels.
-function stoneBridge(scene, height, obstacles, spec, lampCenters) {
+const navyCap = 0x244351
+const bridgeTrimStone = 0xb8a395
+const bridgeCopingStone = 0xdccbb8
+const bridgeShadowStone = 0x766664
+
+// Exact mathematical deck surface height shared between visual bridge geometry and player collision.
+export function getBridgeSurfaceHeight(spec, heightFn, x, z, feet = 0) {
+  const { ax, az, bx, bz, width, archRise } = spec
+  const span = hypot(bx - ax, bz - az)
+  const ux = (bx - ax) / span,
+    uz = (bz - az) / span
+  const vx = uz,
+    vz = -ux
+  const dx = x - ax,
+    dz = z - az
+  const u = dx * ux + dz * uz
+  const approach = 1.65
+  if (u < -approach || u > span + approach) return -Infinity
+  const v = dx * vx + dz * vz
+  if (abs(v) > width * 0.5 + 0.08) return -Infinity
+
+  const startY = heightFn(ax, az) + 0.08
+  const endY = heightFn(bx, bz) + 0.08
+  let topY
+  if (u < 0) {
+    const k = clamp((u + approach) / approach, 0, 1)
+    const shoreY = heightFn(ax - ux * approach, az - uz * approach)
+    topY = lerp(shoreY, startY, k * k * (3 - 2 * k))
+  } else if (u > span) {
+    const k = clamp((span + approach - u) / approach, 0, 1)
+    const shoreY = heightFn(bx + ux * approach, bz + uz * approach)
+    topY = lerp(shoreY, endY, k * k * (3 - 2 * k))
+  } else {
+    const t = u / span
+    topY = lerp(startY, endY, t) + archRise * 4 * t * (1 - t)
+  }
+  return feet >= topY - 0.85 ? topY : -Infinity
+}
+
+// Cohesive stylized stone arch bridge with continuous flagstone UVs, arched parapet walls,
+// barrel vault soffit, deeply grounded narrow abutments, and 4 matching corner lantern pillars.
+function stoneBridge(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
   const { ax, az, bx, bz, width, archRise } = spec
   const span = hypot(bx - ax, bz - az)
   const ux = (bx - ax) / span,
     uz = (bz - az) / span
   const angle = Math.atan2(ux, uz)
-  const vx = cos(angle),
-    vz = -sin(angle)
-  const startY = height(ax, az),
-    endY = height(bx, bz)
-  const deckYAt = (t) => lerp(startY, endY, t) + archRise * 4 * t * (1 - t)
+
+  const bridgeGroup = new T.Group()
+  bridgeGroup.name = `Bridge_${spec.id}`
+  bridgeGroup.position.set(ax, 0, az)
+  bridgeGroup.rotation.y = angle
+  scene.add(bridgeGroup)
+
+  const startY = height(ax, az) + 0.08
+  const endY = height(bx, bz) + 0.08
+  const shoreY0 = height(ax - ux * 1.65, az - uz * 1.65)
+  const shoreY1 = height(bx + ux * 1.65, bz + uz * 1.65)
+  const deckYAtU = (u) => {
+    if (u < 0) {
+      const k = clamp((u + 1.65) / 1.65, 0, 1)
+      return lerp(shoreY0, startY, k * k * (3 - 2 * k))
+    }
+    if (u > span) {
+      const k = clamp((span + 1.65 - u) / 1.65, 0, 1)
+      return lerp(shoreY1, endY, k * k * (3 - 2 * k))
+    }
+    const t = u / span
+    return lerp(startY, endY, t) + archRise * 4 * t * (1 - t)
+  }
+
+  // 1) Continuous sculpted stone-paver walkway deck (UV-mapped, zero flat striped quads).
+  const segs = 36
+  const deckHalfW = width * 0.5 - 0.28
+  const uMin = -1.65,
+    uMax = span + 1.65
+  const deckPos = [],
+    deckUv = [],
+    deckCol = [],
+    deckIdx = []
+  for (let i = 0; i <= segs; i++) {
+    const u = lerp(uMin, uMax, i / segs)
+    const y = deckYAtU(u)
+    const vCoord = u * 0.52
+    deckPos.push(-deckHalfW, y, u, 0, y + 0.022, u, deckHalfW, y, u)
+    deckUv.push(0, vCoord, 0.5, vCoord, 1, vCoord)
+    deckCol.push(0.91, 0.9, 0.89, 1.0, 1.0, 0.99, 0.91, 0.9, 0.89)
+    if (i < segs) {
+      const r0 = i * 3,
+        r1 = (i + 1) * 3
+      deckIdx.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1, r0 + 1, r1 + 1, r0 + 2, r0 + 2, r1 + 1, r1 + 2)
+    }
+  }
+  const deckGeo = new T.BufferGeometry()
+  deckGeo.setAttribute('position', new T.Float32BufferAttribute(deckPos, 3))
+  deckGeo.setAttribute('uv', new T.Float32BufferAttribute(deckUv, 2))
+  deckGeo.setAttribute('color', new T.Float32BufferAttribute(deckCol, 3))
+  deckGeo.setIndex(deckIdx)
+  deckGeo.computeVertexNormals()
+  const deckMesh = new T.Mesh(
+    deckGeo,
+    new T.MeshLambertMaterial({ map: getBridgeStoneTexture(), vertexColors: true })
+  )
+  deckMesh.castShadow = true
+  deckMesh.receiveShadow = true
+  deckMesh.userData.walkable = true
+  bridgeGroup.add(deckMesh)
+
+  // 2) Continuous sculpted arch spandrels, barrel vault soffit, parapets & narrow grounded abutments.
   const kit = modelKit()
   const { box, cyl } = kit
-  const steps = 22
-  const segLen = span / steps
+  const wallHalfX = width * 0.5 - 0.16
+  const parapetH = 0.5
+  const archThickness = 0.62
 
-  // Grounded stone abutments at both shorelines so ends never float.
-  for (const tEnd of [0, 1]) {
-    const px = ax + ux * span * tEnd,
-      pz = az + uz * span * tEnd,
-      yEnd = tEnd === 0 ? startY : endY
-    box(stone, width + 0.7, 3.2, 2.2, px, yEnd - 1.58, pz, 0, angle)
-    box(0x8a7973, width + 0.9, 1.4, 2.6, px, yEnd - 2.1, pz, 0, angle)
-  }
-
-  for (let i = 0; i < steps; i++) {
-    const t0 = i / steps,
-      t1 = (i + 1) / steps,
-      tc = (t0 + t1) * 0.5
-    const y0 = deckYAt(t0),
-      y1 = deckYAt(t1),
-      yc = (y0 + y1) * 0.5
-    const slope = Math.atan2(y1 - y0, segLen)
-    const cx = ax + ux * span * tc,
-      cz = az + uz * span * tc
-    box(stone, width, 0.58, segLen / cos(slope) + 0.08, cx, yc - 0.31, cz, -slope, angle)
-    box(i % 2 ? 0xe7d3b3 : 0xdcc4a3, width - 0.32, 0.14, segLen / cos(slope) + 0.04, cx, yc - 0.07, cz, -slope, angle)
+  // Deeply grounded narrow shoreline abutment cheeks flush under parapet walls (zero sticking-out aprons).
+  for (const [endU, baseY] of [
+    [-0.95, min(startY, shoreY0)],
+    [span + 0.95, min(endY, shoreY1)]
+  ]) {
+    const subBottom = baseY - 2.6
+    const totalH = (endU < 0 ? startY : endY) - subBottom
+    box(bridgeShadowStone, width - 0.08, totalH, 1.9, 0, subBottom + totalH * 0.5 - 0.05, endU)
     for (const side of [-1, 1]) {
-      const curbX = cx + vx * side * (width * 0.5 - 0.17)
-      const curbZ = cz + vz * side * (width * 0.5 - 0.17)
-      box(0x9a8981, 0.28, 0.52, segLen / cos(slope) + 0.05, curbX, yc + 0.24, curbZ, -slope, angle)
+      box(bridgeTrimStone, 0.34, totalH + 0.35, 2.2, side * wallHalfX, subBottom + (totalH + 0.35) * 0.5, endU)
     }
   }
 
-  for (const t of [0.15, 0.5, 0.85]) {
-    const yc = deckYAt(t)
-    const cx = ax + ux * span * t,
-      cz = az + uz * span * t
-    if (t === 0.5) {
+  for (let i = 0; i < segs; i++) {
+    const u0 = lerp(uMin, uMax, i / segs),
+      u1 = lerp(uMin, uMax, (i + 1) / segs),
+      uc = (u0 + u1) * 0.5
+    const y0 = deckYAtU(u0),
+      y1 = deckYAtU(u1),
+      yc = (y0 + y1) * 0.5
+    const du = u1 - u0
+    const slope = Math.atan2(y1 - y0, du)
+    const segLen = du / cos(slope) + 0.04
+
+    const spanT = clamp(uc / span, 0, 1)
+    const vaultDrop = archThickness + 0.72 * (1 - 4 * spanT * (1 - spanT)) * (uc > 0 && uc < span ? 1 : 0.3)
+    box(bridgeShadowStone, width - 0.3, vaultDrop, segLen, 0, yc - vaultDrop * 0.5 - 0.03, uc, -slope, 0)
+
+    if (uc >= -0.45 && uc <= span + 0.45) {
       for (const side of [-1, 1]) {
-        const px = cx + vx * side * (width * 0.5 - 0.17)
-        const pz = cz + vz * side * (width * 0.5 - 0.17)
-        box(stone, 0.44, 1.15, 0.44, px, yc + 0.56, pz, 0, angle)
-        cyl(dark, 0.16, 0.18, 0.09, px, yc + 1.18, pz, 6)
-        cyl(0xfff1c4, 0.13, 0.13, 0.26, px, yc + 1.35, pz, 6)
-        cyl(navyCap, 0.03, 0.22, 0.14, px, yc + 1.54, pz, 6)
-        lampCenters.push(vec(px, yc + 1.35, pz))
+        const sx = side * wallHalfX
+        box(bridgeTrimStone, 0.3, parapetH, segLen, sx, yc + parapetH * 0.5 - 0.04, uc, -slope, 0)
+        box(bridgeCopingStone, 0.38, 0.1, segLen + 0.01, sx, yc + parapetH - 0.01, uc, -slope, 0)
+        box(bridgeCopingStone, 0.09, 0.16, segLen, sx + side * 0.16, yc - 0.09, uc, -slope, 0)
       }
     }
+  }
+
+  // Carved keystone medallion on outer faces at mid-span + intermediate buttress pilasters.
+  for (const frac of [0.25, 0.5, 0.75]) {
+    const u = span * frac
+    const yc = deckYAtU(u)
     for (const side of [-1, 1]) {
-      const ox = cx + vx * side * (width * 0.5 + 0.02)
-      const oz = cz + vz * side * (width * 0.5 + 0.02)
-      obstacles.push({ x: ox, z: oz, r: 0.24, top: yc + 0.8 })
+      const sx = side * wallHalfX
+      box(bridgeCopingStone, 0.42, parapetH + 0.24, 0.42, sx, yc + parapetH * 0.5 - 0.02, u)
+      if (frac === 0.5) {
+        box(brass, 0.12, 0.32, 0.28, sx + side * 0.18, yc - 0.16, u)
+      }
     }
   }
 
-  const mesh = kit.finish()
-  mesh.userData.walkable = true
-  scene.add(mesh)
+  // 3) Four matching corner stone lantern pillars (all 4 corners built locally inside bridgeGroup).
+  const cornerU = [0.25, span - 0.25]
+  const cornerLanternAnchors = []
+  for (const u of cornerU) {
+    const yc = deckYAtU(u)
+    for (const side of [-1, 1]) {
+      const px = side * wallHalfX
+      box(bridgeShadowStone, 0.5, 0.65, 0.5, px, yc - 0.18, u)
+      box(bridgeTrimStone, 0.44, 1.08, 0.44, px, yc + 0.52, u)
+      box(bridgeCopingStone, 0.52, 0.12, 0.52, px, yc + 1.08, u)
+      cyl(dark, 0.16, 0.18, 0.08, px, yc + 1.18, u, 6)
+      cyl(navyCap, 0.025, 0.22, 0.14, px, yc + 1.54, u, 6)
+      for (let k = 0; k < 4; k++) {
+        const ka = (k * PI) / 2 + PI / 4
+        cyl(dark, 0.015, 0.015, 0.28, px + 0.14 * cos(ka), yc + 1.34, u + 0.14 * sin(ka), 4)
+      }
+      cornerLanternAnchors.push({ x: px, y: yc + 1.35, z: u, yc })
+    }
+  }
 
-  return function floor(x, z, feet) {
-    const dx = x - ax,
-      dz = z - az
-    const u = dx * ux + dz * uz
-    if (u < -0.5 || u > span + 0.5) return -Infinity
-    const v = dx * vx + dz * vz
-    if (abs(v) > width * 0.5 + 0.1) return -Infinity
-    const topY = deckYAt(clamp(u / span, 0, 1))
-    return feet >= topY - 0.72 ? topY : -Infinity
+  const stoneBody = kit.finish()
+  stoneBody.userData.walkable = true
+  bridgeGroup.add(stoneBody)
+
+  const bridgeSprites = []
+  const glassGeo = new T.CylinderGeometry(0.125, 0.125, 0.26, 8)
+  const localVec = new T.Vector3()
+  bridgeGroup.updateMatrixWorld(true)
+
+  for (const a of cornerLanternAnchors) {
+    const glass = new T.Mesh(glassGeo, lanternMaterials.glass)
+    glass.position.set(a.x, a.y, a.z)
+    bridgeGroup.add(glass)
+
+    const halo = glow(haloTexture, 0xffc668, 3.6)
+    halo.position.set(a.x, a.y + 0.02, a.z)
+    bridgeGroup.add(halo)
+    bridgeSprites.push(halo)
+
+    localVec.set(a.x, a.yc, a.z).applyMatrix4(bridgeGroup.matrixWorld)
+    obstacles.push({ x: localVec.x, z: localVec.z, r: 0.34, top: a.yc + 1.65 })
+  }
+
+  for (let i = 1; i < 8; i++) {
+    const u = (span * i) / 8
+    const yc = deckYAtU(u)
+    for (const side of [-1, 1]) {
+      localVec.set(side * (wallHalfX + 0.04), yc, u).applyMatrix4(bridgeGroup.matrixWorld)
+      obstacles.push({ x: localVec.x, z: localVec.z, r: 0.22, top: yc + parapetH })
+    }
+  }
+
+  return {
+    group: bridgeGroup,
+    lanterns: cornerLanternAnchors,
+    sprites: bridgeSprites,
+    floor: (x, z, feet) => getBridgeSurfaceHeight(spec, height, x, z, feet)
   }
 }
 
-// Walkable weathered wooden pier extending into Starlight Lagoon.
-function woodenPier(scene, height, obstacles, spec, lampCenters) {
-  const { x: ox, z: oz, dx: ux, dz: uz, length, width, deckY } = spec
+// Walkable weathered wooden pier where every plank, under-deck piling, corner bollard,
+// lantern mesh, and halo Sprite are built cleanly inside the pier's local THREE.Group.
+function woodenPier(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
+  const { x: ox, z: oz, dx: rawUx, dz: rawUz, length, width, deckY } = spec
+  const dirLen = hypot(rawUx, rawUz) || 1
+  const ux = rawUx / dirLen,
+    uz = rawUz / dirLen
   const angle = Math.atan2(ux, uz)
-  const vx = cos(angle),
-    vz = -sin(angle)
+
+  const pierGroup = new T.Group()
+  pierGroup.name = `Pier_${spec.id}`
+  pierGroup.position.set(ox, 0, oz)
+  pierGroup.rotation.y = angle
+  scene.add(pierGroup)
+
   const kit = modelKit()
   const { box, cyl, beam } = kit
   const planks = [0x9f6440, 0xb3754a, 0x8d5738, 0xa86c45]
 
   const bankY = height(ox, oz)
-  const rampLen = 2.0
-  const rampSlope = Math.atan2(deckY - bankY, rampLen)
-  box(
-    0x9b623f,
-    width,
-    0.16,
-    rampLen + 0.4,
-    ox + ux * (rampLen * 0.45),
-    (bankY + deckY) * 0.5 - 0.07,
-    oz + uz * (rampLen * 0.45),
-    -rampSlope,
-    angle
-  )
+  const startU = 1.9
+  const rampSlope = Math.atan2(deckY - bankY, startU)
+  const rampSpan = hypot(startU, deckY - bankY)
 
-  const count = Math.round(length * 2.2)
-  const startU = rampLen * 0.75
-  for (let i = 0; i < count; i++) {
-    const u = startU + ((i + 0.5) * (length - startU)) / count
-    const cx = ox + ux * u,
-      cz = oz + uz * u
-    box(planks[i % planks.length], width, 0.14, 0.36, cx, deckY - 0.07, cz, 0, angle)
+  box(cedar, width + 0.1, 0.9, 0.45, 0, bankY - 0.35, -0.05)
+  box(0x9b623f, width, 0.15, rampSpan + 0.25, 0, (bankY + deckY) * 0.5 - 0.075, startU * 0.5, -rampSlope, 0)
+
+  const deckSpan = length - startU
+  const plankCount = Math.round(deckSpan * 2.15)
+  for (let i = 0; i < plankCount; i++) {
+    const u = startU + ((i + 0.5) * deckSpan) / plankCount
+    box(planks[i % planks.length], width, 0.14, 0.37, 0, deckY - 0.07, u)
   }
+
+  // Structural under-deck pilings terminating STRICTLY below plank undersides (never poking through walkway).
+  const pilings = []
+  const underDeckTopY = deckY - 0.16
+  const pilingStations = [2.2, 2.2 + (length - 2.65) * 0.34, 2.2 + (length - 2.65) * 0.68, length - 0.38]
+  pierGroup.updateMatrixWorld(true)
+  const localPt = new T.Vector3()
+
   for (const side of [-1, 1]) {
-    const sx = vx * side * (width * 0.5 - 0.18),
-      sz = vz * side * (width * 0.5 - 0.18)
-    box(
-      cedar,
-      0.18,
-      0.22,
-      length - startU + 0.3,
-      ox + ux * (length + startU) * 0.5 + sx,
-      deckY - 0.2,
-      oz + uz * (length + startU) * 0.5 + sz,
-      0,
-      angle
-    )
-    for (let u = startU + 0.8; u <= length + 0.1; u += 3.2) {
-      const px = ox + ux * u + sx,
-        pz = oz + uz * u + sz
-      const seabed = min(deckY - 0.6, height(px, pz) - 0.6)
-      const postH = deckY + 0.75 - seabed
-      cyl(cedar, 0.11, 0.13, postH, px, seabed + postH * 0.5, pz, 8)
-      cyl(brass, 0.125, 0.125, 0.08, px, deckY + 0.77, pz, 8)
-      obstacles.push({ x: px, z: pz, r: 0.14, top: deckY + 0.8 })
-    }
-    const endU = length - 0.25
-    const lx = ox + ux * endU + sx,
-      lz = oz + uz * endU + sz
-    cyl(navyCap, 0.12, 0.14, 0.08, lx, deckY + 0.85, lz, 6)
-    cyl(0xfff1c4, 0.1, 0.1, 0.24, lx, deckY + 1.01, lz, 6)
-    cyl(navyCap, 0.02, 0.17, 0.12, lx, deckY + 1.18, lz, 6)
-    lampCenters.push(vec(lx, deckY + 1.01, lz))
+    const sx = side * (width * 0.5 - 0.2)
+    box(cedar, 0.18, 0.2, deckSpan + 0.25, sx, deckY - 0.24, startU + deckSpan * 0.5)
   }
-  beam(
-    cedar,
-    0.08,
-    vec(ox + ux * length + vx * width * 0.42, WATER_LEVEL + 0.35, oz + uz * length + vz * width * 0.42),
-    vec(ox + ux * length - vx * width * 0.42, WATER_LEVEL + 0.35, oz + uz * length - vz * width * 0.42)
-  )
 
-  const mesh = kit.finish()
-  mesh.userData.walkable = true
-  scene.add(mesh)
+  for (const u of pilingStations) {
+    const postXOffset = width * 0.5 - 0.22
+    let minSeabed = underDeckTopY - 0.6
+    for (const side of [-1, 1]) {
+      const px = side * postXOffset
+      localPt.set(px, 0, u).applyMatrix4(pierGroup.matrixWorld)
+      const seabed = min(underDeckTopY - 0.6, height(localPt.x, localPt.z) - 0.9)
+      minSeabed = min(minSeabed, seabed)
+      const colH = underDeckTopY - seabed
+      cyl(cedar, 0.11, 0.13, colH, px, seabed + colH * 0.5, u, 8)
+      pilings.push({ x: px, z: u, topY: underDeckTopY })
+    }
+    box(cedar, width - 0.24, 0.14, 0.18, 0, underDeckTopY - 0.08, u)
+    if (minSeabed < -0.25) {
+      beam(
+        cedar,
+        0.075,
+        vec(-postXOffset, min(underDeckTopY - 0.45, WATER_LEVEL + 0.22), u),
+        vec(postXOffset, min(underDeckTopY - 0.45, WATER_LEVEL + 0.22), u)
+      )
+    }
+  }
 
-  return function floor(x, z, feet) {
-    const dx = x - ox,
-      dz = z - oz
-    const u = dx * ux + dz * uz
-    if (u < -0.3 || u > length + 0.25) return -Infinity
-    const v = dx * vx + dz * vz
-    if (abs(v) > width * 0.5 + 0.12) return -Infinity
-    const topY = u < startU ? lerp(bankY, deckY, clamp(u / startU, 0, 1)) : deckY
-    return feet >= topY - 0.72 ? topY : -Infinity
+  // Intentional perimeter mooring bollards + tip corner lanterns centered squarely inside pierGroup.
+  const endBollardU = length - 0.35
+  const midBollardU = startU + (endBollardU - startU) * 0.48
+  const bollardX = width * 0.5 - 0.16
+  const bollards = []
+  const lanterns = []
+
+  for (const [bu, hasLantern] of [
+    [midBollardU, false],
+    [endBollardU, true]
+  ]) {
+    for (const side of [-1, 1]) {
+      const bx = side * bollardX
+      const bollardTop = hasLantern ? deckY + 0.8 : deckY + 0.68
+      const bollardH = bollardTop - (deckY - 0.24)
+      cyl(cedar, 0.115, 0.13, bollardH, bx, deckY - 0.24 + bollardH * 0.5, bu, 8)
+      cyl(brass, 0.132, 0.132, 0.075, bx, bollardTop + 0.02, bu, 8)
+      bollards.push({ x: bx, z: bu, hasLantern })
+
+      localPt.set(bx, deckY, bu).applyMatrix4(pierGroup.matrixWorld)
+      obstacles.push({ x: localPt.x, z: localPt.z, r: 0.15, top: bollardTop + (hasLantern ? 0.45 : 0.1) })
+
+      if (hasLantern) {
+        const ly = bollardTop + 0.08
+        cyl(navyCap, 0.12, 0.14, 0.075, bx, ly, bu, 6)
+        cyl(navyCap, 0.022, 0.175, 0.12, bx, ly + 0.33, bu, 6)
+        for (let k = 0; k < 4; k++) {
+          const ka = (k * PI) / 2 + PI / 4
+          cyl(dark, 0.013, 0.013, 0.24, bx + 0.115 * cos(ka), ly + 0.16, bu + 0.115 * sin(ka), 4)
+        }
+        lanterns.push({ x: bx, y: ly + 0.16, z: bu })
+      }
+    }
+  }
+
+  const pierMesh = kit.finish()
+  pierMesh.userData.walkable = true
+  pierGroup.add(pierMesh)
+
+  const pierSprites = []
+  const pierGlassGeo = new T.CylinderGeometry(0.1, 0.1, 0.24, 8)
+  for (const l of lanterns) {
+    const glass = new T.Mesh(pierGlassGeo, lanternMaterials.glass)
+    glass.position.set(l.x, l.y, l.z)
+    pierGroup.add(glass)
+
+    const halo = glow(haloTexture, 0xffc668, 3.2)
+    halo.position.set(l.x, l.y + 0.02, l.z)
+    pierGroup.add(halo)
+    pierSprites.push(halo)
+  }
+
+  return {
+    group: pierGroup,
+    pilings,
+    bollards,
+    lanterns,
+    sprites: pierSprites,
+    deckY,
+    floor(x, z, feet) {
+      const dx = x - ox,
+        dz = z - oz
+      const u = dx * ux + dz * uz
+      if (u < -0.3 || u > length + 0.25) return -Infinity
+      const v = dx * uz - dz * ux
+      if (abs(v) > width * 0.5 + 0.12) return -Infinity
+      const topY = u < startU ? lerp(bankY, deckY, clamp(u / startU, 0, 1)) : deckY
+      return feet >= topY - 0.72 ? topY : -Infinity
+    }
   }
 }
 
@@ -627,7 +872,12 @@ export function createLandmarks(scene, height, obstacles) {
   const panes = modelKit(),
     centers = [],
     lampCenters = [],
-    floors = []
+    floors = [],
+    piers = [],
+    bridges = [],
+    localSprites = []
+  const lanternGlassMat = new T.MeshBasicMaterial({ color: 0xffe69c })
+  const haloTexture = radialTexture()
   const windows = (w, h, p, angle, tilt) => {
     panes.box(0xffffff, w, h, 0.04, p.x, p.y, p.z, tilt, angle)
     centers.push(p.clone().add(vec(sin(angle) * 0.22, 0, cos(angle) * 0.22)))
@@ -654,8 +904,18 @@ export function createLandmarks(scene, height, obstacles) {
   ]
   arch(scene, height, obstacles, 24, -44, -0.65)
   for (const a of GROVE_ARCHES) arch(scene, height, obstacles, a.x, a.z, a.angle)
-  for (const spec of BRIDGE_SPECS) floors.push(stoneBridge(scene, height, obstacles, spec, lampCenters))
-  for (const spec of PIER_SPECS) floors.push(woodenPier(scene, height, obstacles, spec, lampCenters))
+  for (const spec of BRIDGE_SPECS) {
+    const b = stoneBridge(scene, height, obstacles, spec, { glass: lanternGlassMat }, haloTexture)
+    bridges.push(b)
+    floors.push(b.floor)
+    localSprites.push(...b.sprites)
+  }
+  for (const spec of PIER_SPECS) {
+    const p = woodenPier(scene, height, obstacles, spec, { glass: lanternGlassMat }, haloTexture)
+    piers.push(p)
+    floors.push(p.floor)
+    localSprites.push(...p.sprites)
+  }
   floors.push(glideOverlookDeck(scene, height, obstacles, GLIDE_DECK_SPEC, lampCenters))
 
   const glow = new T.Points(
@@ -663,7 +923,7 @@ export function createLandmarks(scene, height, obstacles) {
     new T.PointsMaterial({
       color: 0xff9945,
       size: 6.7,
-      map: radialTexture(),
+      map: haloTexture,
       blending: T.AdditiveBlending,
       transparent: true,
       depthWrite: false
@@ -674,7 +934,7 @@ export function createLandmarks(scene, height, obstacles) {
     new T.PointsMaterial({
       color: 0xffc668,
       size: 4.5,
-      map: radialTexture(),
+      map: haloTexture,
       blending: T.AdditiveBlending,
       transparent: true,
       depthWrite: false
@@ -685,8 +945,12 @@ export function createLandmarks(scene, height, obstacles) {
   glass.castShadow = false
   scene.add(glass, glow, beaconGlow)
   const daylightColor = new T.Color(0x354658),
-    nightColor = new T.Color(0xffbc63)
+    nightColor = new T.Color(0xffbc63),
+    lanternDayColor = new T.Color(0xd2bfa0),
+    lanternNightColor = new T.Color(0xffe59b)
   return {
+    piers,
+    bridges,
     floor(x, z, feet = 0) {
       let best = -Infinity
       for (const fn of floors) best = max(best, fn(x, z, feet))
@@ -698,9 +962,15 @@ export function createLandmarks(scene, height, obstacles) {
       }
       flutter(time)
       glass.material.color.copy(nightColor).lerp(daylightColor, daylight)
+      lanternGlassMat.color.copy(lanternNightColor).lerp(lanternDayColor, daylight * 0.85)
       glow.visible = beaconGlow.visible = daylight < 0.98
       glow.material.opacity = 0.53 * (1 - daylight)
       beaconGlow.material.opacity = 0.85 * (1 - daylight)
+      const haloAlpha = 0.82 * (1 - daylight * 0.92)
+      for (const sp of localSprites) {
+        sp.visible = daylight < 0.98
+        sp.material.opacity = haloAlpha
+      }
     }
   }
 }
