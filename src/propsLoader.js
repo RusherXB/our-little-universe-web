@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { decorateSeaArch } from './waterscape.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 
@@ -6,6 +7,9 @@ const PROP_BASE = './models/props/'
 const cache = new Map()
 const sharedGlassMaterials = []
 
+// Each self-contained Blender export embeds the same UV atlas (checked by tests/chart.mjs).
+// Retain just one texture on the GPU for the full set of props.
+let atlas = null
 let loader = null
 let draco = null
 
@@ -29,11 +33,11 @@ function toCozyMaterial(srcMat, meshName) {
     sharedGlassMaterials.push(mat)
     return mat
   }
-  const map = srcMat.map || null
-  if (map) {
-    map.anisotropy = 4
-    map.needsUpdate = true
+  if (srcMat.map && !atlas) {
+    atlas = srcMat.map
+    atlas.anisotropy = 4
   }
+  const map = srcMat.map ? atlas : null
   const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff)
   return new THREE.MeshLambertMaterial({
     map,
@@ -60,6 +64,7 @@ export function loadPropTemplate(name) {
           geo.applyMatrix4(child.matrixWorld)
           if (!geo.attributes.normal) geo.computeVertexNormals()
           const mat = toCozyMaterial(child.material, child.name)
+          if (name === 'sea_arch') decorateSeaArch(mat)
           parts.push({
             name: child.name,
             geo,
@@ -101,7 +106,7 @@ export async function spawnPropInstances(scene, name, transforms, { castShadow =
       const im = new THREE.InstancedMesh(part.geo, part.mat, transforms.length)
       im.castShadow = castShadow && part.castShadow
       im.receiveShadow = receiveShadow
-      im.frustumCulled = false
+      im.frustumCulled = true
       if (walkable) im.userData.walkable = true
       im.name = `${name}:${part.name}`
       for (let i = 0; i < transforms.length; i++) im.setMatrixAt(i, transforms[i])

@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { glow } from './beacon.js'
+import { THERMALS, waterLevelAt } from './island.js'
 
 const { sin, cos, PI, max, min } = Math
 const { smoothstep } = T.MathUtils
 
-// Translucent foam rings left by the traveler, one batch for all rings.
-function waterTrail(scene) {
+// World-space rings shared by the traveler, swimming birds and leaping fish.
+export function ripplePool(scene, pool = 12) {
   const uniforms = { clock: { value: 0 }, day: { value: 1 } }
   const geo = new T.PlaneGeometry(2, 2).rotateX(-PI / 2)
   const material = new T.ShaderMaterial({
@@ -15,6 +16,7 @@ function waterTrail(scene) {
     side: T.DoubleSide,
     vertexShader: `
       attribute vec4 ripple;
+      attribute float surface;
       varying vec2 tex;
       varying float age;
       uniform float clock;
@@ -22,7 +24,7 @@ function waterTrail(scene) {
         age=clamp((clock-ripple.z)*.62,0.,1.);
         tex=uv*2.-1.;
         float r=(.25+age*1.1)*ripple.w;
-        vec3 p=position*r+vec3(ripple.x,.045,ripple.y);
+        vec3 p=position*r+vec3(ripple.x,surface+.035,ripple.y);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader: `
@@ -38,32 +40,39 @@ function waterTrail(scene) {
         gl_FragColor=vec4(mix(vec3(.23,.55,.81),vec3(.85,1.,1.),day),alpha);
       }`
   })
-  const pool = 12
   const geometry = new T.InstancedBufferGeometry().copy(geo)
   geometry.instanceCount = pool
   const ripples = new T.InstancedBufferAttribute(new Float32Array(pool * 4), 4)
+  const surface = new T.InstancedBufferAttribute(new Float32Array(pool), 1)
   geometry.setAttribute('ripple', ripples)
+  geometry.setAttribute('surface', surface)
   const mesh = new T.Mesh(geometry, material)
   mesh.name = 'groundcover ripples'
+  mesh.renderOrder = 3
+  mesh.visible = false
   mesh.frustumCulled = false
+  mesh.raycast = () => {}
   scene.add(mesh)
-  let next = 0,
-    index = 0,
-    last = -2
-  function update(time, day, motor, landing) {
-    uniforms.clock.value = time
-    uniforms.day.value = day
-    const p = motor.position
-    if (p.y < -0.04 && (time >= next || landing)) {
-      ripples.setXYZW(index, p.x, p.z, time, landing ? 1.73 : 1)
-      ripples.needsUpdate = true
+  let index = 0, last = -2
+  return {
+    emit(time, x, y, z, size) {
+      ripples.setXYZW(index, x, z, time, size)
+      surface.setX(index, y)
+      ripples.needsUpdate = surface.needsUpdate = true
       index = (index + 1) % pool
-      next = time + (motor.speed > 0.5 ? 0.235 : 1.05)
       last = time
+    },
+    reset() {
+      ripples.array.fill(0)
+      last = -2
+      mesh.visible = false
+    },
+    update(time, day) {
+      uniforms.clock.value = time
+      uniforms.day.value = day
+      mesh.visible = time < last + 1.64
     }
-    mesh.visible = time < last + 1.64
   }
-  return update
 }
 
 function footfall(scene) {
@@ -80,7 +89,7 @@ function footfall(scene) {
   let index = 0,
     last = 0,
     stride = 0
-  function spray(p, wet, n, time, heading) {
+  function spray(p, wet, n, time, heading, level) {
     for (let j = 0; j < n; j++) {
       const a = heading + j * 2.4,
         spread = 0.24 + Math.random() * 0.93
@@ -90,7 +99,7 @@ function footfall(scene) {
         start: time,
         x: p.x + 0.15 * sin(a),
         z: p.z + 0.15 * cos(a),
-        y: wet ? 0.06 : p.y + 0.08,
+        y: wet ? level + 0.06 : p.y + 0.08,
         vx: spread * sin(a),
         vz: spread * cos(a),
         vy: drop * (0.64 + Math.random() * 0.65),
@@ -102,14 +111,15 @@ function footfall(scene) {
     }
     mesh.instanceColor.needsUpdate = true
   }
-  function update(time, day, motor, landed) {
+  function update(time, day, motor, landed, level) {
     const p = motor.position,
-      wet = p.y < -0.05
+      wet = p.y < level - 0.05
     if (landed || (motor.speed > (wet ? 1 : 3.5) && (motor.grounded || motor.swimming) && time > last)) {
-      spray(p, wet, landed ? (wet ? 26 : 14) : wet ? 4 : 3, time, motor.heading + stride * PI)
+      spray(p, wet, landed ? (wet ? 26 : 14) : wet ? 4 : 3, time, motor.heading + stride * PI, level)
       last = time + (wet ? 0.2 : PI / (6 + motor.speed * 1.6))
       stride++
     }
+    if (!mesh.visible && time > last + 0.71) return
     material.color.setScalar(0.27 + day * 0.71)
     mesh.count = data.length
     let live = false
@@ -132,7 +142,13 @@ function footfall(scene) {
     mesh.visible = live
     mesh.instanceMatrix.needsUpdate = true
   }
-  return update
+  return {
+    update,
+    reset() {
+      mesh.visible = false
+      data.length = index = stride = last = 0
+    }
+  }
 }
 
 function shardBurst(scene, texture) {
@@ -264,7 +280,7 @@ function windTrails(group, tips) {
     sample = 0,
     launched = 0
   return (time, motor) => {
-    if (!motor.gliding) {
+    if (!motor.gliding && !motor.flying) {
       mesh.visible = false
       last = -1
       return
@@ -305,19 +321,84 @@ function windTrails(group, tips) {
   }
 }
 
+// Use a single instanced strip for all rising columns. Each ribbon fades
+// at its tips and both ends of its flight, so the loop wraps invisibly.
+function thermalRibbons(scene) {
+  const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, 36, 1))
+  const count = THERMALS.length * 5
+  const column = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+  const spiral = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
+  for (let i = 0; i < count; i++) {
+    const { x, z, base, top, r } = THERMALS[Math.floor(i / 5)]
+    column.setXYZW(i, x, z, base, top)
+    spiral.setXYZ(i, r * (0.58 + 0.19 * cos(i * 1.7)), i * 2.4, 0.2 * (i % 5))
+  }
+  geo.instanceCount = count
+  geo.setAttribute('column', column)
+  geo.setAttribute('spiral', spiral)
+  const clock = { value: 0 }
+  const mat = new T.ShaderMaterial({
+    uniforms: { clock },
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    vertexShader: `
+      uniform float clock;
+      attribute vec4 column;
+      attribute vec3 spiral;
+      varying float opacity;
+      void main(){
+        float phase = fract(clock*.115+spiral.z);
+        float angle = clock*1.27 + spiral.y + position.x*3.4;
+        float taper = sin(uv.x*3.14159265) * sin(phase*3.14159265);
+        vec2 p = column.xy + vec2(cos(angle),sin(angle))*spiral.x*(.88+.12*phase);
+        float h = mix(column.z,column.w,phase) + position.x*3.8 + position.y*.18*taper;
+        vec3 world = vec3(p.x,h,p.y);
+        float dist = distance(cameraPosition,world);
+        opacity = taper * smoothstep(2.,7.,dist)*(1.-smoothstep(85.,155.,dist));
+        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: `
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(.53,.9,1.,opacity*.48);
+        #include <colorspace_fragment>
+      }`
+  })
+  const mesh = new T.Mesh(geo, mat)
+  mesh.name = 'groundcover updraft ribbons'
+  mesh.frustumCulled = false
+  mesh.raycast = () => {}
+  scene.add(mesh)
+  return (time, motor) => {
+    clock.value = time
+    mesh.visible = Boolean(motor.gliding || motor.flying) && THERMALS.some((s) =>
+      (s.x - motor.position.x) ** 2 + (s.z - motor.position.z) ** 2 < 170 ** 2)
+  }
+}
+
 export function createEffects(scene, tex, hero, reducedMotion) {
   const group = new T.Group()
   scene.add(group)
   const spray = footfall(group)
-  const ripples = waterTrail(group)
+  const ripples = ripplePool(group)
+  let nextRipple = 0
   const burst = shardBurst(group, tex)
   const trails = reducedMotion ? null : windTrails(group, hero.tips)
+  const columns = reducedMotion ? null : thermalRibbons(group)
   const lamp = glow(tex, 0xffbe46, 0.52)
   lamp.position.set(0, 0.078, 0.207)
   hero.pack.add(lamp)
   return {
     collect: burst.collect,
-    reset: burst.reset,
+    reset() {
+      nextRipple = 0
+      ripples.reset()
+      spray.reset()
+      burst.reset()
+    },
     update(time, day, motor, landing, title) {
       group.visible = !title
       const glowAmount = (1 - smoothstep(day, 0.04, 0.68)) * (motor.swimming ? 0.36 : 1)
@@ -325,8 +406,15 @@ export function createEffects(scene, tex, hero, reducedMotion) {
       lamp.material.opacity = glowAmount * (0.69 + 0.06 * sin(time * 3.2))
       if (title) return
       trails?.(time, motor)
-      spray(time, day, motor, landing)
-      ripples(time, day, motor, landing)
+      columns?.(time, motor)
+      const p = motor.position
+      const level = waterLevelAt(p.x, p.z)
+      if (p.y < level - 0.04 && (time >= nextRipple || landing)) {
+        ripples.emit(time, p.x, level, p.z, landing ? 1.73 : 1)
+        nextRipple = time + (motor.speed > 0.5 ? 0.235 : 1.05)
+      }
+      spray.update(time, day, motor, landing, level)
+      ripples.update(time, day)
       burst.update(time, motor.position, motor.heading, glowAmount * 0.98)
     }
   }

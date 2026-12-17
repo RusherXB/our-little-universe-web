@@ -143,7 +143,7 @@ export function createHUD(game, reduced) {
     else if (game.atEntrance && game.restored)
       cue = coarse ? 'Visit the lookout from the pause menu' : 'Enter  ·  Climb to the lookout'
     else if (game.atEntrance && goal) cue = 'Light the beacon to open the lookout'
-    else if (hypot(p.x, p.z) > MAP_HALF - 1) cue = 'Open sea  ·  Turn back toward the island'
+    else if (max(abs(p.x), abs(p.z)) > MAP_HALF - 1) cue = 'Open sea  ·  Turn back toward the island'
     else if (motor.gliding && goal && p.y - goal.y > 4.25 && hypot(p.x - goal.x, p.z - goal.z) < 14)
       cue = coarse ? 'Release jump to descend toward the shard' : 'Shard below  ·  Release Space to descend'
     else if (flight > 0.36 && flight < 5.6)

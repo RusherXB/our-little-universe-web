@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { AUDIO_DEFAULTS, createSound, oceanWaveEnvelope, shoreProximity } from '../src/sound.js'
-import { height } from '../src/island.js'
+import { AUDIO_DEFAULTS, createSound, oceanWaveEnvelope, shoreProximity, sourceMix } from '../src/sound.js'
+import { BLOSSOM_POND, FALLS, height } from '../src/island.js'
 
 function installFakeAudio() {
   const nodes = { filters: [], gains: [], compressors: [], panners: [], sources: [], oscillators: [], ctx: null }
@@ -180,6 +180,70 @@ test('shoreProximity fades cleanly with distance and elevation so Sunward Hill &
   assert.equal(shoreProximity({ x: 8, y: height(8, 49), z: 49 }, height), 0)
   assert.equal(shoreProximity({ x: 26, y: 18, z: -19 }, height), 0)
   assert.equal(shoreProximity({ x: 20, y: 15, z: -30 }, height), 0)
+})
+
+test('point sources turn with the listener, and a waterfall follows its full 3D channel', () => {
+  const source = { x: 6, y: 4, z: 0 }
+  const p = { x: 0, y: 4, z: 0 }
+  const right = sourceMix(p, 0, [source], 20)
+  const left = sourceMix(p, Math.PI, [source], 20)
+  assert.ok(right.side > 0.5 && left.side < -0.5)
+  assert.equal(right.gain, left.gain)
+  assert.ok(Math.abs(sourceMix(p, Math.PI / 2, [source], 20).side) < 1e-8)
+  assert.equal(sourceMix({ ...p, y: 25 }, 0, [source], 20), null)
+  for (const f of FALLS) {
+    const center = { x: (f.x + f.endX) / 2, y: (f.top + f.bottom) / 2, z: (f.z + f.endZ) / 2 }
+    const nearest = sourceMix(center, 0, FALLS, 3)
+    assert.equal(nearest.site, f)
+    assert.equal(nearest.gain, 1)
+    assert.equal(nearest.side, 0)
+  }
+})
+
+test('waterfall audio follows the water channel, fades out inland and respects pause and music settings', () => {
+  const { nodes, FakeAudioContext } = installFakeAudio()
+  const prev = globalThis.window
+  globalThis.window = { AudioContext: FakeAudioContext }
+  try {
+    const sound = createSound()
+    sound.setMusic(false)
+    sound.start()
+    const f = FALLS[0]
+    const position = { x: f.endX - 6, y: f.bottom, z: f.endZ }
+    const motor = { position, speed: 0, grounded: true }
+    const update = (yaw = 0) => {
+      nodes.ctx.currentTime += 0.25
+      sound.update(nodes.ctx.currentTime, 0.8, motor, yaw, null, () => 'grass', height)
+    }
+    const eq = nodes.filters.find((f) => f.type === 'peaking' && f.frequency.value === 410)
+    const cascade = eq.connections[0]
+    const pan = cascade.connections[0]
+    const waterFilter = pan.connections[0]
+    const water = waterFilter.connections[0]
+    update()
+    assert.ok(cascade.gain.value > 0.14 && pan.pan.value > 0)
+    update(Math.PI)
+    assert.ok(pan.pan.value < 0)
+    sound.setChannel('water', 0.23)
+    assert.equal(water.gain.value, 0.23)
+    const writes = cascade.gain.calls.length
+    sound.setPaused(true)
+    update()
+    assert.equal(cascade.gain.calls.length, writes)
+    sound.setPaused(false)
+    Object.assign(position, { x: 8, z: 49, y: 13 })
+    update()
+    assert.equal(cascade.gain.value, 0)
+    assert.equal(nodes.oscillators.length, 0)
+    Object.assign(position, { x: BLOSSOM_POND.x, z: BLOSSOM_POND.z, y: BLOSSOM_POND.waterY - 1 })
+    update()
+    assert.equal(waterFilter.frequency.value, 240)
+    assert.equal(shoreProximity(position, height), 0)
+    assert.ok(nodes.oscillators.length >= 6, 'stone chimes play independently of the music channel')
+  } finally {
+    if (prev === undefined) delete globalThis.window
+    else globalThis.window = prev
+  }
 })
 
 test('createSound builds 6 separate GainNode channels, anti-masking EQ, resonant bubbles, and ducking', () => {

@@ -4,13 +4,14 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 
 ![Our Little Universe](out/Title.png)
 
-> **Self-contained production build:** Running `npm run build` outputs a single offline-ready `dist/index.html` bundle with all meshes, shaders, cartography, and synthesized audio generated entirely in code.
+> **Deployment** — Serve the whole `dist/` directory over HTTP. Vite inlines JavaScript and CSS into `index.html`. The game loads its models and Draco decoder from `models/` and `draco/` beside that file.
 
 ---
 
 ## World & Technical Features
 
-- **Expanded Living Archipelago (`11` Interconnected Regions):** Sculpted C2-continuous terrain across **Sunward Hill**, **East Haven**, **Windmill Ridge**, **Whispering Birch & Autumn Grove**, **Starlight Lagoon & Lantern Islet** (seaside boardwalk, market stalls, string lights, bobbing rowboats & 3 arched bridges), **Blossom Terrace & Lily Pond Shrine**, **Sunlit Orchard & Farmstead**, **Emerald Tidepool Sea Arch Cove**, **Misty Crag Overlook**, and **Pinecrest Camp & Observatory Summit**, alive with gulls, swimming fish, crabs, butterflies, falling petals, driftwood hearths, and glowing water lanterns.
+- **18 mapped regions and 25 destinations** — Follow the waterfalls to Heartstone Lake, cross the Cloudcrest Skybridge, climb Whispering Sakura Falls or follow the harvest road through Sunlit Windmill Valley. The southern causeways connect Coral Haven, Lighthouse Atoll and Driftwood Key. The seven original sun shards still light the beacon.
+- **Wildlife and movement** — Look for grazing sheep, gliding ducks, butterflies, bees, gulls, crabs, koi and reef fish. Open the glider in a spiral of wind to climb. Eleven bridges share crossing geometry with the movement system.
 - **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and synchronized shoreline depth foam.
 - **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view, with an optional **Click Map to Teleport** toggle synced across the 2D Map, 3D Aerial Map, Minimap, and Cheat Menu.
 - **Third-Person Traversal, `Ctrl` Cursor Toggle & Explorer Cheat Menu (`X`):** Spike-guarded 360° free-look camera with automatic Pointer Lock, standalone **`Ctrl`** tap to toggle OS cursor & camera lock cleanly, solid bridge parapet colliders, plus an interactive **`X` Cheat Menu** (Teleport destinations, Click-to-Teleport toggle, Speed multiplier `1×–5×`, Fly Mode, and Time-of-Day presets).
@@ -62,9 +63,10 @@ Open the local URL printed by Vite (typically `http://localhost:5173/`) in any W
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite development server |
-| `npm run build` | Build the self-contained single-file production bundle (`dist/index.html`) |
+| `npm run build` | Build `dist/` with inline code and local model and decoder files |
 | `npm run preview` | Preview the production build locally |
-| `npm test` | Run all 49 headless simulation tests (`node tests/run.mjs`) |
+| `npm test` | Run the Node simulation, cartography, audio and asset suites |
+| `npm run test:browser` | After a build, test dev and preview in installed Chrome at 1440 × 900. Set `MIN_FPS` to enforce an optional performance floor. |
 
 ---
 
@@ -87,12 +89,16 @@ Open the local URL printed by Vite (typically `http://localhost:5173/`) in any W
 │   ├── hud.js          # Compass, counters & contextual cues
 │   ├── sound.js        # Procedural Web Audio synthesizer & soundscape
 │   └── ...             # Coastline, landmarks, wildlife, effects, post-FX
+├── blender/            # Prop generator, editable .blend sources and atlas
+├── public/             # Runtime GLBs and local Draco decoder
 ├── tests/              # Headless Node test suite (look, motion, full routes)
 ├── docs/               # Architecture documentation
 └── out/                # Runtime preview captures
 ```
 
 ---
+
+See the [art direction and research notes](docs/ART_DIRECTION.md) and [architecture overview](docs/ARCHITECTURE.md).
 
 ## Preview Captures
 

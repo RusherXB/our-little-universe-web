@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { createIsland, height, footing } from './island.js'
+import { createIsland, height, footing, waterLevelAt } from './island.js'
 import { createSky } from './sky.js'
 import { createEffects } from './effects.js'
 import { createFilm } from './film.js'
@@ -9,7 +9,7 @@ import { createLandmarks } from './landmarks.js'
 import { createWildlife } from './wildlife.js'
 import { createTraveler } from './traveler.js'
 import { createBeacon, createShards, radialTexture } from './beacon.js'
-import { createMotor, createView, nearestShard } from './motion.js'
+import { AERIAL_ZOOM, createMotor, createView, nearestShard } from './motion.js'
 import { installVisibility } from './visibility.js'
 import { createNavigation } from './navigation.js'
 
@@ -55,7 +55,7 @@ const times = [
 const coastToStop = { forward: 0, side: 0, coast: true }
 export function createGame(renderer, aspect, sound, events, reducedMotion = false) {
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(51, aspect, 0.42, 3600)
+    camera = new T.PerspectiveCamera(51, aspect, 0.42, 4800)
   const film = createFilm(renderer)
   const sky = createSky(scene, renderer, camera, height)
   let revealTraveler
@@ -67,7 +67,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   const tex = radialTexture()
   const landmarks = createLandmarks(scene, height, island.obstacles)
   const coast = createCoast(scene, height, island.obstacles, tex)
-  const wildlife = createWildlife(scene, height)
+  const wildlife = createWildlife(scene, height, reducedMotion, island.obstacles)
   const effects = createEffects(scene, tex, hero, reducedMotion)
   const shards = createShards(scene, height, tex)
   const finale = createFinale(scene, shards, reducedMotion)
@@ -103,14 +103,15 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     effects.reset()
   }
   function teleportTo(x, z, yaw = view.yaw) {
-    const safeY = max(surface(x, z, 999) + 0.06, -1.25)
+    const line = waterLevelAt(x,z)-1.25
+    const safeY = max(surface(x, z, 999) + 0.06, line)
     motor.reset(x, z, 999)
     motor.position.y = max(motor.position.y, safeY)
     motor.heading = yaw
     motor.vy = 0
     if (!motor.flyMode) {
-      motor.grounded = motor.position.y > -1.25
-      motor.swimming = motor.position.y <= -1.25
+      motor.grounded = motor.position.y > line
+      motor.swimming = motor.position.y <= line
     }
     view.reset(motor.position, yaw, 0.22, view.zoom)
     hero.reset(t, yaw)
@@ -120,27 +121,30 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
 
   const raycaster = new T.Raycaster()
   const rayNdc = new T.Vector2()
-  const rayPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
-  const rayPlaneHit = new T.Vector3()
+  // Pick the walkable top surface, ignoring trees, roof overhangs, spray
+  // and particles. A descending ray can meet a bank before the sea plane.
   function raycastGroundAndWater(ndcX, ndcY) {
     camera.updateMatrixWorld()
-    rayNdc.set(ndcX, ndcY)
-    raycaster.setFromCamera(rayNdc, camera)
-    const targets = []
-    for (const obj of scene.children) {
-      if (!obj.visible) continue
-      if (obj.isPoints || obj.isSprite || obj.isLight) continue
-      if (obj === sky.sky) continue
-      targets.push(obj)
+    rayNdc.set(ndcX,ndcY)
+    raycaster.setFromCamera(rayNdc,camera)
+    const {origin,direction} = raycaster.ray
+    if (direction.y >= 0) return null
+    const slopeX = direction.x / direction.y, slopeZ = direction.z / direction.y
+    let x,z
+    function level(y) {
+      x = origin.x + (y-origin.y) * slopeX
+      z = origin.z + (y-origin.y) * slopeZ
+      return max(waterLevelAt(x,z),surface(x,z,999))
     }
-    const hits = raycaster.intersectObjects(targets, true)
-    for (const h of hits) {
-      if (h.object.isPoints || h.object.isSprite) continue
-      if (h.object.material?.side === T.BackSide) continue
-      return { x: h.point.x, y: h.point.y, z: h.point.z }
-    }
-    if (raycaster.ray.intersectPlane(rayPlane, rayPlaneHit)) {
-      return { x: rayPlaneHit.x, y: 0, z: rayPlaneHit.z }
+    let hi = min(origin.y,70)
+    for (let lo=hi-0.5; lo>=-0.5; lo-=0.5) {
+      if (lo > level(lo)) { hi=lo; continue }
+      for (let i=0;i<16;i++) {
+        const y = (hi+lo)*0.5
+        if (y>level(y)) hi=y
+        else lo=y
+      }
+      return { x, y:lo, z }
     }
     return null
   }
@@ -218,7 +222,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       landing = landed
       if (jumped) sound.jump()
       if (opened) sound.glide()
-      if (landed && !motor.flyMode) sound.land(p.y < 0)
+      if (landed && !motor.flyMode) sound.land(p.y < waterLevelAt(p.x,p.z))
       const { nearest, distance } = nearestShard(shards, p)
       if (nearest && distance < 2.12 && p.y - nearest.y < 4.25 && nearest.y - p.y < 2.5) {
         nearest.found = true
@@ -262,6 +266,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       sound.ignite?.()
     }
     const ignition = cinematic ? Math.exp(-((wonTime - 2.1) ** 2) * 7) : 0
+    sky.uniforms.beaconLit.value = lit ? 1 : 0
     beacon.update(t, lit, ignition, focus)
     finale.update(won ? wonTime : 0)
     // Out on the headland the last golden light fades into blue hour.
@@ -272,8 +277,8 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     }
     const day = sky.update(t, skyPhase, focus, view.aerial.blend)
     island.update(t, day, focus)
-    wildlife(t, day, focus)
-    landmarks.update(t, day)
+    wildlife(t, day, focus, motor, lit)
+    landmarks.update(t, day, focus)
     coast(t, day)
     effects.update(t, day, motor, landing, title)
     if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing, height)
@@ -288,8 +293,8 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       view.look.stop()
       if (resetPan) {
         view.aerial.panX = 0
-        view.aerial.panZ = -6
-        view.aerial.zoom = 485
+        view.aerial.panZ = 0
+        view.aerial.zoom = AERIAL_ZOOM
       }
     }
   }

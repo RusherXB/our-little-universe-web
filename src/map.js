@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
 import {
   trails,
+  REGIONS, VILLAGE, VALLEY_MILLS, STAIRS,
   MAP_HALF,
   BRIDGE_SPECS,
   PIER_SPECS,
@@ -16,7 +17,7 @@ const { max, min, abs, sin, cos, PI } = Math
 const size = 720,
   half = size / 2
 export const scale = half / MAP_HALF
-export const MINIMAP_CROP = 224
+export const MINIMAP_CROP = 128
 export const pixel = (x) => half + x * scale
 export const worldCoord = (u) => (u - half) / scale
 
@@ -279,15 +280,15 @@ function structures(c) {
     c.stroke()
   }
   // Arched stone bridges
-  for (const b of BRIDGE_SPECS) {
+  for (const b of [...BRIDGE_SPECS, ...STAIRS.map(s => ({ax:s.x, az:s.z, bx:s.endX, bz:s.endZ}))]) {
     c.strokeStyle = '#243e42'
-    c.lineWidth = 8.5
+    c.lineWidth = 5
     c.beginPath()
     c.moveTo(pixel(b.ax), pixel(b.az))
     c.lineTo(pixel(b.bx), pixel(b.bz))
     c.stroke()
     c.strokeStyle = '#f3dfba'
-    c.lineWidth = 4.5
+    c.lineWidth = 2.7
     c.stroke()
   }
   // Campfire hearths
@@ -296,6 +297,7 @@ function structures(c) {
   }
   // Windmill markers at Windmill Ridge & High Windmill Plateau
   for (const [wx, wz] of [
+    ...VALLEY_MILLS,
     [-43, -51.5],
     [HIGH_WINDMILL_SITE.x, HIGH_WINDMILL_SITE.z]
   ]) {
@@ -318,7 +320,7 @@ function structures(c) {
     c.restore()
   }
   // Cottage roof markers
-  for (const site of COTTAGE_SITES) {
+  for (const site of [...COTTAGE_SITES, ...VILLAGE]) {
     c.save()
     c.translate(pixel(site.x), pixel(site.z))
     polygon(
@@ -348,20 +350,20 @@ function trailLines(c) {
     c.moveTo(pixel(route[0][0]), pixel(route[0][1]))
     for (const p of curve.getPoints(route.length * 8)) c.lineTo(pixel(p.x), pixel(p.z))
   }
-  c.lineWidth = 6
+  c.lineWidth = 3.8
   c.strokeStyle = 'rgba(255,237,187,.66)'
   c.stroke()
-  c.lineWidth = 2.6
+  c.lineWidth = 1.6
   c.setLineDash([2, 6])
   c.strokeStyle = '#865138'
   c.stroke()
   c.restore()
 }
 
-function lighthouse(c) {
+function lighthouse(c,x=26,z=-19) {
   c.save()
-  c.translate(pixel(26), pixel(-19))
-  c.scale(0.84, 0.84)
+  c.translate(pixel(x), pixel(z))
+  c.scale(0.48, 0.48)
   c.lineJoin = 'round'
   c.strokeStyle = sea
   c.lineWidth = 2.7
@@ -437,40 +439,66 @@ function lighthouse(c) {
   c.restore()
 }
 
-function labels(c) {
+// Atlas lettering and live 3D badges share measured, collision-free slots.
+// At close zoom an offscreen landmark never leaves an orphaned label.
+export function placeLabel(used, x, y, w, h, width, height, margin=6) {
+  if (x<0 || y<0 || x>width || y>height) return null
+  for (const shift of [0,-1,1,-2,2,-3,3]) {
+    for (const side of [0,1,-1]) {
+      const cx = x + side * (w*.5+9), cy=y + shift*(h+3)
+      const box={left:cx-w*.5,right:cx+w*.5,top:cy-h*.5,bottom:cy+h*.5}
+      if (box.left<margin || box.top<margin || box.right>width-margin || box.bottom>height-margin) continue
+      if (used.some(b=>box.left<b.right+3 && box.right>b.left-3 && box.top<b.bottom+3 && box.bottom>b.top-3)) continue
+      used.push(box)
+      return [cx,cy]
+    }
+  }
+  return null
+}
+
+export function regionAt(x,z) {
+  let nearest, d=Infinity
+  for (const r of REGIONS) {
+    const distance = (r.x-x)**2 + (r.z-z)**2
+    if (distance < d) { nearest=r; d=distance }
+  }
+  return nearest.name
+}
+
+function labels(c, shards, player) {
+  const used=[{left:555,right:675,top:30,bottom:160},{left:40,right:130,top:602,bottom:660}]
+  for (const p of [...shards,player,{x:26,z:-19},{x:-108,z:259}]) {
+    const x=pixel(p.x), y=pixel(p.z)
+    used.push({left:x-13,right:x+13,top:y-16,bottom:y+16})
+  }
   c.save()
-  c.textAlign = 'center'
-  c.lineJoin = 'round'
-  c.lineWidth = 4.5
-  const names = [
-    ['Sunward Hill', 11, 68, false, true],
-    ['Shell Beach', -56, 72, true, false],
-    ['North Pass', -20, -68, false, false],
-    ['Dawn Peak', 52, -62, false, false],
-    ['East Haven', 98, 17, true, true],
-    ['Foxglove', 43, 45, false, false],
-    ['Gull Point', -10, 0, true, false],
-    ['Lighthouse', 59, -18, false, true],
-    ['Windmill Ridge', -50, -68, false, true],
-    ['Whispering Birch Grove', -102, -104, false, true],
-    ['Starlight Lagoon', 106, 162, true, true],
-    ['Lantern Islet', 106, 86, true, false],
-    ['Misty Crag Overlook', -132, 48, false, true],
-    ['Blossom Terrace', 162, -62, false, true],
-    ['Sunlit Orchard', 44, -142, false, true],
-    ['Pinecrest Camp', -68, -172, false, true],
-    ['Emerald Tidepool', -124, 152, true, true]
-  ]
-  for (const [text, wx, wz, water, major] of names) {
-    c.font = major ? 'italic bold 16px Georgia, serif' : 'italic 14px Georgia, serif'
-    const px = pixel(wx),
-      py = pixel(wz)
-    c.fillStyle = water ? '#ffeecc' : ink
-    c.strokeStyle = water ? 'rgba(19,59,68,.84)' : 'rgba(239,228,181,.78)'
-    c.strokeText(text, px, py)
-    c.fillText(text, px, py)
+  c.textAlign='center'
+  c.textBaseline='middle'
+  c.font='bold italic 15px Georgia, serif'
+  c.lineJoin='round'
+  for (const region of REGIONS) {
+    const x=pixel(region.x), y=pixel(region.z)
+    const p=placeLabel(used,x,y-16,c.measureText(region.name).width+10,18,size,size,24)
+    if (!p) continue
+    if (Math.hypot(x-p[0],y-p[1])>32) polygon(c,[[x,y],p],null,ink,1.4)
+    c.fillStyle=region.water ? paper : ink
+    c.strokeStyle=region.water ? 'rgba(20,53,62,.94)' : 'rgba(250,237,201,.92)'
+    c.lineWidth=4
+    c.strokeText(region.name,...p)
+    c.fillText(region.name,...p)
   }
   c.restore()
+}
+
+function sanctuaryIcons(c) {
+  for(const [x,z] of [[-57,0],[154,-40],[-45,-258],[106,98]]) {
+    c.save()
+    c.translate(pixel(x),pixel(z))
+    circle(c,0,0,5.5,sea,brass,1)
+    polygon(c,[[-4,-1],[0,-4],[4,-1]],paper)
+    for(const dx of [-2,2]) polygon(c,[[dx,-1],[dx,3]],null,paper,1.4)
+    c.restore()
+  }
 }
 
 function pin(c, x, z, found) {
@@ -545,8 +573,9 @@ function ensurePlates(doc, height) {
     topography(base, height)
     trailLines(base)
     structures(base)
-    labels(base)
+    sanctuaryIcons(base)
     lighthouse(base)
+    lighthouse(base,-108,259)
 
     atlasPlate = doc.createElement('canvas')
     atlasPlate.width = atlasPlate.height = size
@@ -572,6 +601,7 @@ export function drawMap(canvas, height, shards, player, yaw, tracked = null, tar
   const c = canvas.getContext('2d')
   ensurePlates(canvas.ownerDocument, height)
   c.drawImage(atlasPlate, 0, 0)
+  labels(c,shards,player)
   if (tracked) {
     c.save()
     c.setLineDash([6, 7])

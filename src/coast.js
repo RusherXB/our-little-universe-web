@@ -265,20 +265,44 @@ function signposts(kit, height, obstacles, scene, texture) {
   }
 }
 
-// Soft alpha-feathered radial water wake ring texture (zero stark hard donut edges)
+// Soft fading wake with an uneven rim. One shared map, no canvas required.
 function makeSoftWakeTexture() {
-  if (typeof document === 'undefined') return null
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const ctx = c.getContext('2d')
-  const g = ctx.createRadialGradient(64, 64, 24, 64, 64, 62)
-  g.addColorStop(0.0, 'rgba(225, 250, 255, 0.0)')
-  g.addColorStop(0.55, 'rgba(225, 250, 255, 0.28)')
-  g.addColorStop(0.8, 'rgba(225, 250, 255, 0.14)')
-  g.addColorStop(1.0, 'rgba(225, 250, 255, 0.0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, 128, 128)
-  return new T.CanvasTexture(c)
+  const n = 96, data = new Uint8Array(n*n*4)
+  for (let y=0; y<n; y++) for (let x=0; x<n; x++) {
+    const u = x/n-.5, v = y/n-.5
+    const edge = hypot(u,v) + .012*sin(u*23)*cos(v*17)
+    const foam = Math.exp(-((edge-.364)**2)/.0025) + .24*Math.exp(-((edge-.29)**2)/.0006)
+    data.set([214,253,255,Math.min(255,229*foam)],4*(x+n*y))
+  }
+  const map = new T.DataTexture(data,n,n)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
+// Only update vertex data. Rebuilding splines, tubes and GPU buffers
+// each frame made the mooring lines much costlier than the boats.
+function tether(scene, bow, post, material) {
+  const steps = 12, edges = 6
+  const geometry = new T.CylinderGeometry(.026,.026,1,edges,steps,true)
+  const position = geometry.attributes.position.setUsage(T.DynamicDrawUsage)
+  const mesh = new T.Mesh(geometry,material)
+  mesh.name = 'Hemp mooring line'
+  geometry.boundingSphere = new T.Sphere(post.clone(),bow.distanceTo(post)+1.5)
+  scene.add(mesh)
+  return end => {
+    const dx = post.x-end.x, dz = post.z-end.z, side = 1 / hypot(dx,dz)
+    const sag = Math.min(.27,.07/side)
+    for (let i=0; i<=steps; i++) {
+      const u = 1-i/steps
+      for (let k=0; k<=edges; k++) {
+        const a = k*PI*2/edges, w = sin(a)*.026
+        position.setXYZ(i*(edges+1)+k, end.x + dx*u + dz*side*w,
+          end.y + (post.y-end.y)*u - 4*sag*u*(1-u) + cos(a)*.026, end.z + dz*u - dx*side*w)
+      }
+    }
+    position.needsUpdate = true
+  }
 }
 
 export function createCoast(scene, height, obstacles, texture) {
@@ -290,35 +314,38 @@ export function createCoast(scene, height, obstacles, texture) {
     [-6.7, -1.8, -0.21, 1, 0x9f3d25],
     [-61, 26, 0.36, 0.9, 0x216b79],
     [-176, -12, 1.6, 1.25, 0xb05834],
-    [188, 48, -1.03, 1.35, 0x365371],
+    [254,64,-1.03,1.08,0x365371, [4,8,.082]],
     [66, 166, 0.82, 1.05, 0xbb4227],
-    [118, 174, -0.62, 1.31, 0xc9872d],
-    [-156, 146, 0.48, 1.18, 0x216b79],
-    [-152, -168, 0.92, 1.2, 0x365371],
+    [124,189,-.62,1.31,0xc9872d, [21,8,.055]],
+    [-157,180,.48,1.18,0x216b79],
+    [-151,-233,.92,1.2,0x365371],
     // Moored sailboats inside expanded Starlight Lagoon open waters
     [88, 86, 0.42, 0.86, 0x258583],
     [122, 85, -0.74, 0.88, 0xd46134]
-  ].map(([x, z, angle, scale, color]) => {
+  ].map(([x,z,angle,scale,color,route]) => {
     const boat = sailboat(color)
-    boat.position.set(x, 0, z)
+    boat.name = route ? 'Coastal packet' : 'Anchored sloop'
+    boat.position.set(x,0,z)
     boat.scale.setScalar(scale)
     scene.add(boat)
-    for (const dx of [-1.48, 0, 1.61]) {
-      obstacles.push({
-        x: x + dx * scale * cos(angle),
-        z: z - dx * scale * sin(angle),
-        r: 0.79 * scale,
-        top: 1
-      })
-    }
-    return { boat, angle, baseY: 0.037 }
+    const hull = [-1.48,0,1.61].map(d => {
+      const part = {x:x+d*scale*cos(angle),z:z-d*scale*sin(angle),r:.79*scale,top:1,offset:d*scale}
+      obstacles.push(part)
+      return part
+    })
+    return {boat,x,z,angle,route,hull,baseY:.037}
   })
 
   // Mooring posts planted cleanly at Starlight Lagoon boardwalk/shoreline for each tethered rowboat
   const postMats = []
   const postCollars = []
+  const footings = modelKit()
   for (const mp of MOORING_POSTS) {
-    const py = Math.max(height(mp.x, mp.z), 0.14)
+    const bed = height(mp.x,mp.z)
+    const py = Math.max(bed,.065)
+    if (bed < py-.22) {
+      footings.cyl(wood,.123,.148,py-bed+.14,mp.x,(py+bed)*.5-.09,mp.z,10)
+    }
     const m = new T.Matrix4()
     m.compose(
       point(mp.x, py, mp.z),
@@ -329,14 +356,15 @@ export function createCoast(scene, height, obstacles, texture) {
     postCollars.push(point(mp.x, py + 0.68, mp.z))
     obstacles.push({ x: mp.x, z: mp.z, r: 0.28, top: py + 1.15 })
   }
+  if (footings.vertexCount) scene.add(footings.finish())
   spawnPropInstances(scene, 'mooring_post', postMats)
 
   // Smooth clinker wooden rowboats + catenary-sagging curved hemp ropes + soft alpha-feathered wake ripples
   const rowboatSpecs = [
-    [95.8, 78.6, 0.35, 0],
-    [116.2, 79.8, -0.45, 1],
-    [96.8, 111.2, 1.05, 2],
-    [116.5, 111.5, -0.92, 3]
+    [95.8,78.6,-.23,0],
+    [116.2,79.8,.20,1],
+    [96.8,111.2,-.68,2],
+    [116.5,111.5,.76,3]
   ]
   const wakeGeo = new T.PlaneGeometry(4.2, 4.2).rotateX(-PI / 2)
   const wakeMat = new T.MeshBasicMaterial({
@@ -352,55 +380,66 @@ export function createCoast(scene, height, obstacles, texture) {
 
   for (const [rx, rz, rAngle, postIdx] of rowboatSpecs) {
     const anchor = new T.Group()
-    anchor.position.set(rx, 0.14, rz)
+    anchor.name = 'Moored rowboat'
+    anchor.position.set(rx,.065,rz)
     anchor.rotation.set(0, rAngle, 0, 'YXZ')
     scene.add(anchor)
     spawnPropGroup('wooden_rowboat').then((grp) => {
       if (grp) anchor.add(grp)
     })
-    boats.push({ boat: anchor, angle: rAngle, baseY: 0.14 })
-    obstacles.push({ x: rx, z: rz, r: 0.92, top: 0.85 })
+    boats.push({ boat: anchor, angle: rAngle, baseY: .065 })
+    obstacles.push({ x: rx, z: rz, r: .92, top: .85 })
 
     const postPt = postCollars[postIdx]
-    const initBow = anchor.localToWorld(bowLocal.clone())
-    const midPt = initBow.clone().lerp(postPt, 0.5)
-    midPt.y -= 0.36
-    const curve = new T.CatmullRomCurve3([initBow, midPt, postPt])
-    const ropeMesh = new T.Mesh(new T.TubeGeometry(curve, 10, 0.02, 5, false), ropeMat)
-    ropeMesh.castShadow = false
-    scene.add(ropeMesh)
-    tetheredRopes.push({ boat: anchor, postPt, mesh: ropeMesh, frame: 0 })
+    const initial = anchor.localToWorld(bowLocal.clone())
+    const update = tether(scene,initial,postPt,ropeMat)
+    update(initial)
+    tetheredRopes.push({ boat: anchor, update })
 
     const wake = new T.Mesh(wakeGeo, wakeMat)
-    wake.position.set(rx, 0.035, rz)
+    wake.position.set(rx, .035, rz)
+    wake.rotation.y = rAngle
     scene.add(wake)
     wakes.push(wake)
   }
 
+  for (const entry of boats) if (entry.route) {
+    entry.wake = new T.Mesh(wakeGeo,wakeMat)
+    scene.add(entry.wake)
+  }
   const tmpBow = new T.Vector3()
-  const tmpMid = new T.Vector3()
-  return (time, day) => {
+  return (time,day) => {
     updateLanterns(day)
-    let i = 0
-    for (const { boat, angle, baseY } of boats) {
-      const t = time + i++ * 733
-      boat.position.y = baseY + 0.061 * sin(t * 1.74)
-      boat.rotation.set(0.067 * sin(t * 1.24), angle + 0.042 * sin(t * 0.47), 0.034 * cos(t * 1.53), 'YXZ')
+    let i=0
+    for (const {boat,x,z,angle,baseY,route,hull,wake} of boats) {
+      const t=time+i++*733
+      let yaw = angle+.042*sin(t*.47)
+      if (route) {
+        const [rx,rz,speed]=route
+        const a=t*speed
+        boat.position.x=x+rx*cos(a)
+        boat.position.z=z+rz*sin(a)
+        yaw=Math.atan2(-rz*cos(a),-rx*sin(a))
+        wake.position.set(boat.position.x-cos(yaw)*2.42,.027,boat.position.z+sin(yaw)*2.42)
+        wake.rotation.y=yaw
+        wake.scale.set(1.48+.15*sin(t*3),1,.84)
+      }
+      if (hull) for (const o of hull) {
+        o.x=boat.position.x+o.offset*cos(yaw)
+        o.z=boat.position.z-o.offset*sin(yaw)
+      }
+      boat.position.y=baseY + (hull ? .061 : .026)*sin(t*1.74)
+      boat.rotation.set(.047*sin(t*1.24),yaw,.034*cos(t*1.53),'YXZ')
     }
     for (const r of tetheredRopes) {
-      if (++r.frame % 3 !== 1 && r.frame > 1) continue
       r.boat.updateMatrixWorld(false)
-      tmpBow.copy(bowLocal).applyMatrix4(r.boat.matrixWorld)
-      tmpMid.copy(tmpBow).lerp(r.postPt, 0.5)
-      tmpMid.y -= 0.36
-      const nextGeo = new T.TubeGeometry(new T.CatmullRomCurve3([tmpBow, tmpMid, r.postPt]), 10, 0.02, 5, false)
-      r.mesh.geometry.dispose()
-      r.mesh.geometry = nextGeo
+      r.update(tmpBow.copy(bowLocal).applyMatrix4(r.boat.matrixWorld))
     }
+    wakeMat.opacity = .29 * (.54+.46*day)
     for (let k = 0; k < wakes.length; k++) {
       const p = (time * 0.42 + k * 0.27) % 1
-      wakes[k].scale.setScalar(0.8 + p * 0.52)
-      wakeMat.opacity = 0.16 * (0.45 + 0.55 * day)
+      const s = 1 - .14*cos(p*2*PI)
+      wakes[k].scale.set(s*.78,1,s*1.25)
     }
   }
 }

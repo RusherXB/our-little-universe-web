@@ -35,13 +35,47 @@ function noise(x, z) {
 }
 
 export const WATER_LEVEL = 0
-export const WORLD_HALF = 264
-export const MAP_HALF = 256
-export const SEA_HALF = 296
+export const WORLD_HALF = 360
+export const MAP_HALF = 352
+export const SEA_HALF = 384
 export const SEA_SPAN = SEA_HALF * 2
-export const SWIM_BOUND = 258
+export const SWIM_BOUND = MAP_HALF
+export const FALLS = [
+  { x: -55, z: -41, endX: -55, endZ: -18, top: 16, bottom: 0, width: 10 },
+  { x: 192, z: -68, endX: 175, endZ: -52, top: 27, bottom: 11.2, width: 7 }
+]
+export const FIELDS = [
+  { x: -205, z: -140, rx: 22, rz: 13, kind: 'lavender' },
+  { x: -179, z: -171, rx: 21, rz: 12, kind: 'wheat' },
+  { x: -158, z: -130, rx: 13, rz: 9, kind: 'poppy' },
+  { x: -226, z: -172, rx: 15, rz: 10, kind: 'lavender' }
+]
+export const THERMALS = [
+  { x: -179, z: 183, base: 0.5, top: 36, r: 7 },
+  { x: -158, z: 239, base: 0.5, top: 39, r: 8 },
+  { x: -56, z: 242, base: 0.5, top: 42, r: 8 },
+  { x: 42, z: 186, base: 0.5, top: 33, r: 7 },
+  { x: -66, z: -211, base: 10, top: 65, r: 9 },
+  { x: -7, z: -254, base: 30, top: 72, r: 8 }
+]
+export const VILLAGE = [
+  { name: 'orchard_barn', x: 38, z: -130, yaw: 0.46, y: 9 },
+  { name: 'orchard_barn', x: -194, z: -157, yaw: 0.3, y: 18 },
+  { name: 'coastal_bakery', x: 134, z: 63, yaw: -0.6, y: 2.05 },
+  { name: 'boat_house', x: -211, z: 206, yaw: 1.6, y: 3.1 },
+  { name: 'boat_house', x: 150, z: 105, yaw: -1.32, y: 2.45 },
+  { name: 'coastal_bakery', x: 215, z: -92, yaw: -0.6, y: 25 }
+]
+export const VALLEY_MILLS = [[-184,-142,18],[-219,-161,21],[-159,-184,20]]
 
 export const REGIONS = [
+  { name: 'Cloudcrest', x: -45, z: -258, y: 43, kind: 'new' },
+  { name: 'Windmill Valley', x: -185, z: -145, y: 18, kind: 'new' },
+  { name: 'Whispering Sakura Falls', x: 207, z: -87, y: 25, kind: 'new' },
+  { name: 'Heartstone Lake', x: -57, z: 0, y: 4, kind: 'new', water: true },
+  { name: 'Coral Haven', x: -204, z: 204, y: 4, kind: 'new', water: true },
+  { name: 'Lighthouse Atoll', x: -108, z: 259, y: 8, kind: 'new' },
+  { name: 'Driftwood Key', x: 0, z: 219, y: 4, kind: 'new' },
   { name: 'Sunward Hill', x: 10, z: 62, y: 12.2, kind: 'core' },
   { name: 'East Haven', x: 68, z: 16, y: 8.5, kind: 'core' },
   { name: 'Windmill Ridge', x: -41, z: -53, y: 15.5, kind: 'core' },
@@ -58,12 +92,20 @@ export const REGIONS = [
 export const BRIDGE_SPECS = [
   { id: 'west-lagoon', ax: 71, az: 98, bx: 96, bz: 98, width: 3.5, archRise: 1.85, endYA: 1.85, endYB: 2.05 },
   { id: 'east-lagoon', ax: 116, az: 98, bx: 144, bz: 92, width: 3.5, archRise: 1.9, endYA: 2.05, endYB: 1.85 },
-  { id: 'south-lagoon', ax: 106, az: 108, bx: 106, bz: 134, width: 3.5, archRise: 1.85, endYA: 2.05, endYB: 1.85 }
+  { id: 'south-lagoon', ax: 106, az: 108, bx: 106, bz: 134, width: 3.5, archRise: 1.85, endYA: 2.05, endYB: 1.85 },
+  { id: 'sanctuary', ax: -99, az: 7, bx: -70, bz: 3, width: 3.6, archRise: 1.9, endYA: 3.5, endYB: 2.25, timber: true },
+  { id: 'drum', ax: 159, az: -46, bx: 181, bz: -42, width: 2.9, archRise: 1.45, endYA: 11.9, endYB: 11.9, timber: true },
+  { id: 'sakura', ax: 193, az: -86, bx: 201, bz: -64, width: 3.4, archRise: 1.8, endYA: 26, endYB: 25, timber: true },
+  { id: 'skybridge', ax: -48, az: -191, bx: -42, bz: -232, width: 4.6, archRise: 3.6, endYA: 28, endYB: 36 },
+  { id: 'coral', ax: -151, az: 152, bx: -188, bz: 183, width: 3.8, archRise: 1.2, endYA: 2.3, endYB: 2, timber: true },
+  { id: 'atoll', ax: -177, az: 215, bx: -131, bz: 249, width: 3.8, archRise: 1.6, endYA: 2, endYB: 2.5, timber: true },
+  { id: 'driftwood', ax: -83, az: 247, bx: -35, bz: 221, width: 3.8, archRise: 1.5, endYA: 2.4, endYB: 2, timber: true },
+  { id: 'breakwater', ax: 27, az: 199, bx: 72, bz: 154, width: 4, archRise: 1.65, endYA: 2, endYB: 2.1, timber: true }
 ]
 
 export const PIER_SPECS = [
-  { id: 'north-pier', x: 88, z: 71, dx: 0.34, dz: 0.94, length: 12, width: 2.9, deckY: 1.05 },
-  { id: 'east-pier', x: 124, z: 73, dx: -0.45, dz: 0.893, length: 11.5, width: 2.8, deckY: 1.05 }
+  { id: 'north-pier', x: 88, z: 71, dx: 0.34, dz: 0.94, length: 12, width: 2.9, deckY: 1.58 },
+  { id: 'east-pier', x: 124, z: 71, dx: -0.45, dz: 0.893, length: 11.5, width: 2.8, deckY: 1.58 }
 ]
 
 export const GLIDE_DECK_SPEC = {
@@ -120,14 +162,15 @@ export const BLOSSOM_POND = { x: 170, z: -48, rx: 10.5, rz: 8.2, waterY: 11.2 }
 export const ORCHARD_POND = { x: 24, z: -114, rx: 9.2, rz: 7.4, waterY: 7.4 }
 export const SEA_ARCH_SITE = { x: -124, z: 131, angle: 0.12 }
 export const CAMPFIRE_SITES = [
+  { name: 'Driftwood Hearth', x: 0, z: 219, y: 3.15 },
   { name: 'Pinecrest Hearth', x: -68, z: -148, y: 22.8 },
   { name: 'Tidepool Hearth', x: -102, z: 120, y: 3.15 }
 ]
 export const MOORING_POSTS = [
   { x: 96.4, z: 75.8, angle: 0.25 },
   { x: 115.6, z: 76.2, angle: -0.35 },
-  { x: 102.2, z: 104.8, angle: 0.85 },
-  { x: 110.2, z: 104.8, angle: -0.85 }
+  { x: 99.25, z: 108.1, angle: 0.85 },
+  { x: 113.3, z: 108.1, angle: -0.85 }
 ]
 export const MARKET_STALL_SITES = [
   { x: 94.5, z: 65.2, angle: 0, tint: 0 },
@@ -135,8 +178,8 @@ export const MARKET_STALL_SITES = [
   { x: 117.5, z: 65.2, angle: 0, tint: 0 }
 ]
 export const BISTRO_SITES = [
-  { x: 98.0, z: 69.0, onBoardwalk: true },
-  { x: 113.5, z: 69.0, onBoardwalk: true },
+  { x: 98.0, z: 69.85, onBoardwalk: true },
+  { x: 113.5, z: 69.85, onBoardwalk: true },
   { x: 100.8, z: 63.4, onBoardwalk: false },
   { x: 111.2, z: 63.4, onBoardwalk: false }
 ]
@@ -158,31 +201,42 @@ for (const c of CAMPFIRE_SITES) {
 }
 
 export const TELEPORT_SPOTS = [
-  { category: 'Core Island', name: 'Sunward Hill', x: 8, z: 49, yaw: 0.04 },
-  { category: 'Core Island', name: 'Lighthouse Summit', x: 25, z: -13, yaw: -0.2 },
-  { category: 'Core Island', name: 'East Haven', x: 64, z: 12, yaw: -0.7 },
-  { category: 'Core Island', name: 'Windmill Ridge', x: -36, z: -50, yaw: 0.8 },
-  { category: 'Core Island', name: 'Shell Beach', x: -45, z: 56, yaw: -1.1 },
-  { category: 'Core Island', name: 'Dawn Peak', x: 31, z: -48, yaw: 2.3 },
-  { category: 'Starlight Lagoon', name: 'Boardwalk & Market', x: 96.0, z: 69.2, yaw: 1.05 },
-  { category: 'Starlight Lagoon', name: 'Lantern Islet Pavilion', x: 106, z: 91.2, yaw: 3.14 },
-  { category: 'Starlight Lagoon', name: 'North Wooden Pier', x: 88.0, z: 72.2, yaw: 2.38 },
-  { category: 'Highlands & Coves', name: 'Whispering Birch Grove', x: -92, z: -86, yaw: 0.8 },
-  { category: 'Highlands & Coves', name: 'Blossom Terrace Shrine', x: 146, z: -35, yaw: 1.08 },
-  { category: 'Highlands & Coves', name: 'Sunlit Orchard Farm', x: 48, z: -113, yaw: 0.42 },
-  { category: 'Highlands & Coves', name: 'Emerald Tidepool Cove', x: -98.2, z: 121.0, yaw: -2.05 },
-  { category: 'Highlands & Coves', name: 'Misty Crag Overlook', x: -122, z: 34, yaw: -1.9 },
-  { category: 'Highlands & Coves', name: 'Pinecrest Observatory', x: -68.0, z: -140.2, yaw: 0.0 }
+  { category: 'North', name: 'Cloudcrest Star Dial', x: -45, z: -247, yaw: 0 },
+  { category: 'North', name: 'Skybridge Ridge', x: -49, z: -188, yaw: 0.15 },
+  { category: 'North', name: 'Sunlit Windmill Valley', x: -188, z: -150, yaw: -1.35 },
+  { category: 'North', name: 'Whispering Sakura Falls', x: 185, z: -48, yaw: 0.22 },
+  { category: 'Central', name: 'Heartstone Sanctuary', x: -57, z: 9, yaw: 0 },
+  { category: 'Central', name: 'Waterfall Garden', x: -51, z: -10, yaw: -0.2 },
+  { category: 'Coast', name: 'Harbor Bakery', x: 130, z: 67, yaw: 0.8 },
+  { category: 'Atoll', name: 'Coral Haven', x: -201, z: 204, yaw: -1.75 },
+  { category: 'Atoll', name: 'Sea-Stack Lighthouse', x: -112, z: 268, yaw: 0.4 },
+  { category: 'Atoll', name: 'Driftwood Key', x: -5, z: 216, yaw: 2.1 },
+  { category: 'Central', name: 'Sunward Hill', x: 8, z: 49, yaw: 0.04 },
+  { category: 'Central', name: 'Lighthouse Summit', x: 25, z: -13, yaw: -0.2 },
+  { category: 'Central', name: 'East Haven', x: 64, z: 12, yaw: -0.7 },
+  { category: 'Central', name: 'Windmill Ridge', x: -36, z: -50, yaw: 0.8 },
+  { category: 'Central', name: 'Shell Beach', x: -45, z: 56, yaw: -1.1 },
+  { category: 'Central', name: 'Dawn Peak', x: 31, z: -48, yaw: 2.3 },
+  { category: 'Coast', name: 'Boardwalk & Market', x: 94.5, z: 68.6, yaw: 0.02 },
+  { category: 'Coast', name: 'Lantern Islet Pavilion', x: 106, z: 91.2, yaw: 3.14 },
+  { category: 'Coast', name: 'North Wooden Pier', x: 88.0, z: 72.2, yaw: 2.38 },
+  { category: 'North', name: 'Whispering Birch Grove', x: -92, z: -86, yaw: 0.8 },
+  { category: 'North', name: 'Blossom Terrace Shrine', x: 146, z: -35, yaw: 1.08 },
+  { category: 'North', name: 'Sunlit Orchard Farm', x: 48, z: -113, yaw: 0.42 },
+  { category: 'Coast', name: 'Emerald Tidepool Cove', x: -98.2, z: 121.0, yaw: -2.05 },
+  { category: 'Coast', name: 'Misty Crag Overlook', x: -122, z: 34, yaw: -1.9 },
+  { category: 'North', name: 'Pinecrest Observatory', x: -68.0, z: -140.2, yaw: 0.0 }
 ]
 
 // Smoothly grade height toward an oriented rectangular pad (weight = 1.0 across inner core).
-function gradePad(y, x, z, cx, cz, ux, uz, halfW, halfL, targetY, falloff, weight = 1) {
+export function gradePad(y, x, z, cx, cz, ux, uz, halfW, halfL, targetY, falloff, weight = 1) {
   const vx = uz,
     vz = -ux
   const dx = x - cx,
     dz = z - cz
   const along = abs(dx * ux + dz * uz) - halfL
   const across = abs(dx * vx + dz * vz) - halfW
+  if (along >= falloff || across >= falloff) return y
   const d = hypot(max(0, along), max(0, across))
   if (d >= falloff) return y
   return mix(y, targetY, weight * sstep(1 - d / falloff))
@@ -208,6 +262,18 @@ export function inStructureFootprint(x, z, extraWidth = 1.5, extraLength = 2.8) 
     const along = dx * p.dx + dz * p.dz
     const across = Math.abs(dx * p.dz - dz * p.dx)
     if (along >= -2.2 && along <= p.length + 1.4 && across <= p.width * 0.5 + extraWidth) return true
+  }
+  if (VILLAGE.some(p => Math.abs(x-p.x) < 5.5 && Math.abs(z-p.z) < 5.5)) return true
+  if (VALLEY_MILLS.some(([a,b]) => (x-a)**2+(z-b)**2 < 26)) return true
+  if (FIELDS.some(f => ((x-f.x)/f.rx)**2+((z-f.z)/f.rz)**2 < 1.12)) return true
+  if (FALLS.some(f => channelDistance(f,x,z) < f.width * 0.76 + extraWidth)) return true
+  if (STAIRS.some(b => channelDistance(b,x,z) < b.width * 0.5 + extraWidth)) return true
+  if (TENT_SITES.some(t => (x-t.x)**2+(z-t.z)**2 < 15)) return true
+  if (LANDINGS.some(([a,b,r]) => (x-a)**2+(z-b)**2 < (r+1)**2)) return true
+  for (const d of DECKS) {
+    const dx = x-d.x, dz = z-d.z
+    const u = dx * sin(d.yaw) - dz * cos(d.yaw)
+    if (u >= -2 && u <= d.length + 1 && abs(dx*cos(d.yaw)+dz*sin(d.yaw)) <= d.width*0.5+1) return true
   }
   // Northern Lagoon Boardwalk & Lantern Islet central terrace
   if (x >= 81 && x <= 130 && z >= 62 && z <= 73.5) return true
@@ -330,8 +396,8 @@ function regionSurface(x, z) {
   const lagoonPool = (hypot(lx / 31.5, lz / 25.5) - 1) * 20 + noise(x * 0.08, z * 0.08) * 0.9
   const isletKeep = (1 - hypot((x - LANTERN_ISLET_SITE.x) / 12.2, (z - LANTERN_ISLET_SITE.z) / 11.4)) * 18
   // Also keep South channel opening SE/SW past the South peninsula so lagoon tides connect to the ocean.
-  const southOutlet = (hypot((x - 128) / 10, (z - 124) / 28) - 1) * 14
-  const swOutlet = (hypot((x - 82) / 10, (z - 126) / 26) - 1) * 14
+  const southOutlet = (hypot((x - 132 - (z-122)*0.26) / 17, (z - 148) / 50) - 1) * 20 + warp * 0.36
+  const swOutlet = (hypot((x - 86) / 12, (z - 115) / 17) - 1) * 12 + warp * 0.4
   const lagoonRing = smaxC2(min(lagoonPool, southOutlet, swOutlet), isletKeep, 3.2)
 
   // Carve SW Emerald Tidepool turquoise cove passing right underneath the Natural Sea Arch!
@@ -386,16 +452,10 @@ function regionSurface(x, z) {
   y = mix(y, 8.85, 0.92 * sstep((13 - hypot(x + 134, z - 102)) / 8.5)) // Tidepool Gliding Deck pad
   y = mix(y, 3.15, 0.95 * sstep((11 - hypot(x + 102, z - 120)) / 5.5)) // Tidepool Lookout/Campfire shelf
 
-  // Deeper pond basins inside Blossom Terrace and Sunlit Orchard so fish never poke above water!
-  const bPondD = hypot((x - BLOSSOM_POND.x) / BLOSSOM_POND.rx, (z - BLOSSOM_POND.z) / BLOSSOM_POND.rz)
-  y = mix(y, 9.6, sstep((1.05 - bPondD) / 0.42))
-  const oPondD = hypot((x - ORCHARD_POND.x) / ORCHARD_POND.rx, (z - ORCHARD_POND.z) / ORCHARD_POND.rz)
-  y = mix(y, 5.75, sstep((1.05 - oPondD) / 0.42))
-
   // Lagoon Cottage gentle terraced back slope (zero excavated cliff pit!) + Seaside boardwalk + Lantern Islet apron
   y = gradePad(y, x, z, LAGOON_COTTAGE_SITE.x, LAGOON_COTTAGE_SITE.z, 1, 0, 5.0, 4.2, 1.85, 16.5, 0.92)
   y = gradePad(y, x, z, LAGOON_COTTAGE_SITE.x, LAGOON_COTTAGE_SITE.z, 1, 0, 3.8, 3.2, 1.85, 3.2, 1)
-  y = gradePad(y, x, z, 106, 68.5, 1, 0, 22.5, 3.8, 1.45, 7.2, 1) // Lagoon seaside boardwalk shelf
+  y = gradePad(y, x, z, 106, 68.5, 1, 0, 3.8, 22.5, 1.45, 7.2, 1) // Lagoon seaside boardwalk shelf
   y = gradePad(y, x, z, LANTERN_ISLET_SITE.x, LANTERN_ISLET_SITE.z, 1, 0, 7.5, 7.5, LANTERN_ISLET_SITE.y, 4.8, 1)
 
   // Carve smooth submerged bay bed under bridges & piers BEFORE grading flat endpoint pads.
@@ -403,12 +463,10 @@ function regionSurface(x, z) {
   y = mix(y, max(-2.45, -0.3 + d * 0.28), lagoonFloor)
 
   // 100% FLAT (weight = 1.0) oriented C2 approach pads for EVERY bridge end and EVERY wooden pier shoreline landing!
-  for (const b of BRIDGE_SPECS) {
-    const ux = b.bx - b.ax,
-      uz = b.bz - b.az
-    const span = hypot(ux, uz) || 1
-    const nx = ux / span,
-      nz = uz / span
+  for (const b of lagoonBridges) {
+    const ux = b.bx - b.ax, uz = b.bz - b.az
+    const span = hypot(ux, uz)
+    const nx = ux / span, nz = uz / span
     const padHalfW = b.width * 0.5 + 1.5
     // Keep center of channel cleanly submerged so sand never peeks through below bridge entry threshold
     const cAx = b.ax - nx * 1.65,
@@ -421,7 +479,7 @@ function regionSurface(x, z) {
     const along = (x - b.ax) * nx + (z - b.az) * nz
     const across = abs((x - b.ax) * nz - (z - b.az) * nx)
     if (along > 2.2 && along < span - 2.2 && across < 9) {
-      const m = sstep((min(along - 2.2, span - 2.2 - along)) / 2.2) * sstep((9 - across) / 3.5)
+      const m = sstep(min(along - 1.7, span - 1.7 - along) / 4.5) * sstep((9 - across) / 3.5)
       y = mix(y, min(y, -2.0), m)
     }
   }
@@ -443,22 +501,167 @@ function regionSurface(x, z) {
   return max(y, -7)
 }
 
+export const DECKS = [GLIDE_DECK_SPEC, TIDEPOOL_DECK_SPEC, OBSERVATORY_DECK_SPEC]
+export const STAIRS = [
+  { x: 185, z: -48, endX: 201, endZ: -58, base: 12.6, top: 25, width: 2.6 },
+  { x: 99, z: 59, endX: 99, endZ: 43, base: 1.85, top: 6.2, width: 2.2 },
+  { x: -56, z: -171, endX: -48.55, endZ: -187.5, base: 22.8, top: 28, width: 3 }
+]
+const LANDINGS = [[-45,-258,12,43],[-57,0,7,3.4],[-108,259,7,8],[0,219,5,3.15],
+  [-68,-148,9,22.8],[-102,120,4.2,3.15],[80,74,2.1,2],[131,74.5,2.1,1.75],
+  [154,-40,3.6,11.8],[44,-118,2,8.2],[60,-118,3,8.2],[106,56,4,1.85]]
+const ponds = [BLOSSOM_POND, ORCHARD_POND]
+export function waterLevelAt(x,z) {
+  for (const p of ponds) {
+    if (((x-p.x)/p.rx)**2 + ((z-p.z)/p.rz)**2 <= 1) return p.waterY
+  }
+  return WATER_LEVEL
+}
+
+function progress(b,x,z) {
+  const dx = b.endX-b.x, dz = b.endZ-b.z
+  return clamp(((x-b.x)*dx+(z-b.z)*dz)/(dx*dx+dz*dz))
+}
+function channelDistance(b,x,z,t=progress(b,x,z)) {
+  return hypot(x-mix(b.x,b.endX,t), z-mix(b.z,b.endZ,t))
+}
+
+// A warped coast distance for each headland. Shallow sand spits and high
+// ridges have different inland profiles, with the same submerged toe.
+const headlands = [
+  [-188,-151,91,68,17],[-243,-99,48,74,12],[-114,-186,67,39,16],
+  [-54,-260,89,58,36],[13,-238,61,41,26],[-57,-181,47,49,26],
+  [204,-104,75,86,24],[253,-45,55,69,15],[155,-148,71,44,18],[126,-111,49,63,14],
+  [200,54,43,47,7],[212,99,26,38,5],[66,147,31,26,4],
+  [-205,205,43,39,5],[-236,180,28,27,4],[-163,147,23,21,4],
+  [-108,259,38,47,8],[-76,282,29,20,4],[-221,272,17,13,3],
+  [0,219,52,43,5],[22,188,20,27,4],[42,234,33,22,3],
+  [177,175,29,10,2],[203,159,15,10,2],[-168,253,13,9,2]
+]
+const lagoonBridges = BRIDGE_SPECS.slice(0,3)
+const spans = BRIDGE_SPECS.slice(3).map(b => {
+  const length = hypot(b.bx-b.ax,b.bz-b.az)
+  return {...b, length, ux:(b.bx-b.ax)/length, uz:(b.bz-b.az)/length}
+})
 function surface(x, z) {
-  const c = coreSurface(x, z)
-  const r = regionSurface(x, z)
-  // Protect the iconic core island (Sunward Hill, Lighthouse, 7 shards, inlet glide)
-  // from accidental lifts inside the central bay and south beach corridor.
+  const core = coreSurface(x,z)
   const protect = sstep((1 - hypot((x + 28) / 56, (z - 4) / 38)) * 2.5)
-  const ext = mix(r, -7, protect)
-  if (c <= -6.99 && ext <= -6.99) return -7
-  return smaxC2(c, ext, 1.85)
+  const original = mix(regionSurface(x,z),-7,protect)
+  let y = core <= -6.99 && original <= -6.99 ? -7 : smaxC2(core,original,1.85)
+  const warp = 8*noise(x*.027,z*.024) + 3*noise(x*.069+4,z*.061)
+  const roll = 2.7*noise(x*.029,z*.036)+0.8*noise(x*.091,z*.085)
+  for (const [cx,cz,rx,rz,h] of headlands) {
+    if (abs(x-cx)>rx+32 || abs(z-cz)>rz+32) continue
+    const d = (1-hypot((x-cx)/rx,(z-cz)/rz))*min(rx,rz) + warp*min(1,rx/50)
+    if (d < -18) continue
+    const inland = h + roll * min(1,h/10)
+    const rise = max(0,d)
+    const profile = min(d,0)*0.42 + inland * ease(rise/(13+h*0.91))
+    y = smaxC2(y,profile,2.1)
+  }
+  if (x < -30 && x > -84 && abs(z)<22) {
+    const d = (1-hypot((x+57)/17,(z-1)/14))*14+warp*0.31
+    y = smaxC2(y, min(3.6,d*.45), 1.2)
+  }
+  if (z < -168) {
+    // The north approach climbs through the saddle. The bridge clears a real ravine.
+    y = mix(y, 7 + 0.55*roll, sstep((22-abs(z+211+3*sin(x*.12)))/16)*sstep((55-abs(x+46))/25))
+    y = mix(y, 36 + (clamp((-232-z)/20))*7, sstep((24-hypot(x+43,z+242))/15))
+  }
+  if (x>73 && x<135 && z>29 && z<73) {
+    const hillside = 1.85 + 4.6*sstep((52-z)/12)
+    y = mix(y,hillside,sstep((30-abs(x-106))/15)*sstep((z-29)/12)*sstep((67-z)/6))
+    y = gradePad(y,x,z,106,64,1,0,2.42,14,1.45,3)
+  }
+  if (x>70 && x<142 && z>58 && z<81) y = gradePad(y,x,z,106,66.5,1,0,4.9,22,1.40,4.2)
+  for (const pond of ponds) {
+    if (abs(x-pond.x)>20 || abs(z-pond.z)>19) continue
+    const d = hypot((x-pond.x)/pond.rx,(z-pond.z)/pond.rz) + 0.035*noise(x*.31,z*.31)
+    const bank = pond.waterY - 1.72 + 2.42*sstep((d-0.4)/0.72)
+    y = mix(y,bank,sstep((1.82-d)/0.76))
+  }
+  for (const f of FALLS) {
+    if (abs(x-f.x)>37 || abs(z-f.z)>40) continue
+    const t = progress(f,x,z), d = channelDistance(f,x,z,t)
+    const bed = mix(f.top-0.6,f.bottom-1.5,t)
+    y = mix(y,bed,sstep((f.width*0.55+11-d)/11))
+  }
+  for (const [a,b,r,h] of LANDINGS) {
+    if (abs(x-a)<r+10 && abs(z-b)<r+10) y = mix(y,h,sstep((r+10-hypot(x-a,z-b))/10))
+  }
+  for (const p of VILLAGE) y = gradePad(y,x,z,p.x,p.z,sin(p.yaw),cos(p.yaw),3.75,4.3,p.y,9)
+  for (const [a,b,h] of VALLEY_MILLS) y = gradePad(y,x,z,a,b,1,0,4,4,h,10)
+  for (const d of DECKS) {
+    const ux = sin(d.yaw), uz = -cos(d.yaw)
+    if (abs(x-d.x)>24 || abs(z-d.z)>24) continue
+    y = gradePad(y,x,z,d.x,d.z,ux,uz,d.width*.5+1,1,d.level-.15,5)
+    y = gradePad(y,x,z,d.x+ux*d.length*.5,d.z+uz*d.length*.5,ux,uz,d.width*.5+.8,d.length*.5,min(y,d.level-.26),4)
+  }
+  for (const b of spans) {
+    const along = (x-b.ax)*b.ux+(z-b.az)*b.uz
+    const across = abs((x-b.ax)*b.uz-(z-b.az)*b.ux)
+    if (across > 21 || along < -19 || along > b.length+19) continue
+    const gap = min(along,b.length-along)
+    const grade = mix(b.endYA,b.endYB,clamp((along-1)/(b.length-2)))
+    const low = b.id === 'skybridge' ? 8 : b.id === 'drum' ? 9.45 : b.id === 'sakura' ? 16 : -2.2
+    const depth = b.id === 'skybridge' ? 18 : b.id === 'sakura' ? 10 : 7
+    const target = mix(grade,low,ease((gap-.65)/depth))
+    const edge = hypot(max(0,across-b.width*.5-1.5),max(0,-gap-2.5))
+    // Keep the drum bridge channel inside the pond. A wide coastal falloff
+    // here excavates a dry trench behind the southern bank.
+    const reach = b.id === 'drum' ? sstep((4.5-across)/2.85) : 1
+    y = mix(y,gap>1 ? min(y,target) : y, reach*sstep((14-edge)/14))
+    y = mix(y,target,reach*sstep((12-edge)/12)*sstep((depth+4-gap)/4))
+  }
+  for (const s of STAIRS) {
+    if (abs(x-s.x)>30 || abs(z-s.z)>32) continue
+    const t = progress(s,x,z)
+    y = mix(y,mix(s.base,s.top,t)-.16,sstep((s.width*.5+8-channelDistance(s,x,z,t))/5.9))
+  }
+  for(const b of spans) {
+    if (b.id==='drum') {
+      y = gradePad(y,x,z,b.bx+b.ux,b.bz+b.uz,b.ux,b.uz,b.width*.5+1,1.65,b.endYB,2)
+      continue
+    }
+    if (b.id !== 'sakura' && b.id !== 'skybridge') continue
+    const sign=b.id==='sakura'?1:-1, u=sign===1?b.length:0
+    y = gradePad(y,x,z,b.ax+(u+sign)*b.ux,b.az+(u+sign)*b.uz,b.ux,b.uz,b.width*.5+.9,1.8,sign===1?b.endYB:b.endYA,1.9)
+  }
+  // Reconcile the plunge pool and the bridge cuts with the free water
+  // boundary. Leave the inner basin deep enough for the koi routes.
+  for (const p of ponds) {
+    if (abs(x-p.x)>18 || abs(z-p.z)>15) continue
+    const d=hypot((x-p.x)/p.rx,(z-p.z)/p.rz)
+    const rim=p.waterY-1.76+2.28*sstep((d-.64)/.38)
+    y=mix(y,max(y,rim),sstep((1.53-d)/.42))
+  }
+  if (z>60 && z<82 && x>74 && x<140) {
+    y=gradePad(y,x,z,106,67.7,1,0,3.75,22.1,1.4,2.8)
+    for (const p of PIER_SPECS) {
+      const n=hypot(p.dx,p.dz)
+      y=gradePad(y,x,z,p.x,p.z,p.dx/n,p.dz/n,p.width/2+.8,1.25,p.deckY-.14,1.4)
+    }
+  }
+  return max(-7,y)
 }
 
 const HALF = WORLD_HALF,
-  N = 481,
+  N = 721,
   STEP = (HALF * 2) / (N - 1)
 const heights = new Float32Array(N * N)
 for (let i = 0; i < N * N; i++) heights[i] = surface((i % N) * STEP - HALF, floor(i / N) * STEP - HALF)
+
+// Bound the steepest eroded banks without disturbing the shard circuit.
+// Alternating sweeps carry the correction down the slope in either direction.
+for (let sweep=0; sweep<3; sweep++) {
+  for (let i=1; i<N*N-1; i++) {
+    const k = sweep%2 ? N*N-1-i : i
+    if (k<N || k>=N*(N-1)) continue
+    const x=k%N-HALF, z=floor(k/N)-HALF
+    if (abs(x)<80 && abs(z)<80) continue
+    heights[k] = max(heights[k], max(heights[k-1],heights[k+1],heights[k-N],heights[k+N])-1.97)
+  }
+}
 
 // Sample exactly the same two triangles that are sent to the GPU.
 export function height(x, z) {
@@ -632,7 +835,17 @@ export const trails = [
     [106, 114],
     [106, 134],
     [106, 146]
-  ]
+  ],
+  [[-131,18],[-115,10],[-99,7],[-70,3],[-58,3],[-50,6]],
+  [[-86,-134],[-108,-149],[-136,-157],[-153,-146],[-176,-148],[-187,-152],[-205,-155],[-217,-151],[-236,-129],[-239,-96],[-219,-78]],
+  [[-153,-146],[-149,-173],[-165,-196],[-201,-199],[-218,-187]],
+  [[-68,-148],[-69,-162],[-56,-171],[-48,-191],[-42,-232],[-39,-240],[-49,-246],[-45,-258],[-24,-268],[5,-261],[26,-242]],
+  [[156,-58],[170,-73],[184,-95],[193,-86],[201,-64],[201,-58],[185,-48],[181,-42],[159,-46],[152,-40]],
+  [[193,-86],[211,-86],[233,-102],[246,-123],[225,-142],[190,-137],[158,-150],[129,-132],[97,-123],[73,-129],[54,-124]],
+  [[201,-64],[230,-54],[250,-27],[223,-8],[202,1],[186,-14],[156,-22]],
+  [[-134,102],[-141,120],[-149,135],[-151,152],[-188,183],[-202,193],[-204,204],[-177,215],[-131,249],[-108,265],[-83,247],[-35,221],[-14,211],[1,215],[27,199],[72,154],[83,140],[106,134]],
+  [[144,92],[145,105],[171,114],[192,91],[207,61],[184,50],[156,60],[134,70],[124,71]],
+  [[99,67],[99,59],[99,43],[90,40],[72,54]],
 ]
 const clearings = [
   [8, 49, 5],
@@ -732,7 +945,7 @@ export function normalAt(x, z) {
 export function canPlaceProp(x, z, obstacles, opts = {}) {
   const {
     minY = WATER_LEVEL + 1.5,
-    maxY = 40,
+    maxY = 60,
     minNormalY = 0.88,
     trailPad = 1.2,
     minDist = 2.8,
@@ -824,7 +1037,15 @@ function groundMesh(scene) {
     col.lerp(sand, ease((2.35 - y) * 0.92 + 0.29 * patch))
     col.lerp(shore, ease((0.68 - y) * 1.8 + grain * 0.19))
     col.lerp(rock, ease((0.9 - up) * 4 + 0.35 * grain + 0.22 * patch))
-    if (y > 0) col.lerp(dirt, ease((1.58 - path(x, z)) * 0.95) * (0.88 + 0.11 * grain))
+    // Keep the navigation corridor clear, but stop the trail paint at the abutments.
+    if (y > 0 && path(x,z) < 1.58) {
+      const underBridge = spans.some(b => {
+        const u = (x-b.ax)*b.ux+(z-b.az)*b.uz
+        const v = (x-b.ax)*b.uz-(z-b.az)*b.ux
+        return u > 1 && u < b.length-1 && abs(v) < b.width*.5+1.7
+      })
+      if (!underBridge) col.lerp(dirt, ease((1.58 - path(x,z)) * .95) * (.88 + .11 * grain))
+    }
     const shade = occlusion[i]
     col.r *= shade
     col.g *= 0.11 + 0.89 * shade
@@ -862,9 +1083,76 @@ function random() {
 }
 const between = (a, b) => mix(a, b, random())
 
-// Bake branches, leaves and stones into indexed meshes. Each ring can
-// change its profile and color independently, giving uneven silhouettes.
-class Batch {
+let mineralPattern
+function stoneNoise() {
+  if (mineralPattern) return mineralPattern
+  const n = 128
+  const data = new Uint8Array(n * n * 4)
+  for (let x=0; x<n; x++) for (let z=0; z<n; z++) {
+    const i = (x + n*z) * 4
+    data[i] = 127 + 94 * noise(.0625*x,.0625*z) + 30 * noise(.25*x,.25*z)
+    data[i+1] = 127 + 126 * noise(.29*x,.29*z)
+    data[i+2] = 255 * hash(x,z)
+    data[i+3] = 255
+  }
+  const tex = new THREE.DataTexture(data,n,n)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.generateMipmaps = true
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.needsUpdate = true
+  return mineralPattern = tex
+}
+
+// All stone, including imported arches, uses the same world-space
+// sediment, moisture and lichen field. Lighting remains Lambert + shadows.
+export function weatherStone(mat, water = 0) {
+  mat.customProgramCacheKey = () => 'weathered-stone'
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.strataNoise = { value: stoneNoise() }
+    shader.uniforms.tideLine = { value: water }
+    shader.vertexShader = 'varying vec3 stoneP;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', `
+        #include <begin_vertex>
+        vec4 stone = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          stone = instanceMatrix * stone;
+        #endif
+        stoneP = (modelMatrix * stone).xyz;
+      `)
+    shader.fragmentShader = `
+      varying vec3 stoneP;
+      uniform sampler2D strataNoise;
+      uniform float tideLine;
+    ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+      #include <normal_fragment_begin>
+      vec3 stoneN = inverseTransformDirection(normal,viewMatrix);
+      vec2 mineralUV = stoneP.xz + vec2(.52,-.65)*stoneP.y;
+      vec3 veins = texture2D(strataNoise, mineralUV*.113).rgb;
+      vec3 flecks = texture2D(strataNoise, mineralUV.yx*.36 + .54).rgb;
+      float heightDry = stoneP.y-tideLine + (veins.r-.5)*.26;
+      float marl = stoneP.y*8. + dot(stoneP.xz, vec2(.48,-.37)) + veins.r*1.6;
+      float layer = smoothstep(.68,.95,sin(marl))*(1.-abs(stoneN.y));
+      vec3 rock = diffuseColor.rgb*(.89+.18*veins.r+.11*flecks.g-.17*layer);
+      float moss = smoothstep(.77,1.07, stoneN.y+(veins.r-.5)*.86+(flecks.g-.5)*.28);
+      vec3 lichen = mix(vec3(.078,.163,.085),vec3(.36,.40,.127),flecks.r);
+      rock = mix(rock,lichen,.79*moss*smoothstep(.18,.94,heightDry));
+      float wet = 1.-smoothstep(.04,.58,heightDry + .09*flecks.g);
+      rock *= mix(vec3(1.), vec3(.63,.54,.48), wet);
+      float barnacle = (1.-smoothstep(.035,.26,abs(heightDry-.095))) * smoothstep(.68,.91,flecks.b);
+      diffuseColor.rgb = mix(rock,vec3(.65,.54,.39),.71*barnacle);
+    `)
+  }
+  return mat
+}
+
+const broadStrata = [
+  [-.75,.86,.43], [.04,1.02,.71], [.35,.99,.90], [.43,.93,.76],
+  [.48,.96,.91], [.73,.91,.98], [.88,.81,1.04], [.97,.63,1.08], [1,.37,1.04]
+]
+const riverStone = [[-.62,.69,.58], [.11,1,.78], [.57,.86,.97], [.9,.57,1.05], [1,.23,1.07]]
+const pebble = [[-.66,.68,.72],[.16,1,.97],[.84,.58,1.05]]
+export class RockBatch {
   positions = []
   colors = []
   triangles = []
@@ -873,63 +1161,46 @@ class Batch {
     this.colors.push(c.r * shade, c.g * shade, c.b * shade)
     return this.positions.length / 3 - 1
   }
-  join(a, b, n) {
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n
-      this.triangles.push(a + i, b + i, a + j, a + j, b + i, b + j)
+  stone(x,y,z,r,h,aspect = .86, shelf = false) {
+    const profile = r < .29 ? pebble : r < 1.04 && !shelf ? riverStone : broadStrata
+    const n = profile === pebble ? 6 : profile === riverStone ? 9 : 13
+    const random = hash(floor(x*51),floor(z*61)), phase = TAU*random
+    const color = new THREE.Color(0x665e69).lerp(new THREE.Color(0xbba791), .13 + .71 * hash(floor(x*35), floor(z*37)))
+    const slope = (.04 + .1*random) * min(h,r)
+    let row = this.positions.length / 3
+    for (let k = 0; k < profile.length; k++) {
+      const [level, size, shade] = profile[k]
+      for (let j=0; j<n; j++) {
+        const a = j*TAU/n + phase
+        const edge = 1 + .085*cos(4*a+phase) + .073*sin(3*a) + .046*sin(7*a+k*.53)
+        const px = x + r*(cos(a)*edge*size+.13*level)
+        const pz = z + r*aspect*(sin(a)*edge*size+.09*level)
+        const lift = slope * size * (.76*sin(a+phase)+.42*sin(2*a))
+        let py = y + h*level + lift
+        if (!k) py = min(py,height(px,pz)-.12)
+        this.vertex(px,py,pz,color,shade*(.97+.06*cos(3*a+k)))
+        if (!k) continue
+        const p = row+j, q = row+(j+1)%n
+        this.triangles.push(p-n,p,q-n, q-n,p,q)
+      }
+      row += n
     }
+    const center = this.vertex(x+r*.13,y+h,z+r*.09*aspect,color,1.05)
+    for (let j=0;j<n;j++) this.triangles.push(center,row-n+(j+1)%n,row-n+j)
   }
-  mesh(scene, name, shadows = true) {
+  mesh(scene, name, shadows = true, water = 0) {
     if (!this.positions.length) return
     const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions,3))
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors,3))
     geo.setIndex(this.triangles)
     geo.computeVertexNormals()
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
-    const mesh = new THREE.Mesh(geo, mat)
+    const mesh = new THREE.Mesh(geo,weatherStone(new THREE.MeshLambertMaterial({ vertexColors: true }),water))
     mesh.name = name
     mesh.castShadow = shadows
     mesh.receiveShadow = true
     scene.add(mesh)
     return mesh
-  }
-  branch(x, y, z, s, points, col, n = 5) {
-    let prev
-    const phase = random() * TAU
-    for (const [u, v, w, r] of points) {
-      const start = this.positions.length / 3
-      for (let i = 0; i < n; i++) {
-        const a = phase + (TAU * i) / n
-        this.vertex(x + s * (u + r * cos(a)), y + s * v, z + s * (w + r * sin(a)), col, between(0.65, 1.2))
-      }
-      if (prev !== undefined) this.join(prev, start, n)
-      prev = start
-    }
-  }
-  crown(x, y, z, rx, ry, rz, col, n = 8) {
-    const phase = random() * TAU
-    const base = this.vertex(x, y - ry, z, col, 0.33)
-    for (let row = 0; row < 2; row++) {
-      for (let i = 0; i < n; i++) {
-        const rad = between(0.82, 1.2) * (row ? 0.7 : 1)
-        const a = phase + (TAU * (i + row * 0.39)) / n
-        const h = between(-0.26, 0.26) + (row ? 0.53 : -0.23)
-        this.vertex(
-          x + rx * cos(a) * rad,
-          y + ry * h,
-          z + rz * sin(a) * rad,
-          col,
-          (row ? 1.26 : 0.69) * between(0.67, 1.28)
-        )
-      }
-    }
-    this.join(base + 1, base + 1 + n, n)
-    const top = this.vertex(x, y + ry, z, col, 1.55)
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n
-      this.triangles.push(base, base + 1 + i, base + 1 + j, top, base + n + 1 + j, base + n + 1 + i)
-    }
   }
 }
 
@@ -964,6 +1235,7 @@ function forest(scene, obstacles) {
       tiltX: hero ? 0 : between(-0.04, 0.04),
       tiltZ: hero ? 0 : between(-0.04, 0.04),
       scaleXZ: hero ? 0.96 : between(0.9, 1.12),
+      sakura: tintSpecies === 'sakura',
       color: pickTint(tintSpecies, colorIdx)
     })
   }
@@ -1058,6 +1330,29 @@ function forest(scene, obstacles) {
       else tree('birch', x, z, between(4.5, 7.6))
     }
   }
+  // Independent seeds keep the shard circuit and original distributions
+  // stable while adding the northern forests and two dense sakura groves.
+  const saved = seed
+  seed = 906041
+  for (const [cx, cz, count, radius] of [[154, -40, 22, 24], [204, -84, 26, 25]]) {
+    let planted = 0
+    for (let k = 0; k < 580 && planted < count; k++) {
+      const a = k * 2.39996, r = between(9, radius)
+      const x = cx + r * cos(a), z = cz + r * sin(a)
+      if (!canPlaceProp(x, z, obstacles, { minY: 3, trailPad: .75, minDist: 3.3 })) continue
+      tree('broadleaf', x, z, between(5.3, 8.1), false, undefined, undefined, 'sakura')
+      planted++
+    }
+  }
+  for (let i = 0; i < 11000; i++) {
+    const x = between(-312, 312), z = between(-322, 275)
+    if (abs(x) < 233 && z > -206 || z > 171 || noise(x * .086, z * .086) < -.18) continue
+    if (!canPlaceProp(x, z, obstacles, { minY: 2.7, maxY: 57, minDist: 3.85 })) continue
+    const species = z < -212 ? 'pine' : x > 158 ? 'broadleaf' : random() < .52 ? 'birch' : 'maple'
+    tree(species, x, z, between(5, species === 'pine' ? 10.2 : 8.2), false, undefined, undefined,
+      x > 158 && z < -29 ? 'sakura' : species)
+  }
+  seed = saved
   return placements
 }
 function absSlope(x, z) {
@@ -1074,51 +1369,9 @@ export function footing({ x, y, z }) {
 }
 
 function cliffs(scene, obstacles) {
-  const crags = new Batch(),
-    gravel = new Batch()
-  const violet = new THREE.Color(0x524f63),
-    shale = new THREE.Color(0xa58e7b)
-  const lichen = new THREE.Color(0x898a51)
-  function spire(x, y, z, r, h, moss = false, shelf = false) {
-    const n = r < 0.5 ? 5 : 7
-    const base = crags.positions.length / 3
-    const col = violet.clone().lerp(shale, 0.08 + random() * (shelf ? 0.51 : 0.72))
-    const cap = moss ? col.clone().lerp(lichen, 0.72) : col
-    const phase = random() * TAU,
-      aspect = between(0.65, 1)
-    const tilt = between(0.06, 0.22)
-    const layers = shelf ? [1.62, 1.35, 1.08, 0.68] : [1.29, 1.02, 0.77, 0.52]
-    const relief = [-0.52, 0.23, 0.8, 1]
-    const shade = [0.19, 0.5, 0.96, 1.24]
-    for (let j = 0; j < 4; j++) {
-      const start = base + j * n
-      for (let i = 0; i < n; i++) {
-        const a = phase + (TAU * i) / n + 0.21 * j,
-          radius = r * layers[j] * between(0.85, 1.14)
-        const v = relief[j] + between(-0.12, 0.12) + tilt * cos(a)
-        const px = x + cos(a) * radius + r * 0.26 * v,
-          pz = z + sin(a) * radius * aspect + (shelf ? (1 - v) * 1.42 : 0)
-        const terrainAtV = height(px, pz)
-        const py =
-          j === 0
-            ? min(y + h * v, terrainAtV - 0.9)
-            : j === 1
-              ? min(y + h * v, terrainAtV + h * 0.16)
-              : j === 2
-                ? min(y + h * v, terrainAtV + h * 0.48)
-                : y + h * v
-        crags.vertex(
-          px,
-          py,
-          pz,
-          j === 3 ? cap : col,
-          shade[j] * between(0.86, 1.16)
-        )
-      }
-      if (j > 0) crags.join(start - n, start, n)
-    }
-    const top = crags.vertex(x + r * 0.26, y + h, z, cap, 1.25)
-    for (let i = 0; i < n; i++) crags.triangles.push(top, base + 3 * n + ((i + 1) % n), base + 3 * n + i)
+  const crags = new RockBatch(), gravel = new RockBatch()
+  function spire(x, y, z, r, h, shelf = false) {
+    crags.stone(x, y, z, r, h, between(.72,1.02), shelf)
     if (h + y > height(x, z) + 0.36)
       obstacles.push({ x, z, r: r * 0.9, top: y + h, occlusionHeight: y + h * 1.13, ledge: true })
   }
@@ -1128,7 +1381,7 @@ function cliffs(scene, obstacles) {
     const x = 9 + cos(a) * 10,
       z = -17 + sin(a) * 9.5
     const y = height(x, z)
-    spire(x, y - 2.7, z, between(1.7, 3.2), between(2.9, 6.1), y > 4)
+    spire(x, y - 2.7, z, between(1.7, 3.2), between(2.9, 6.1))
     spire(x - 1, y - 3, z + 2, between(0.58, 1.76), between(2.2, 5.7))
   }
   for (const [x, z, y, r] of [
@@ -1152,7 +1405,7 @@ function cliffs(scene, obstacles) {
     [148, 86, 4.8, 2.8],
     [-130, -108, 6.4, 3.4]
   ]) {
-    spire(x, -4, z, r, y + 4, y > 3)
+    spire(x, -4, z, r, y + 4, true)
   }
   // Leave shoulder room at the switchback above Gull Point, the saddle
   // below Dawn Peak and the takeoff from North Pass. Shift talus sideways
@@ -1175,13 +1428,12 @@ function cliffs(scene, obstacles) {
     if (y + h > 0) {
       const gap = gaps.find(([u, v, radius]) => hypot(x - u, z - v) < radius)
       const place = gap ? x + gap[3] : x
-      spire(place, height(place, z) - 0.19 * r, z, r, h, y > 2.4 && random() > 0.5)
+      spire(place, height(place, z) - 0.19 * r, z, r, h)
     }
   }
   // Outer cliff talus and coastal boulders (strictly cleared of trails & bridges/piers).
-  for (let i = 0; i < 2400; i++) {
-    const x = between(-232, 232),
-      z = between(-214, 214)
+  for (let i = 0; i < 4900; i++) {
+    const x = between(-310,310), z = between(-322,310)
     if (x > -90 && x < 90 && z > -90 && z < 90) continue
     const y = height(x, z)
     if (y < -1.2 || cleared(x, z, 1.35)) continue
@@ -1193,21 +1445,25 @@ function cliffs(scene, obstacles) {
     if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r * 0.7) ** 2)) continue
     const h = r * between(0.55, steep ? 1.48 : 0.92)
     if (y + h > 0.1) {
-      spire(x, y - 0.45 * r, z, r, h, y > 2.5 && random() > 0.45)
+      spire(x, y - 0.45 * r, z, r, h)
     }
   }
-  for (let i = 0; i < 3600; i++) {
-    const x = between(-224, 224),
-      z = between(-208, 208),
-      y = height(x, z)
-    if (y < -0.22 || random() > 0.45 || inStructureFootprint(x, z, 1.4, 2.4)) continue
-    const c = violet.clone().lerp(shale, random())
-    for (let j = 0; j < 2; j++) {
-      const u = x + random(),
-        v = z + random(),
-        r = between(0.06, 0.24)
-      gravel.crown(u, height(u, v) - 0.04, v, r, r * 0.61, r * 0.75, c, 4)
+  for (let i = 0; i < 4400; i++) {
+    const x = between(-308, 308), z = between(-319, 310), y = height(x,z)
+    if (y < -.22 || random() > .42 || inStructureFootprint(x,z,1.4,2.4)) continue
+    for (let j=0; j<2; j++) {
+      const u=x+random(), v=z+random(), r=between(.07,.21)
+      gravel.stone(u,height(u,v)-.03,v,r,r*.54,.73)
     }
+  }
+  for (const [x,z,r] of [[54.8,-9.6,1.08], [54.1,-8.75,.57], [59.5,10.3,1.04], [58.6,10.9,.66]]) {
+    spire(x,height(x,z)-.16,z,r,r*.87,true)
+  }
+  // Weathered tidepool shelves follow the cove, leaving the sea arch open.
+  for (let i=0; i<24; i++) {
+    const a=i*.255, x=-122+cos(a)*14.3, z=134+sin(a)*16
+    if (z>144 || abs(z-131)<4 || cleared(x,z,.35)) continue
+    spire(x,min(height(x,z),.16)-.54,z,between(1.1,2.35),between(.72,1.57),true)
   }
   // Dipping strata under the beacon bring the headland down to the inlet.
   // Keep this local composition independent of the meadow distribution.
@@ -1229,7 +1485,7 @@ function cliffs(scene, obstacles) {
     [7, -3, 1.4, 1.02],
     [4, -5, 2.1, 1.8]
   ]) {
-    spire(x, height(x, z) - 2.8, z, w, h + 2.8, random() < 0.68, true)
+    spire(x, height(x, z) - 2.8, z, w, h + 2.8, true)
   }
   seed = state
   crags.mesh(scene, 'Columnar basalt')
@@ -1240,23 +1496,22 @@ function cliffs(scene, obstacles) {
 // along rocky shoulders. They are soft enough to run straight through.
 function shrubs(obstacles) {
   const placements = []
-  const emerald = new THREE.Color(0x8ec472),
-    warmLime = new THREE.Color(0xb6d682),
-    autumnGold = new THREE.Color(0xdcb463)
+  const emerald = new THREE.Color(0xcbe4cc),
+    warmLime = new THREE.Color(0xffefbe),
+    autumnGold = new THREE.Color(0xf9c68c)
   const state = seed
-  function thicket(x, z, r) {
+  function thicket(x, z, r, accent) {
     const y = height(x, z)
-    if (y < 1 || y > 25 || cleared(x, z, r * 0.55 + 0.5) || normalAt(x, z).y < 0.62) return
-    if (obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r * 0.55) ** 2)) return
+    if (y < 1 || normalAt(x, z).y < .68) return
+    if (accent === undefined && cleared(x, z, r * .55 + .5)) return
+    if (path(x, z) < 1.25 || obstacles.some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r * .54) ** 2)) return
     const grove = sstep((1 - hypot((x + 92) / 68, (z + 86) / 56)) * 1.4)
     const color = emerald
       .clone()
       .lerp(warmLime, random())
       .lerp(autumnGold, grove * between(0.15, 0.65))
       .multiplyScalar(mix(0.84, 1.08, occlude(x, z)) * between(0.9, 1.08))
-    const roll = random()
-    // Mix leafy bushes, flowering shrubs, and fern clusters cleanly.
-    const variant = roll < 0.55 ? 1 : roll < 0.85 ? 2 : 0
+    const variant = accent ?? floor(random() * 4)
     placements.push({
       x,
       y,
@@ -1277,9 +1532,9 @@ function shrubs(obstacles) {
         occlusion[u + v * N] *= 1 - 0.52 * ease(1 - d / (r * 1.68))
       }
   }
-  for (let i = 0; i < 3600; i++) {
-    const x = between(-224, 224),
-      z = between(-210, 210)
+  for (let i = 0; i < 8600; i++) {
+    const x = between(-309, 309),
+      z = between(-322, 310)
     if (meadowTint(x, z) > 0.06 || (x < 18 && x > -2 && z > 33 && z < 56)) continue
     thicket(x, z, between(0.43, 1.15))
   }
@@ -1300,6 +1555,37 @@ function shrubs(obstacles) {
     [-12, -30, 1.32]
   ])
     thicket(x, z, r)
+  for (let k=0;k<30;k++) {
+    const a=k*2.4
+    thicket(-57+10.6*cos(a),.6+9.4*sin(a),.72+.16*sin(k),k%4)
+    thicket(-45+13.8*cos(a),-258+13.8*sin(a),.8+.2*sin(k),k%4)
+  }
+  // Color groups framing the East Haven cottage and teleport approach.
+  for (const [x, z, r, type] of [
+    [56.53,-10,1.13,0], [59.8,-9.7,.85,1], [54.5,-12,.93,2], [57.97,-10.4,.68,3],
+    [60.2,11,.88,2], [61.6,10.5,.77,0], [60.5,5,1.01,1], [58,9.6,.79,3],
+    [50,-123,.95,0], [50.8,-122,.79,1], [52,-121,.86,3], [53.34,-120.9,.93,2],
+    [55.7,-121,.85,1], [56.9,-121.3,.87,0], [57.6,-122.5,.94,3], [41,-125.8,1,2],
+    [207.6,-91,.83,2], [208.8,-93.5,.91,1], [216.9,-86.2,.98,0], [217.9,-87.4,1.11,1],
+    [152,-43,.92,0], [151,-42.2,.8,2], [154,-44.6,1.15,1], [157,-38,.89,0],
+    [157.8,-37.4,.74,1], [154,-37,.94,3], [160,-40.4,.72,2], [158,-49,.86,1],
+    [112.8,52,.96,0], [113.6,52.8,.75,2], [114.6,53.1,1.14,1], [115.9,54.3,.88,2],
+    [102,52,.86,3], [103.1,51,.77,0], [110,51,1.13,2], [111.5,52,.8,1]
+  ]) thicket(x, z, r, type)
+  for (const pond of [BLOSSOM_POND, ORCHARD_POND]) {
+    for (let k = 0; k < 18; k++) {
+      const a = k * 2.4
+      const x = pond.x + cos(a) * (pond.rx + 1.2), z = pond.z + sin(a) * (pond.rz + 1.2)
+      if (height(x,z) > pond.waterY && !inStructureFootprint(x,z,.1,.1)) thicket(x,z,between(.58,1.03),k%4)
+    }
+  }
+  for (const f of FALLS) {
+    const dx = f.endX - f.x, dz = f.endZ - f.z
+    for (let k = 0; k < 20; k++) {
+      const t = k / 20, w = (k%2 ? 1 : -1) * (f.width*.5 + between(2.6,5)) / hypot(dx,dz)
+      thicket(f.x + t*dx + w*dz, f.z + t*dz - w*dx, between(.66,1.11), k%4)
+    }
+  }
   seed = state
   return placements
 }
@@ -1320,9 +1606,9 @@ function wildflowers(scene, time, player) {
       where[type].push([u, y, v])
     }
   }
-  for (let i = 0; i < 3400; i++) {
-    const x = between(-222, 222),
-      z = between(-208, 208)
+  for (let i = 0; i < 7300; i++) {
+    const x = between(-305, 305),
+      z = between(-316, 305)
     if (height(x, z) < 1.5 || meadowTint(x, z) < -0.27) continue
     patch(x, z, floor(random() * 4), floor(between(5, 14)), between(0.7, 2.8))
   }
@@ -1378,7 +1664,7 @@ function wildflowers(scene, time, player) {
   const temp = new THREE.Object3D(),
     beds = []
   for (let t = 0; t < 4; t++) {
-    const data = new Batch(),
+    const data = new RockBatch(),
       c = blooms[t]
     const y = [0.5, 0.46, 0.67, 0.48][t]
     const r = [0.085, 0.066, 0.052, 0.065][t]
@@ -1525,8 +1811,11 @@ function makeMeadow(scene, time, player) {
   const tileSize = 16
   const tiles = [],
     col = new THREE.Color()
-  for (let tz = -15; tz < 15; tz++)
-    for (let tx = -15; tx < 15; tx++) {
+  // Structure tests include every bridge and orchard. Reuse their results
+  // within each one-metre cell during dense meadow seeding.
+  const reserved = new Uint8Array(N * N)
+  for (let tz = -20; tz < 20; tz++)
+    for (let tx = -20; tx < 20; tx++) {
       const tuft = [],
         tint = []
       const bounds = new THREE.Box3(),
@@ -1537,7 +1826,9 @@ function makeMeadow(scene, time, player) {
           y = height(x, z)
         if (y < between(1.15, 2.05)) continue
         if (absSlope(x, z) > 0.82) continue
-        if (inStructureFootprint(x, z, 1.35, 2.6)) continue
+        const cell = Math.round(x + HALF) + Math.round(z + HALF) * N
+        if (!reserved[cell]) reserved[cell] = inStructureFootprint(Math.round(x), Math.round(z), 1.6, 2.8) ? 2 : 1
+        if (reserved[cell] === 2) continue
         const coverage = ease((path(x, z) - 0.64) / 0.94)
         if (coverage < random() * 0.74) continue
         const b = meadowTint(x, z)

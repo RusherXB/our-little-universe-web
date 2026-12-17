@@ -244,6 +244,10 @@ function makeSea(uniforms, height) {
   ocean.rotation.x = -Math.PI / 2
   ocean.material.lights = false
   ocean.material.name = 'Strait'
+  // Draw opaque fish, coral and sand first, then blend the shallow water
+  // ahead of wakes and spray. Deep water remains fully opaque.
+  ocean.material.transparent = true
+  ocean.renderOrder = -2
   Object.assign(ocean.material.uniforms, uniforms, { coast: { value: map } })
   ocean.material.vertexShader = /* glsl */ `
     varying vec4 mirror, world;
@@ -259,6 +263,7 @@ function makeSea(uniforms, height) {
     /* glsl */ `
     varying vec4 mirror, world;
     uniform sampler2D mirrorSampler, coast;
+    uniform float beaconLit;
     void main() {
       vec2 p = world.xz;
       vec3 view = cameraPosition - world.xyz;
@@ -298,6 +303,17 @@ function makeSea(uniforms, height) {
       flash *= smoothstep(.3,.89,direct)*(.33+.67*smoothstep(6.,22.,range));
       float visible = smoothstep(.0,.079,abs(solar.y+.034));
       col += (spark+.38*band+flash)*gold*mix(.51,1.,day)*visible;
+      // The restored beacon sweeps clockwise from +Z. Break its reflection
+      // into interrupted amber streaks on wave crests in the lake and lagoon.
+      if (beaconLit > .0) {
+        vec2 offset = p-vec2(26.,-19.);
+        vec2 axis = vec2(sin(.65*seconds),cos(.65*seconds));
+        float run = dot(offset,axis);
+        float crosswave = abs(dot(offset,vec2(axis.y,-axis.x))+2.*waves.x);
+        float beam = 1.-smoothstep(.0,1.,crosswave/max(1.,run*.088));
+        beam *= smoothstep(21.,45.,run)*(1.-smoothstep(143.,180.,run));
+        col += vec3(.84,.53,.21)*beam*smoothstep(.36,.79,chops)*(.91-.62*day);
+      }
       // Bands of foam fracture as they move up the beach.
       float tide = .108*sin(seconds*1.5+2.*a.r);
       float shoalNoise = (c.r-.5)*.51 + (small.r-.5)*.32 + (chops-.5)*.19;
@@ -310,7 +326,11 @@ function makeSea(uniforms, height) {
       vec3 skyline = horizon()+day*dusk*vec3(.216,-.021,.069);
       col = mix(col,horizon(),.77*smoothstep(290.,980.,range)*(1.-.85*aerial));
       col = mix(col,skyline,smoothstep(980.,1950.,range)*(1.-.88*aerial));
-      gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),1.));
+      float clear = (1.-smoothstep(1.65,4.85,depth)) * (1.-fresnel) * (1.-foam);
+      float caustic = 1.-smoothstep(.012,.081,abs(small.r-b.b+.07*sin(p.x*3.2+seconds)));
+      col += vec3(.051,.092,.083) * caustic * clear * day;
+      float alpha = 1.-.48*clear*(1.-smoothstep(68.,180.,range));
+      gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),alpha));
       #include <colorspace_fragment>
     }
   `
@@ -362,6 +382,7 @@ export function createSky(scene, renderer, camera, height) {
   const uniforms = {
     weather: { value: weatherNoise() },
     seconds: { value: 0 },
+    beaconLit: { value: 0 },
     day: { value: 1 },
     dusk: { value: 1 },
     solar: { value: new THREE.Vector3() },
@@ -376,10 +397,10 @@ export function createSky(scene, renderer, camera, height) {
   const sun = new THREE.DirectionalLight()
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -92, right: 92, top: 92, bottom: -92, near: 1, far: 340 })
+  Object.assign(sun.shadow.camera, { left: -69, right: 69, top: 69, bottom: -69, near: 1, far: 280 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00045
-  sun.shadow.normalBias = 0.055
+  sun.shadow.bias = -0.00028
+  sun.shadow.normalBias = 0.041
   sun.shadow.radius = 2
   scene.fog = new THREE.FogExp2(0xffd1a9, 0.00118)
   scene.add(sky, hills, sea, hemi, sun, sun.target)
@@ -389,6 +410,7 @@ export function createSky(scene, renderer, camera, height) {
     groundColor = color(0xeaac99)
   function update(time, phase, playerPosition, aerial = 0) {
     uniforms.aerial.value = aerial
+    hills.visible = aerial < .48
     scene.fog.density = lerp(0.00118, 0.00018, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)

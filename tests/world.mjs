@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import * as THREE from 'three'
 import {
   height,
+  BLOSSOM_POND,
+  ORCHARD_POND,
+  waterLevelAt,
   normalAt,
   createIsland,
   canPlaceProp,
@@ -12,7 +15,7 @@ import {
   REGIONS,
   BRIDGE_SPECS,
   PIER_SPECS,
-  GLIDE_DECK_SPEC,
+  DECKS,
   TELEPORT_SPOTS,
   trails,
   inStructureFootprint
@@ -33,8 +36,8 @@ import {
 
 const still = { forward: 0, side: 0, jump: false, turn: 0, tilt: 0 }
 
-test('expanded island reaches ~1.8x previous footprint (~4x base) with flat pads across all 11 regions', () => {
-  assert.ok(WORLD_HALF >= 256 && MAP_HALF >= 248)
+test('expanded island roughly doubles the previous dry footprint across 18 regions', () => {
+  assert.ok(WORLD_HALF > MAP_HALF && MAP_HALF >= 320)
   let land = 0
   let maxOuterDryStep = 0
   for (let z = -MAP_HALF; z <= MAP_HALF; z += 2) {
@@ -51,8 +54,8 @@ test('expanded island reaches ~1.8x previous footprint (~4x base) with flat pads
     }
   }
   const approxArea = land * 4
-  const ratio = approxArea / 24180
-  assert.ok(ratio >= 3.6 && ratio <= 4.6, `expected ~4.1x base land ratio (~1.7x prev), got ${ratio.toFixed(2)}`)
+  const ratio = approxArea / 100_372
+  assert.ok(ratio >= 1.8 && ratio <= 2.2, `expected 1.8–2.2× previous area, got ${approxArea} m² (${ratio.toFixed(2)}×)`)
   assert.ok(maxOuterDryStep < 2.5, `unexpected outer cliff step ${maxOuterDryStep.toFixed(2)}`)
 
   // Starlight Lagoon water bay & central Lantern Islet, Blossom Terrace, Orchard, Tidepool, and Pinecrest Camp
@@ -62,7 +65,11 @@ test('expanded island reaches ~1.8x previous footprint (~4x base) with flat pads
   assert.ok(height(-124, 34) > 20, 'Misty Crag Overlook should form the high western plateau')
   assert.ok(height(154, -40) > 11, 'Blossom Terrace should form an elevated eastern meadow')
   assert.ok(height(-68, -148) > 21, 'Pinecrest Camp should form the high northern summit')
-  assert.ok(REGIONS.length >= 11)
+  assert.ok(height(-45, -258) > 40, 'Cloudcrest must rise above Pinecrest Camp')
+  assert.ok(height(-185, -145) > 15, 'Windmill Valley should be an elevated meadow')
+  assert.ok(height(207, -87) > 20, 'Sakura Falls should have an upper plateau')
+  assert.ok(height(-57, 0) > 3, 'Heartstone Sanctuary must stand above the lake')
+  assert.ok(new Set(REGIONS.map((r) => r.name)).size >= 18)
 })
 
 test('deterministic prop placement keeps scattered trees grounded, flat-sloped, and off dirt trails', () => {
@@ -84,14 +91,15 @@ test('deterministic prop placement keeps scattered trees grounded, flat-sloped, 
   assert.ok(trails.length >= 8, 'all outer region trail routes present')
 })
 
-test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag deck match strict geometry & floor checks', () => {
+test('all bridge arches, piers, lanterns and launch decks match their walkable surfaces', () => {
   const scene = new THREE.Scene()
   const obstacles = []
   const landmarks = createLandmarks(scene, height, obstacles)
 
-  assert.equal(landmarks.bridges.length, 3)
+  assert.equal(BRIDGE_SPECS.length, 11)
+  assert.equal(landmarks.bridges.length, BRIDGE_SPECS.length)
   assert.equal(landmarks.piers.length, 2)
-  assert.equal(obstacles.filter((o) => o.bridgeSpec).length, 3)
+  assert.equal(obstacles.filter((o) => o.bridgeSpec).length, BRIDGE_SPECS.length)
 
   for (let idx = 0; idx < BRIDGE_SPECS.length; idx++) {
     const b = BRIDGE_SPECS[idx]
@@ -101,18 +109,37 @@ test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag de
       uz = (b.bz - b.az) / span
     const vx = uz,
       vz = -ux
-    // Verify leveled flat approach pads across both sides (zero diagonal terrain cuts across decks!)
-    const padL = height(b.ax + vx * 1.5, b.az + vz * 1.5)
-    const padR = height(b.ax - vx * 1.5, b.az - vz * 1.5)
-    assert.ok(Math.abs(padL - padR) < 0.08, `${b.id} entry pad tilted sideways: L=${padL}, R=${padR}`)
-    assert.ok(height(b.ax, b.az) > 1.0 && height(b.bx, b.bz) > 1.0, `${b.id} abutments must sit on dry land`)
+    for (const [x, z, endY, dir] of [[b.ax, b.az, b.endYA, -1], [b.bx, b.bz, b.endYB, 1]]) {
+      for (const setback of [0, 0.8, 1.6]) {
+        for (const across of [-b.width / 2, 0, b.width / 2]) {
+          const px = x + ux * dir * setback + vx * across
+          const pz = z + uz * dir * setback + vz * across
+          const y = height(px, pz)
+          assert.ok(y > waterLevelAt(px, pz), `${b.id} wet approach at ${px},${pz}`)
+          assert.ok(Math.abs(y - endY) < 0.04, `${b.id} tilted pad at ${px},${pz}: ${y} vs ${endY}`)
+          assert.ok(Math.abs(bridge.floor(px, pz, y) - y) < 0.08, `${b.id} uneven approach at ${px},${pz}`)
+        }
+      }
+    }
     const mx = (b.ax + b.bx) * 0.5
     const mz = (b.az + b.bz) * 0.5
-    assert.ok(height(mx, mz) < -1.4, `${b.id} should span open lagoon water`)
-    assert.equal(landmarks.floor(mx, mz, -1.25), -Infinity, `${b.id} must let swimmer pass underneath the arch`)
-    const bridgeFloor = landmarks.floor(mx, mz, 3.8)
-    assert.ok(bridgeFloor > 3.2, `${b.id} must support player above water at mid-span, got ${bridgeFloor}`)
-    assert.equal(bridgeFloor, getBridgeSurfaceHeight(b, height, mx, mz, 3.8))
+    const bed = height(mx, mz)
+    const water = waterLevelAt(mx, mz)
+    if (b.id === 'skybridge' || b.id === 'sakura') {
+      assert.ok(b.endYA - bed > 8, `${b.id} must clear a ravine`)
+    } else {
+      assert.ok(bed < water - 1.4, `${b.id} should span open water`)
+    }
+    const below = Math.max(bed, water - 1.25)
+    assert.equal(landmarks.floor(mx, mz, below), -Infinity, `${b.id} must allow passage beneath the arch`)
+    const crest = (b.endYA + b.endYB) / 2 + b.archRise
+    const bridgeFloor = landmarks.floor(mx, mz, crest)
+    assert.ok(Math.abs(bridgeFloor - crest) < 0.04, `${b.id} bad mid-span height ${bridgeFloor} vs ${crest}`)
+    assert.equal(bridgeFloor, getBridgeSurfaceHeight(b, height, mx, mz, crest))
+    if (b.id.endsWith('-lagoon')) {
+      assert.ok(bridgeFloor > 3.2, `${b.id} needs clearance over the lagoon`)
+      assert.equal(landmarks.floor(mx, mz, 3.8), bridgeFloor)
+    }
     // 4 matching corner lantern pillars parented inside bridge THREE.Group with halo Sprites
     assert.equal(bridge.lanterns.length, 4, `${b.id} must have 4 corner lanterns`)
     assert.equal(bridge.sprites.length, 4)
@@ -129,6 +156,7 @@ test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag de
     const sL = height(p.x + vx * 1.2, p.z + vz * 1.2)
     const sR = height(p.x - vx * 1.2, p.z - vz * 1.2)
     assert.ok(Math.abs(sL - sR) < 0.08, `${p.id} shore landing pad tilted: L=${sL}, R=${sR}`)
+    assert.ok(Math.max(sL, sR) < p.deckY, `${p.id} sand protrudes through the deck`)
     const tipX = p.x + p.dx * (p.length - 1)
     const tipZ = p.z + p.dz * (p.length - 1)
     assert.ok(height(tipX, tipZ) < -0.5, `${p.id} tip should extend over water`)
@@ -150,9 +178,18 @@ test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag de
     }
   }
 
-  const deckMidX = GLIDE_DECK_SPEC.x + Math.sin(GLIDE_DECK_SPEC.yaw) * 7
-  const deckMidZ = GLIDE_DECK_SPEC.z - Math.cos(GLIDE_DECK_SPEC.yaw) * 7
-  assert.equal(landmarks.floor(deckMidX, deckMidZ, GLIDE_DECK_SPEC.level), GLIDE_DECK_SPEC.level)
+  assert.equal(DECKS.length, 3)
+  for (const d of DECKS) {
+    for (const u of [0.1, d.length / 2, d.length - 0.1]) {
+      for (const v of [-d.width * 0.4, 0, d.width * 0.4]) {
+        const x = d.x + Math.sin(d.yaw) * u + Math.cos(d.yaw) * v
+        const z = d.z - Math.cos(d.yaw) * u + Math.sin(d.yaw) * v
+        assert.ok(height(x, z) < d.level, `launch deck buried at ${x},${z}`)
+        assert.equal(landmarks.floor(x, z, d.level), d.level)
+        assert.equal(landmarks.floor(x, z, d.level - 1), -Infinity)
+      }
+    }
+  }
 })
 
 test('render distance camera far, fog density, and M overhead aerial mode match full-world specs', () => {
@@ -215,16 +252,21 @@ test('cheat menu teleportTo lands cleanly atop every regional landmark surface',
     { land: noop, jump: noop, glide: noop, update: noop, collect: noop, win: noop },
     { found: noop, won: noop }
   )
-  assert.ok(TELEPORT_SPOTS.length >= 12)
+  assert.ok(new Set(TELEPORT_SPOTS.map((s) => s.name)).size >= 25)
   for (const spot of TELEPORT_SPOTS) {
     const pos = game.teleportTo(spot.x, spot.z, spot.yaw)
     const expected = game.surface(spot.x, spot.z, 999)
     assert.ok(pos.y >= expected - 0.01 && pos.y <= expected + 0.25, `teleport ${spot.name} bad y=${pos.y} vs surface=${expected}`)
     assert.equal(game.motor.vy, 0)
+    game.motor.advance(0.25, still, spot.yaw)
+    assert.ok(game.motor.grounded && !game.motor.swimming, `${spot.name} did not settle on dry ground`)
+    assert.ok(pos.y > waterLevelAt(pos.x, pos.z), `${spot.name} lands underwater`)
+    assert.ok(Math.hypot(pos.x - spot.x, pos.z - spot.z) < 0.01, `${spot.name} landed inside an obstacle`)
+    assert.ok(Math.abs(pos.y - expected) < 0.01, `${spot.name} lost support after teleport`)
   }
 
   // Clicking open sea must land traveler cleanly at swim surface, never plunged into seabed.
-  const seaPos = game.teleportTo(-190, 175)
+  const seaPos = game.teleportTo(-MAP_HALF + 8, MAP_HALF - 8)
   assert.ok(seaPos.y >= -1.26 && seaPos.y <= -1.2, `sea teleport y=${seaPos.y} out of range`)
   assert.equal(game.motor.swimming, true)
 })
@@ -269,4 +311,17 @@ test('mapToWorld and minimapToWorld inverse projections round-trip cleanly and a
   const mainSrc = fs.readFileSync('src/main.js', 'utf8')
   assert.ok(mainSrc.includes("k === 'KeyX'"), 'Cheat Menu must be bound to KeyX')
   assert.ok(!mainSrc.includes("'F1'") && !mainSrc.includes("'Backquote'"), 'F1 and Backquote cheat keys must be removed')
+})
+
+test('both pond banks meet the water inside the swim volume and conceal the entire mesh edge', () => {
+  for (const pond of [BLOSSOM_POND, ORCHARD_POND]) {
+    for (let i=0; i<720; i++) {
+      const a = i*Math.PI/360
+      for (const r of [1, 1.065]) {
+        const x = pond.x+pond.rx*r*Math.cos(a)
+        const z = pond.z+pond.rz*r*Math.sin(a)
+        assert.ok(height(x,z)>pond.waterY, 'exposed pond edge at '+[x,z])
+      }
+    }
+  }
 })

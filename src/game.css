@@ -1278,7 +1278,7 @@ body[data-aerial='1'] #hud {
   background: rgba(16, 40, 49, 0.85);
   border: 1px solid rgba(255, 222, 147, 0.48);
   color: #fff5d9;
-  font: 500 12px/1.2 var(--sans);
+  font: 500 12px/1.2 var(--ui);
   cursor: pointer;
   pointer-events: auto;
   box-shadow: 0 4px 12px rgba(8, 18, 25, 0.34);
@@ -1387,7 +1387,7 @@ body[data-click-tp='1'] #minimapWrap {
   color: var(--gold);
 }
 
-/* Cursor lock vs Alt cursor-unlocked state */
+/* Cursor lock vs Ctrl cursor-unlocked state */
 body[data-mode='play'][data-cursor='locked'] #world {
   cursor: none;
 }
@@ -1631,4 +1631,39 @@ body[data-cursor='locked'] #flyHint {
   #cue {
     left: calc(50% + 96px);
   }
+}
+/* Keep the title outside the chart's clickable projection rectangle. */
+#minimapWrap { aspect-ratio:auto; }
+#minimap { height:auto; aspect-ratio:1; }
+#minimapTitle {
+  display:block;
+  font:600 clamp(11px,.88vw,13px)/1.4 var(--display);
+  color:var(--paper);
+  padding:5px 2px;
+  background:linear-gradient(90deg,#112d38,#24525a,#112d38);
+  border-bottom:1px solid #ffde9366;
+}
+.minimapNorth { top:32px; }
+body[data-aerial='1'] #tools { visibility:hidden; }
+.aerialRegion { padding:4px 10px; font-size:clamp(12px,1vw,16px); }
+#cheatMenu button:not(.primary) { margin:0; font-size:13px; }
+#cheatMenu .tpBtn { white-space:normal; min-height:32px; line-height:1.15; }
+#cheatMenu .tpCategory h4 { color:var(--gold); font-size:16px; }
+#teleportList { display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+.tpGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width:900px) {
+  .panel:has(#cheatMenu:not([hidden])) { width:min(94vw,1000px); padding:30px; }
+  #cheatMenu { display:grid; grid-template-columns:32% 1fr; column-gap:32px; align-items:start; }
+  #cheatMenu > h2, #cheatMenu > .panel-status, #closeCheats { grid-column:1/-1; }
+  #cheatMenu .cheatSection { grid-column:1; }
+  #cheatMenu .cheatSection:has(#teleportList) { grid-column:2; grid-row:3/7; }
+}
+@media (max-width:899px) {
+  #teleportList { grid-template-columns:1fr; }
+  .aerialRegion { padding:3px 7px; }
+  .aerialHint { font-size:11px; padding:6px; max-width:95vw; white-space:normal; text-align:center; }
+}
+@media (max-width:1280px) {
+  #primer { left:calc(50% + 96px); gap:12px; font-size:12px; }
+  #primer span:nth-child(3), #primer span:last-child { display:none; }
 }

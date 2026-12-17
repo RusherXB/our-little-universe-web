@@ -2,7 +2,8 @@ import './game.css'
 import * as T from 'three'
 import { createGame } from './game.js'
 import { createSound } from './sound.js'
-import { drawMap, drawMinimap, shardAt, mapToWorld, minimapToWorld } from './map.js'
+import { AERIAL_ZOOM } from './motion.js'
+import { placeLabel, regionAt, drawMap, drawMinimap, shardAt, mapToWorld, minimapToWorld } from './map.js'
 import { createHUD } from './hud.js'
 import { bindLook, readLookSettings, createCtrlTap } from './look.js'
 import { REGIONS, MAP_HALF, TELEPORT_SPOTS } from './island.js'
@@ -206,16 +207,6 @@ function setFinaleReady(ready) {
 }
 function updateAerialOverlay() {
   if (!aerial && view.aerial.blend < 0.02) return
-  for (const { region, el } of aerialLabelNodes) {
-    aerialVec.set(region.x, region.y + 3, region.z).project(game.camera)
-    const visible = aerial && aerialVec.z > 0 && aerialVec.z < 1
-    el.hidden = !visible
-    if (visible) {
-      const px = Math.round((aerialVec.x * 0.5 + 0.5) * innerWidth)
-      const py = Math.round((-aerialVec.y * 0.5 + 0.5) * innerHeight)
-      el.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -50%)`
-    }
-  }
   const p = game.motor.position
   aerialVec.set(p.x, p.y + 1.5, p.z).project(game.camera)
   const playerPin = $('aerialPlayer')
@@ -225,6 +216,23 @@ function updateAerialOverlay() {
     const px = Math.round((aerialVec.x * 0.5 + 0.5) * innerWidth)
     const py = Math.round((-aerialVec.y * 0.5 + 0.5) * innerHeight)
     playerPin.style.transform = `translate3d(${px}px, ${py}px, 0) rotate(${game.motor.heading}rad)`
+  }
+  const used = ['.aerialHeader','.aerialHint','#aerialPlayer'].map(q=>document.querySelector(q).getBoundingClientRect())
+  for (const badge of aerialLabelNodes) {
+    const { region, el } = badge
+    aerialVec.set(region.x, region.y+3, region.z).project(game.camera)
+    const x = Math.round((aerialVec.x*.5+.5)*innerWidth)
+    const y = Math.round((.5-aerialVec.y*.5)*innerHeight)
+    if (badge.viewport !== innerWidth) {
+      el.hidden = false
+      badge.w = el.offsetWidth
+      badge.h = el.offsetHeight
+      badge.viewport = innerWidth
+    }
+    const slot = aerial && view.aerial.blend>.85 && aerialVec.z>0 && aerialVec.z<1 &&
+      placeLabel(used,x,y,badge.w,badge.h,innerWidth,innerHeight)
+    el.hidden = !slot
+    if (slot) el.style.transform = `translate3d(${slot[0]}px,${slot[1]}px,0) translate(-50%,-50%)`
   }
 }
 function setAerial(open, relock = true) {
@@ -577,7 +585,7 @@ bind('mapButton', () => openPanel('atlas'))
 $('minimapWrap').addEventListener('click', (e) => {
   e.currentTarget.blur()
   if (mode !== 'play' || panel || aerial) return
-  if (clickTeleport) {
+  if (clickTeleport && e.target === $('minimap')) {
     const { x, z } = minimapToWorld(e.clientX, e.clientY, $('minimap').getBoundingClientRect(), game.motor.position)
     teleportAndEnter(x, z)
     return
@@ -642,7 +650,7 @@ aerialOverlay.addEventListener('pointermove', (e) => {
   aerialDragX = e.clientX
   aerialDragY = e.clientY
   if (hypot(e.clientX - aerialDownX, e.clientY - aerialDownY) >= 5) aerialMoved = true
-  const spanScale = (view.aerial.zoom * 1.05) / max(400, innerHeight)
+  const spanScale = 2*(game.camera.position.y-6)*Math.tan(game.camera.fov*PI/360)/innerHeight
   const limit = MAP_HALF - 16
   view.aerial.panX = clamp(view.aerial.panX - dx * spanScale, -limit, limit)
   view.aerial.panZ = clamp(view.aerial.panZ - dy * spanScale, -limit, limit)
@@ -669,7 +677,7 @@ aerialOverlay.addEventListener(
     if (!aerial || e.ctrlKey) return
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1)
-    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.16, 120, 620)
+    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.23, 140, AERIAL_ZOOM * 1.24)
   },
   { passive: false }
 )
@@ -832,6 +840,9 @@ function loop(now) {
     if (mode === 'play') {
       hud.update(paused ? 0 : dt, input)
       if (!paused && !aerial && desktopPointer.matches) {
+        const {x,z} = game.motor.position
+        const title = regionAt(x,z)
+        if ($('minimapTitle').textContent !== title) $('minimapTitle').textContent = title
         drawMinimap($('minimap'), game.height, game.shards, game.motor.position, view.yaw, navigation.pinned, navigation.target)
       }
       updateAerialOverlay()

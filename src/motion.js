@@ -1,10 +1,22 @@
 import { Vector3, Quaternion, MathUtils } from 'three'
 import { createLook, MIN_PITCH } from './look.js'
-import { SWIM_BOUND } from './island.js'
+import { SWIM_BOUND, MAP_HALF, THERMALS, waterLevelAt } from './island.js'
 
 const { sin, cos, hypot, min, max } = Math
 const { damp, clamp } = MathUtils
 export const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
+
+export const AERIAL_ZOOM = MAP_HALF / Math.tan(51 * Math.PI / 360) + 64
+
+export function thermalLift(x,y,z) {
+  let lift = 0
+  for (const jet of THERMALS) {
+    if (y < jet.base || y > jet.top || Math.abs(jet.x-x) >= jet.r) continue
+    const d = hypot(x-jet.x,z-jet.z) / jet.r
+    lift = max(lift,(1-MathUtils.smoothstep(d,0.45,1))*MathUtils.smoothstep(jet.top-y,0,6))
+  }
+  return lift
+}
 
 // A point on the ground, a capsule in the horizontal plane. Small steps
 // keep collision and jump timing consistent on slower devices.
@@ -30,10 +42,11 @@ export function createMotor(height, obstacles) {
   }
   function reset(x = 8, z = 49, level = -Infinity) {
     const floor = height(x, z, level)
-    p.set(x, max(-1.25, floor), z)
+    const line = waterLevelAt(x,z)-1.25
+    p.set(x, max(line, floor), z)
     vx = vz = queued = 0
     grace = 0.12
-    const swimming = floor <= -1.25
+    const swimming = floor <= line
     Object.assign(m, {
       heading: 0,
       speed: 0,
@@ -76,10 +89,7 @@ export function createMotor(height, obstacles) {
         }
         let x = clamp(p.x + delta * vx, -SWIM_BOUND, SWIM_BOUND)
         let z = clamp(p.z + delta * vz, -SWIM_BOUND, SWIM_BOUND)
-        const bounds = max(1, hypot(x, z) / SWIM_BOUND)
-        x /= bounds
-        z /= bounds
-        const ground = max(height(x, z, p.y), -1.25)
+        const ground = max(height(x, z, p.y), waterLevelAt(x,z)-1.25)
         let y = p.y + delta * m.vy
         if (y <= ground) {
           y = ground
@@ -91,8 +101,8 @@ export function createMotor(height, obstacles) {
         continue
       }
 
-      const deploy = input.glide && !m.swimming && !m.grounded && m.vy < -0.52
-      if (deploy && !m.gliding && p.y - max(height(p.x, p.z, p.y), -1.25) > 0.83) {
+      const deploy = input.glide && !m.swimming && !m.grounded && (m.gliding || m.vy < -0.52)
+      if (deploy && !m.gliding && p.y - max(height(p.x, p.z, p.y), waterLevelAt(p.x,p.z)-1.25) > 0.83) {
         m.gliding = true
         opened = true
       }
@@ -142,6 +152,26 @@ export function createMotor(height, obstacles) {
         z = p.z + delta * vz
       let support = -Infinity
       for (const o of obstacles) {
+        if (o.rail) {
+          const b = o.rail
+          const u = (x-b.ax)*b.ux+(z-b.az)*b.uz
+          if (u < -0.22 || u > b.span+0.22) continue
+          const y = MathUtils.lerp(b.y0,b.y1,clamp(u/b.span,0,1))
+          if (p.y < y-.55 || p.y > y+b.h) continue
+          const v = (x-b.ax)*b.uz-(z-b.az)*b.ux
+          const from = (p.x-b.ax)*b.uz-(p.z-b.az)*b.ux
+          const side = Math.sign(from || v || 1)
+          const gap = .27+b.radius
+          if (v*side >= gap || Math.abs(from) > gap+1) continue
+          x += (gap*side-v)*b.uz
+          z -= (gap*side-v)*b.ux
+          const normalSpeed = vx*b.uz-vz*b.ux
+          if (side*normalSpeed < 0) {
+            vx -= normalSpeed*b.uz
+            vz += normalSpeed*b.ux
+          }
+          continue
+        }
         if (o.bridgeSpec) {
           const b = o.bridgeSpec
           const span = b.span
@@ -157,7 +187,7 @@ export function createMotor(height, obstacles) {
           const innerLimit = b.innerHalfW - 0.27
           const outerLimit = b.outerHalfW + 0.27
           const absV = Math.abs(v)
-          if (absV <= b.innerHalfW + 0.2) {
+          if (Math.abs((p.x-b.ax)*b.vx+(p.z-b.az)*b.vz) <= b.innerHalfW + 0.2) {
             if (absV > innerLimit) {
               const clampedV = Math.sign(v || 1) * innerLimit
               const dv = clampedV - v
@@ -196,7 +226,12 @@ export function createMotor(height, obstacles) {
           if (o.ledge) support = max(support, o.top)
           continue
         }
-        const d = hypot(a, b) || 0.001
+        // A map click can land exactly on the center of a circular obstacle.
+        const d = hypot(a, b)
+        if (!d) {
+          x = o.x + r
+          continue
+        }
         x = o.x + (a * r) / d
         z = o.z + (b * r) / d
         const into = min(0, (vx * a + vz * b) / (d * d))
@@ -209,19 +244,15 @@ export function createMotor(height, obstacles) {
           vz += tangent * a
         }
       }
-      const bounds = max(1, hypot(x, z) / SWIM_BOUND)
-      x /= bounds
-      z /= bounds
-      if (bounds > 1) {
-        const outward = max(0, (vx * x + vz * z) / (SWIM_BOUND * SWIM_BOUND))
-        vx -= x * outward
-        vz -= z * outward
-      }
+      if (Math.abs(x)>SWIM_BOUND) vx = 0
+      if (Math.abs(z)>SWIM_BOUND) vz = 0
+      x = clamp(x,-SWIM_BOUND,SWIM_BOUND)
+      z = clamp(z,-SWIM_BOUND,SWIM_BOUND)
       const floor = max(height(x, z, p.y), support)
       const wasWet = m.swimming
-      const waterline = -1.25
+      const waterline = waterLevelAt(x,z)-1.25
       const surface = max(floor, waterline)
-      m.vy = m.gliding ? damp(m.vy, -1.85, 10, delta) : max(-31, m.vy - 21 * delta)
+      m.vy = m.gliding ? damp(m.vy, -1.85 + 13 * thermalLift(x,p.y,z), 10, delta) : max(-31, m.vy - 21 * delta)
       let y = p.y + m.vy * delta
       const stepDown = m.grounded ? delta * max(7.5, hypot(vx, vz) * 1.05) : 0
       if ((y <= surface + stepDown && m.vy <= 0) || y < surface) {
@@ -247,7 +278,7 @@ export function createView(camera, height, obstacles) {
     yaw: 0.042,
     pitch: 0.175,
     zoom: 6.1,
-    aerial: { active: false, blend: 0, panX: 0, panZ: -2, zoom: 485 },
+    aerial: { active: false, blend: 0, panX: 0, panZ: -2, zoom: AERIAL_ZOOM },
     reset,
     update
   }
@@ -273,7 +304,7 @@ export function createView(camera, height, obstacles) {
     v.aerial.blend = 0
     v.aerial.panX = 0
     v.aerial.panZ = -2
-    v.aerial.zoom = 485
+    v.aerial.zoom = AERIAL_ZOOM
     smoothY = point.y
     v.yaw = yaw
     v.pitch = pitch
@@ -386,9 +417,9 @@ export function createView(camera, height, obstacles) {
     }
     if (v.aerial.blend > 0) {
       const k = MathUtils.smootherstep(v.aerial.blend, 0, 1)
-      const aspectFit = aspect < 1.35 ? 1.35 / Math.max(0.65, aspect) : 1
+      const aspectFit = (Math.tan(51*Math.PI/360) / Math.tan(fov*Math.PI/360)) / min(1,aspect)
       const alt = v.aerial.zoom * aspectFit
-      aerialPos.set(v.aerial.panX, alt + 6, v.aerial.panZ + alt * 0.055)
+      aerialPos.set(v.aerial.panX, alt + 6, v.aerial.panZ + 0.01)
       aerialTarget.set(v.aerial.panX, 6, v.aerial.panZ)
       basePos.copy(camera.position)
       baseQuat.copy(camera.quaternion)

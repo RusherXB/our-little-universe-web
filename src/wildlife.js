@@ -1,7 +1,9 @@
 import * as T from 'three'
-import { BLOSSOM_POND, ORCHARD_POND, WATER_LEVEL } from './island.js'
+import { FIELDS, inStructureFootprint } from './island.js'
+import { animalBatch, createSheep, finishBatch } from './animals.js'
+import { createAquatic } from './aquatic.js'
 import { loadPropTemplate } from './propsLoader.js'
-const { sin, cos, hypot, max, PI } = Math
+const { sin, cos, hypot, PI } = Math
 const TAU = 2 * PI
 
 // A flock or a patch of butterflies shares one dynamic vertex buffer. Wing
@@ -11,7 +13,7 @@ function flock(scene, maxTriangles, lit = true) {
   const c = new Float32Array(maxTriangles * 9)
   const geo = new T.BufferGeometry()
   const position = new T.BufferAttribute(p, 3).setUsage(T.DynamicDrawUsage)
-  const colors = new T.BufferAttribute(c, 3)
+  const colors = new T.BufferAttribute(c, 3).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', position)
   geo.setAttribute('color', colors)
   const Material = lit ? T.MeshLambertMaterial : T.MeshBasicMaterial
@@ -20,14 +22,14 @@ function flock(scene, maxTriangles, lit = true) {
     new Material({ vertexColors: true, side: T.DoubleSide, ...(lit ? { flatShading: true } : {}) })
   )
   mesh.frustumCulled = false
+  mesh.raycast = () => {}
   scene.add(mesh)
-  let i = 0,
-    changeColors = true
+  let i = 0
   function point(v, col) {
     p[i] = v[0]
     p[i + 1] = v[1]
     p[i + 2] = v[2]
-    if (changeColors) col.toArray(c, i)
+    col.toArray(c, i)
     i += 3
   }
   return {
@@ -38,20 +40,23 @@ function flock(scene, maxTriangles, lit = true) {
       point(d, color)
     },
     finish() {
-      position.needsUpdate = true
+      mesh.visible = i > 0
+      if (!i) return
+      // Flat shading uses screen derivatives. Only upload the visible prefix.
       geo.setDrawRange(0, i / 3)
-      if (changeColors) {
-        colors.needsUpdate = true
-        changeColors = false
+      for (const attribute of [position, colors]) {
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0, i)
+        attribute.needsUpdate = true
       }
-      if (lit) geo.computeVertexNormals()
       i = 0
     }
   }
 }
 
 function createGulls(scene) {
-  const { mesh, tri, finish } = flock(scene, 56 * 20, false)
+  const { mesh, tri, finish } = flock(scene, 88 * 20, false)
+  mesh.name = 'Circling gulls'
   const dark = new T.Color(0x463e49),
     light = new T.Color(0xead7b7),
     slate = new T.Color(0xa39690)
@@ -67,7 +72,13 @@ function createGulls(scene) {
     [-124, 34, 34, 24, 5, 5.2],
     [-116, 126, 21, 24, 6, 0.7],
     [172, -38, 25, 26, 5, 2.4],
-    [-68, -152, 34, 26, 5, 4.1]
+    [-68, -152, 39, 26, 5, 4.1],
+    [-57, -1, 25, 27, 4, 0.3],
+    [-175, -155, 37, 28, 5, 5.5],
+    [-45, -255, 65, 40, 4, 1.1],
+    [-206, 209, 24, 35, 5, 2.6],
+    [-111, 260, 31, 32, 6, 3.7],
+    [-5, 225, 23, 31, 5, 4.2]
   ]) {
     for (let i = 0; i < count; i++) {
       birds.push({
@@ -80,10 +91,12 @@ function createGulls(scene) {
       })
     }
   }
-  function update(t, day) {
+  function update(t, day, viewer) {
     mesh.visible = day > 0.07
+    if (!mesh.visible) return
     mesh.material.color.setScalar(0.26 + 0.74 * day)
     for (const { x, z, y, r, phase, freq } of birds) {
+      if ((x - viewer.x) ** 2 + (z - viewer.z) ** 2 > 210 ** 2) continue
       const a = t * 0.149 + phase
       const bank = 0.15 + 0.16 * sin(a * 3.7)
       const bx = x + r * cos(a),
@@ -126,7 +139,6 @@ function createGulls(scene) {
 }
 
 function createButterflies(scene, height) {
-  const { mesh, tri, finish } = flock(scene, 112 * 12)
   const colors = [0xff952c, 0xffdc56, 0xfffaf2, 0x5fe3f4, 0xf87639, 0xffa6c9].map((c) => new T.Color(c))
   const black = new T.Color(0x553644),
     cream = new T.Color(0xffeb96)
@@ -155,30 +167,69 @@ function createButterflies(scene, height) {
     [30, -112],
     [-68, -146],
     [-102, 118],
-    [-122, 34]
+    [-122, 34],
+    [204, -84],
+    [-52, -246],
+    [-55, 8],
+    [-204, 207],
+    [1, 221]
   ]) {
     for (let i = 0; i < 4; i++) meadow.push([x + 1.09 * cos(i * 2.4), z + 0.87 * sin(i * 3.5)])
   }
-  function update(t, day) {
+  const beeStart = []
+  for (const field of FIELDS) {
+    if (field.kind === 'wheat') continue
+    for (let i = 0; i < 32; i++) {
+      const a = i * 2.39996, r = Math.sqrt((i + 1) / 36)
+      const target = i % 3 ? beeStart : meadow
+      target.push([field.x + cos(a) * r * field.rx, field.z + sin(a) * r * field.rz])
+    }
+  }
+  const beeIndex = meadow.length
+  meadow.push(...beeStart)
+  const { mesh, tri, finish } = flock(scene, meadow.length * 24)
+  mesh.name = 'groundcover butterflies and bees'
+  const gold = new T.Color(0xffb626), white = new T.Color(0xc5edfa)
+  function update(t, day, viewer) {
     mesh.visible = day > 0.41
     if (!mesh.visible) return
     for (let i = 0; i < meadow.length; i++) {
       const center = meadow[i]
+      const bee = i >= beeIndex
+      if ((center[0] - viewer.x) ** 2 + (center[1] - viewer.z) ** 2 > (bee ? 19 : 35) ** 2) continue
       const a = t * (0.64 + (i % 5) * 0.12) + i * 3.65
       const x = center[0] + 0.97 * cos(a) + 0.39 * sin(3.8 * a)
       const z = center[1] + 0.74 * sin(1.67 * a)
       const y = height(x, z) + 0.82 + 0.28 * sin(2.53 * a) + 0.11 * sin(a * 6.34)
-      const f = 0.48 + 0.88 * sin(t * (27 + (i % 6)) + i * 2)
+      const f = 0.48 + 0.88 * sin(t * ((bee ? 64 : 27) + (i % 6)) + i * 2)
       const yaw = a + 0.63 * cos(a * 2.26)
-      const span = 0.073 + 0.019 * sin(i * 17)
+      const span = (bee ? 0.056 : 0.08) + 0.012 * sin(i * 17)
+      const cy = cos(yaw), sy = sin(yaw)
       const top = colors[i % colors.length]
       for (const s of [-1, 1]) {
+        if (bee) {
+          // Alternating gold and umber thorax bands with translucent-blue wings.
+          const local = (u, v, h) => [x + span * (s * u * cy - v * sy), y + span * h, z + span * (s * u * sy + v * cy)]
+          const root = local(0, 0.28, 0.19)
+          const reach = 1.13 * cos(f)
+          tri(root, local(reach, -0.14, sin(f)), local(reach * 0.83, -0.59, sin(f)), white)
+          tri(root, local(reach * 0.83, -0.59, sin(f)), local(0, -0.27, 0.18), white)
+          for (let j = 0; j < 4; j++) {
+            const v = j * 0.32 - 0.64, w = j === 0 ? 0.06 : 0.38, end = j === 3 ? 0.18 : 0.38
+            const tint = j % 2 ? black : gold
+            const a = local(0, v, w), b = local(w, v, -0.12)
+            const c = local(0, v + 0.32, end), d = local(end, v + 0.32, -0.12)
+            tri(a, b, c, tint)
+            tri(c, b, d, tint)
+          }
+          continue
+        }
         const at = (u, v, h = 0) => {
           const offset = s * span * u * cos(f)
           return [
-            x + offset * cos(yaw) - span * v * sin(yaw),
+            x + offset * cy - span * v * sy,
             y + span * (u * sin(f) + h),
-            z + offset * sin(yaw) + span * v * cos(yaw)
+            z + offset * sy + span * v * cy
           ]
         }
         const b = at(0, 0.21),
@@ -228,6 +279,10 @@ function createMotes(scene) {
         night=1.-day;
         brightness=(.56+.44*sin(t*1.9+seed))*smoothstep(1.7,4.,-view.z)*(1.-smoothstep(9.,21.,length(p)));
         brightness*=1.-smoothstep(3.,5.,abs(p.y));
+        // A slow individual pulse and low, irregular flight distinguish
+        // fireflies from the finer daytime pollen.
+        float pulse=pow(.5+.5*sin(t*(1.6+position.y)+seed),3.);
+        brightness=mix(brightness,brightness*(.2+2.2*pulse),night);
         gl_Position=projectionMatrix*view;
         gl_PointSize=clamp((29.+night*85.)/max(.2,-view.z),1.,24.);
       }
@@ -239,13 +294,14 @@ function createMotes(scene) {
         float r=length(gl_PointCoord-.5)*2.;
         float glow=pow(max(0.,1.-r),2.)*.65;
         float core=1.-smoothstep(.08,.38,r);
-        gl_FragColor=vec4(mix(vec3(1.,.83,.38),vec3(1.,.97,.45),night),brightness*(glow+core)*(.74+.42*night));
+        gl_FragColor=vec4(mix(vec3(1.,.83,.38),vec3(.91,1.,.29),night),brightness*(glow+core)*(.74+.42*night));
+        #include <colorspace_fragment>
       }
     `
   })
   const mesh = new T.Points(points, mat)
   mesh.frustumCulled = false
-  mesh.name = 'groundcover pollen'
+  mesh.name = 'groundcover pollen and fireflies'
   scene.add(mesh)
   return (t, day, position) => {
     uniforms.origin.value.copy(position)
@@ -254,219 +310,113 @@ function createMotes(scene) {
   }
 }
 
-// Colorful Koi & coastal fish schools gliding beneath water surface of Starlight Lagoon, Emerald Tidepool & highland ponds.
-function createFish(scene) {
-  const schools = []
-  const hubs = [
-    { x: 96, y: -0.38, z: 84, r: 5.2, count: 8 },
-    { x: 117, y: -0.38, z: 86, r: 5.4, count: 8 },
-    { x: 94, y: -0.38, z: 112, r: 4.8, count: 7 },
-    { x: -120, y: -0.36, z: 132, r: 5.0, count: 7 },
-    { x: BLOSSOM_POND.x, y: BLOSSOM_POND.waterY - 0.56, z: BLOSSOM_POND.z, r: 4.0, count: 8 },
-    { x: ORCHARD_POND.x, y: ORCHARD_POND.waterY - 0.52, z: ORCHARD_POND.z, r: 3.6, count: 7 }
-  ]
-  const palette = [0xff793b, 0xffd05a, 0xffede0, 0x4fd5e0, 0xf25b38]
-  for (const h of hubs) {
-    for (let i = 0; i < h.count; i++) {
-      schools.push({
-        cx: h.x + sin(i * 1.7) * 1.4,
-        y: h.y - (i % 3) * 0.08,
-        cz: h.z + cos(i * 1.3) * 1.4,
-        r: h.r * (0.62 + 0.36 * ((i * 3) % 5) * 0.2),
-        speed: 0.45 + (i % 4) * 0.14,
-        phase: i * 0.85 + h.x * 0.1,
-        color: new T.Color(palette[i % palette.length]),
-        scale: 0.82 + (i % 3) * 0.18
-      })
+// Search for short runs of dry sand along the surf and around the tide pools.
+export function crabRuns(height, obstacles = []) {
+  const routes = []
+  for (const [cx, cz] of [
+    [76, 84], [84, 80], [128, 82], [96, 124], [116, 128], [-110, 129], [-122, 118],
+    [-135, 134], [-111, 142], [-136, 250], [-172, 220], [-190, 233], [0, 261]
+  ]) {
+    for (let j = 0; j < 110; j++) {
+      const angle = j * 2.39996
+      const x = cx + Math.sqrt(j) * cos(angle), z = cz + Math.sqrt(j) * sin(angle)
+      if (height(x, z) > 1 || height(x, z) < 0.12 || inStructureFootprint(x, z, 0.2)) continue
+      if (obstacles.some(o => (x-o.x)**2+(z-o.z)**2 < (o.r+1.37)**2)) continue
+      const yaw = Math.atan2(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1))
+      const dx = 0.92 * cos(yaw), dz = -0.92 * sin(yaw)
+      if ([-1, -0.5, 0.5, 1].some((s) => {
+        const y = height(x + s * dx, z + s * dz)
+        return y < 0.06 || y > 1.2
+      })) continue
+      routes.push({ x, z, yaw, dx, dz, phase: routes.length * 1.9 })
+      break
     }
   }
-  let fishMesh = null
-  loadPropTemplate('fish_school').then((parts) => {
-    if (!parts || !parts.length) return
-    const p = parts[0]
-    const geo = p.geo.clone()
-    // Orient sculpted fish nose from -Z (glTF) to +Z so atan2(dx, dz) swims forward
-    geo.rotateY(PI)
-    const mat = p.mat.clone()
-    mat.color.setHex(0xffffff)
-    const im = new T.InstancedMesh(geo, mat, schools.length)
-    im.frustumCulled = false
-    for (let i = 0; i < schools.length; i++) im.setColorAt(i, schools[i].color)
-    if (im.instanceColor) im.instanceColor.needsUpdate = true
-    scene.add(im)
-    fishMesh = im
-  })
-  const dummy = new T.Object3D()
-  return (t) => {
-    if (!fishMesh) return
-    for (let i = 0; i < schools.length; i++) {
-      const f = schools[i]
-      const a = t * f.speed + f.phase
-      const x = f.cx + cos(a) * f.r
-      const z = f.cz + sin(a) * f.r * 0.78
-      const dx = -sin(a) * f.r
-      const dz = cos(a) * f.r * 0.78
-      const wiggle = sin(t * 9.5 + f.phase) * 0.16
-      dummy.position.set(x, f.y + sin(t * 2 + f.phase) * 0.035, z)
-      dummy.rotation.set(0, Math.atan2(dx, dz) + wiggle, 0)
-      dummy.scale.setScalar(f.scale)
-      dummy.updateMatrix()
-      fishMesh.setMatrixAt(i, dummy.matrix)
-    }
-    fishMesh.instanceMatrix.needsUpdate = true
-  }
+  return routes
 }
 
-// Tiny stylized beach crabs scuttling sideways across verified sandy beaches (zero grass spawns!).
-function createCrabs(scene, height) {
-  const spots = [
-    [76, 84, 0.3],
-    [80, 80, -0.4],
-    [96, 72, 0.1],
-    [116, 72, -0.3],
-    [128, 76, 0.45],
-    [132, 80, -0.5],
-    [96, 124, 0.25],
-    [116, 128, -0.25]
-  ]
-  const crabs = spots.map(([x, z, a], i) => ({ x, z, a, phase: i * 1.9 }))
-  let crabMesh = null
+function createCrabs(scene, height, obstacles) {
+  const crabs = crabRuns(height, obstacles)
+  let mesh
   loadPropTemplate('coastal_crab').then((parts) => {
-    if (!parts || !parts.length) return
-    const p = parts[0]
-    const im = new T.InstancedMesh(p.geo, p.mat, crabs.length)
-    im.frustumCulled = false
-    im.castShadow = true
-    scene.add(im)
-    crabMesh = im
+    if (!parts?.length) return
+    mesh = animalBatch(scene, 'Sand crabs', parts[0].geo, parts[0].mat, crabs.length)
+    mesh.castShadow = true
   })
-  const dummy = new T.Object3D()
-  return (t) => {
-    if (!crabMesh) return
-    for (let i = 0; i < crabs.length; i++) {
-      const c = crabs[i]
+  const pose = new T.Object3D()
+  return (t, viewer) => {
+    if (!mesh) return
+    let n = 0
+    for (const c of crabs) {
+      if ((c.x - viewer.x) ** 2 + (c.z - viewer.z) ** 2 > 39 ** 2) continue
       const stride = sin(t * 1.25 + c.phase)
-      const x = c.x + cos(c.a) * stride * 1.2
-      const z = c.z + sin(c.a) * stride * 1.2
-      const y = max(WATER_LEVEL + 0.08, height(x, z)) + 0.015
-      dummy.position.set(x, y, z)
-      dummy.rotation.set(0, c.a + sin(t * 11 + c.phase) * 0.1, sin(t * 14 + c.phase) * 0.05)
-      dummy.updateMatrix()
-      crabMesh.setMatrixAt(i, dummy.matrix)
+      const x = c.x + c.dx * stride, z = c.z + c.dz * stride
+      pose.position.set(x, height(x, z) + 0.015, z)
+      pose.rotation.set(0, c.yaw + sin(t * 11 + c.phase) * 0.1, sin(t * 14 + c.phase) * 0.05)
+      pose.updateMatrix()
+      mesh.setMatrixAt(n++, pose.matrix)
     }
-    crabMesh.instanceMatrix.needsUpdate = true
+    finishBatch(mesh, n)
   }
 }
 
-// Gently drifting glowing lotus wood-and-paper water lanterns across Starlight Lagoon & Blossom Pond.
-function createWaterLanterns(scene) {
-  const lanterns = [
-    [92, 86, 2.8, 0.04],
-    [102, 82, 3.1, 0.03],
-    [112, 84, 2.6, -0.03],
-    [120, 88, 3.4, -0.04],
-    [96, 108, 2.9, 0.03],
-    [116, 108, 3.2, -0.03],
-    [88, 104, 2.5, 0.02],
-    [124, 100, 3.0, -0.02],
-    [BLOSSOM_POND.x - 2, BLOSSOM_POND.z + 1.5, 1.8, BLOSSOM_POND.waterY],
-    [BLOSSOM_POND.x + 2.2, BLOSSOM_POND.z - 1.2, 1.6, BLOSSOM_POND.waterY]
-  ]
-  const partMeshes = []
-  const glassMats = []
-  loadPropTemplate('water_lantern').then((parts) => {
-    if (!parts || !parts.length) return
-    for (const part of parts) {
-      const im = new T.InstancedMesh(part.geo, part.mat, lanterns.length)
-      im.frustumCulled = false
-      scene.add(im)
-      partMeshes.push(im)
-      if (part.isGlass) glassMats.push(part.mat)
-    }
-  })
-  const dummy = new T.Object3D()
-  const dayCol = new T.Color(0xf2d5a0),
-    nightCol = new T.Color(0xffe08a)
-  return (t, day) => {
-    if (!partMeshes.length) return
-    for (const m of glassMats) m.color.copy(nightCol).lerp(dayCol, day * 0.78)
-    for (let i = 0; i < lanterns.length; i++) {
-      const [bx, bz, r, pondY] = lanterns[i]
-      const isPond = i >= 8
-      const baseY = isPond ? pondY + 0.015 : WATER_LEVEL + 0.02
-      const a = t * 0.14 + i * 1.15
-      const x = bx + cos(a) * r
-      const z = bz + sin(a * 0.8) * r * 0.7
-      const bob = sin(t * 2.1 + i * 1.7) * 0.032
-      dummy.position.set(x, baseY + bob, z)
-      dummy.rotation.set(sin(t * 1.6 + i) * 0.04, t * 0.2 + i, cos(t * 1.4 + i) * 0.04)
-      dummy.updateMatrix()
-      for (const im of partMeshes) im.setMatrixAt(i, dummy.matrix)
-    }
-    for (const im of partMeshes) im.instanceMatrix.needsUpdate = true
-  }
-}
-
-// Falling pink sakura petals in Blossom Terrace and golden/coral leaves in Whispering Birch Grove.
-function createBiomePetals(scene, height) {
-  const geo = new T.PlaneGeometry(0.16, 0.12)
+function createBiomePetals(scene, height, reduced) {
+  const geo = new T.CircleGeometry(1, 6).scale(0.087, 0.056, 1)
   const mat = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide })
   const particles = []
   let seed = 9187
   const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  for (let i = 0; i < 120; i++) {
-    const isBlossom = i < 64
-    const cx = isBlossom ? 154 : -96
-    const cz = isBlossom ? -40 : -88
-    const x = cx + (rnd() - 0.5) * 44
-    const z = cz + (rnd() - 0.5) * 40
-    particles.push({
-      x,
-      z,
-      groundY: height(x, z),
-      phase: rnd() * TAU,
-      speed: 0.9 + rnd() * 0.7,
-      spin: 2.2 + rnd() * 2.5,
-      color: new T.Color(isBlossom ? (i % 2 ? 0xffbfd4 : 0xffe4ec) : i % 3 ? 0xffcf73 : 0xf48b56)
-    })
-  }
-  const mesh = new T.InstancedMesh(geo, mat, particles.length)
-  mesh.frustumCulled = false
-  for (let i = 0; i < particles.length; i++) mesh.setColorAt(i, particles[i].color)
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  scene.add(mesh)
-  const dummy = new T.Object3D()
-  return (t, day) => {
-    mesh.visible = day > 0.15
-    if (!mesh.visible) return
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i]
-      const cycle = (t * 0.11 * p.speed + p.phase) % 1
-      const fall = (1 - cycle) * 8.2
-      dummy.position.set(p.x + sin(t * 1.4 + p.phase) * 1.15, p.groundY + 0.35 + fall, p.z + cos(t * 1.1 + p.phase) * 0.85)
-      dummy.rotation.set(t * p.spin, t * p.spin * 0.7, p.phase)
-      dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
+  for (const [cx, cz, count] of [[154, -40, 230], [204, -84, 310], [-96, -88, 180]]) {
+    const blossom = cx > 0
+    for (let i = 0; i < count; i++) {
+      const x = cx + (rnd() - 0.5) * 48, z = cz + (rnd() - 0.5) * 43
+      particles.push({
+        x, z, groundY: height(x, z), phase: rnd() * TAU, speed: 0.9 + rnd() * 0.7,
+        spin: 2.2 + rnd() * 2.5,
+        color: new T.Color(blossom ? (i % 2 ? 0xffaccd : 0xffe4ec) : i % 3 ? 0xffcf73 : 0xf48b56)
+      })
     }
-    mesh.instanceMatrix.needsUpdate = true
+  }
+  const mesh = animalBatch(scene, 'groundcover sakura petals and birch leaves', geo, mat, particles.length)
+  const dummy = new T.Object3D()
+  return (t, day, viewer) => {
+    let n = 0
+    mat.color.setScalar(0.22 + day * 0.78)
+    if (day > 0.12) {
+      for (let i = 0; i < particles.length; i += reduced ? 4 : 1) {
+        const p = particles[i]
+        if ((p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2 + (p.groundY - viewer.y) ** 2 > 35 ** 2) continue
+        const cycle = (t * 0.11 * p.speed + p.phase) % 1
+        const drift = sin(t * 1.4 + p.phase)
+        dummy.position.set(p.x + 3 * cycle + drift, p.groundY + 0.28 + (1 - cycle) * 8.2, p.z + cos(t * 1.1 + p.phase))
+        dummy.rotation.set(t * p.spin, t * p.spin * 0.7, p.phase)
+        dummy.scale.setScalar(Math.min(1, 8 * cycle, 6 * (1 - cycle)))
+        dummy.updateMatrix()
+        mesh.setMatrixAt(n, dummy.matrix)
+        mesh.setColorAt(n++, p.color)
+      }
+    }
+    if (n) mesh.instanceColor.needsUpdate = true
+    finishBatch(mesh, n)
   }
 }
 
-export function createWildlife(scene, height) {
+export function createWildlife(scene, height, reduced = false, obstacles = []) {
   const gulls = createGulls(scene)
   const butterflies = createButterflies(scene, height)
   const motes = createMotes(scene)
-  const fish = createFish(scene)
-  const crabs = createCrabs(scene, height)
-  const waterLanterns = createWaterLanterns(scene)
-  const petals = createBiomePetals(scene, height)
-  return function update(time, day, position) {
-    gulls(time, day)
-    butterflies(time, day)
-    motes(time, day, position)
-    fish(time)
-    crabs(time)
-    waterLanterns(time, day)
-    petals(time, day)
+  const aquatic = createAquatic(scene, height, reduced)
+  const crabs = createCrabs(scene, height, obstacles)
+  const petals = createBiomePetals(scene, height, reduced)
+  const sheep = createSheep(scene, height, obstacles)
+  return function update(time, day, position, motor, lit = false) {
+    const t = reduced ? time * 0.55 : time
+    gulls(t, day, position)
+    butterflies(t, day, position)
+    motes(t, day, position)
+    aquatic(time, day, position, lit)
+    crabs(t, position)
+    petals(t, day, position)
+    sheep(t, position)
   }
 }

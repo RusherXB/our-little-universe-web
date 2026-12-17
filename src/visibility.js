@@ -62,8 +62,8 @@ export function installVisibility(scene, traveler) {
           `
         #include <clipping_planes_vertex>
         vec3 center = (viewMatrix * vec4(travelerPosition.xyz,1.)).xyz;
-        vec2 offset = mvPosition.xy - center.xy * mvPosition.z / min(center.z,-.01);
-        vToBody = vec4(offset, mvPosition.z - center.z, -mvPosition.z);
+        vec2 lensOffset = mvPosition.xy - center.xy * mvPosition.z / min(center.z,-.01);
+        vToBody = vec4(lensOffset, mvPosition.z - center.z, -mvPosition.z);
         ${floor ? 'vElevation = dot(viewMatrix[1].xyz, mvPosition.xyz-center);' : ''}
         ${prop ? propFade : ''}
       `

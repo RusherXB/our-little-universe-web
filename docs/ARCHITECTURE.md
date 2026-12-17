@@ -1,6 +1,6 @@
 # Our Little Universe — Architecture Overview
 
-**Our Little Universe** is a fully procedural 3D open-world exploration game built with Three.js, Vite, and Web Audio. All geometry, textures, shaders, terrain, vegetation, animations, cartography, and sound effects are synthesized in code with zero external asset files.
+**Our Little Universe** combines deterministic Three.js terrain, hand-authored Blender geometry, instanced foliage, GLSL water and synthesized Web Audio. The production server must serve the full contents of `dist/` at the same base path.
 
 ## Module Breakdown (`src/`)
 
@@ -8,7 +8,9 @@
 - **`game.js`** — Core simulation coordinator linking terrain height fields, day/night cycle presets, collectibles, beacon state, camera rig, and cinematic finale.
 - **`island.js`** — Deterministic island height field, vertex coloring, ambient occlusion baking, footpaths, grass, wildflowers, trees, rocks, and obstacles.
 - **`sky.js`** — Atmospheric sky dome shader, sun/moon/star cycle, mountain mist, directional lighting, camera-reflected water surface, and shoreline depth foam texture.
-- **`coast.js` & `landmarks.js` & `wildlife.js`** — Coastal rocks, clinker boats, windmill, signage, lanterns, and ambient island wildlife.
+- **`coast.js`, `landmarks.js`, `joinery.js`, `sanctuaries.js` and `hinterland.js`** build boats, buildings, crossings and regional props. Walkable surfaces register height functions with the game. Rails use the local frame of each segment.
+- **`propsLoader.js` and `foliage.js`** load Blender props and tree models, share the painted atlas and batch procedural flowers and leaf cards.
+- **`waterscape.js`, `wildlife.js`, `aquatic.js` and `animals.js`** handle cascades, pond banks, habitat sampling and animal animation.
 - **`traveler.js` & `glider.js` & `effects.js`** — Articulated explorer character, scarf physics, deployable sail glider with wingtip trails, footsteps, splash particles, and fireflies.
 - **`beacon.js` & `finale.js`** — Seven collectible sun shards, lighthouse tower with stairs and lookout deck, beacon ignition, and post-victory camera framing.
 - **`motion.js` & `look.js` & `navigation.js` & `visibility.js`** — Frame-rate-independent movement, jump grace/buffering, gliding/swimming physics, terrain-aware camera clearance, pointer-lock/drag look, shard waypoint tracking, and camera-to-player occlusion fading.
@@ -18,7 +20,6 @@
 
 ## Automated Tests (`tests/`)
 
-- `tests/run.mjs` runs `node:test` suites across:
-  - `tests/look.mjs` (look settings persistence, sensitivity scaling, Y-inversion, pointer-lock & fallback drag)
-  - `tests/motion.mjs` (sprint damping, slope traversal, gliding/swimming physics, camera clearance, obstacle deflection)
-  - `tests/journey.mjs` (continuous routes through all 7 sun shards, compass/map pins, day presets, lighthouse stairs & lookout)
+Run `npm test` for the movement, camera, seven-shard journey, world, crossings, wildlife, audio, map projection and GLB tests. The area estimate counts samples above sea level on a 2 m grid. It measures land footprint and includes the raised pond beds.
+
+After `npm run build`, run `npm run test:browser` with Chrome installed. The test starts fresh Vite development and preview servers. It checks model delivery, audio startup, Ctrl, X, aerial labels and player movement after real clicks on all three maps. Test-only instrumentation observes the game through a Playwright response hook. No global test API ships in the game.
