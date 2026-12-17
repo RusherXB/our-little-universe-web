@@ -102,6 +102,29 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     hero.reset(t, motor.heading)
     effects.reset()
   }
+  function teleportTo(x, z, yaw = view.yaw) {
+    const safeY = surface(x, z, 999) + 0.06
+    motor.reset(x, z, 999)
+    motor.position.y = max(motor.position.y, safeY)
+    motor.heading = yaw
+    motor.vy = 0
+    if (!motor.flyMode) {
+      motor.grounded = motor.position.y > -1.25
+      motor.swimming = motor.position.y <= -1.25
+    }
+    view.reset(motor.position, yaw, 0.22, view.zoom)
+    hero.reset(t, yaw)
+    effects.reset()
+    return motor.position
+  }
+  function setTimePreset(index) {
+    preset = ((index % times.length) + times.length) % times.length
+    const [label, target] = times[preset]
+    let delta = target - phase
+    delta -= Math.round(delta)
+    switching = { from: phase, to: phase + delta, amount: 0 }
+    return label
+  }
   function reset() {
     returnToHill()
     navigation.reset()
@@ -168,7 +191,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       landing = landed
       if (jumped) sound.jump()
       if (opened) sound.glide()
-      if (landed) sound.land(p.y < 0)
+      if (landed && !motor.flyMode) sound.land(p.y < 0)
       const { nearest, distance } = nearestShard(shards, p)
       if (nearest && distance < 2.12 && p.y - nearest.y < 4.25 && nearest.y - p.y < 2.5) {
         nearest.found = true
@@ -195,7 +218,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       title || grounded,
       title ? 0 : vy,
       !title && swimming,
-      !title && motor.gliding
+      !title && (motor.gliding || motor.flying)
     )
     shadow(p)
     for (const s of shards) {
@@ -238,8 +261,8 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       view.look.stop()
       if (resetPan) {
         view.aerial.panX = 0
-        view.aerial.panZ = -2
-        view.aerial.zoom = 355
+        view.aerial.panZ = -6
+        view.aerial.zoom = 485
       }
     }
   }
@@ -253,6 +276,11 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     cycle,
     visitLookout,
     returnToHill,
+    teleportTo,
+    setTimePreset,
+    get surface() {
+      return surface
+    },
     get restored() {
       return ending
     },

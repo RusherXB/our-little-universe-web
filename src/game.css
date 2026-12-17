@@ -1350,14 +1350,15 @@ body[data-mode='play'][data-cursor='locked'] #world {
 body[data-mode='play'][data-cursor='free'] #world {
   cursor: default;
 }
-#cursorHint {
+#cursorHint,
+#flyHint {
   position: absolute;
   top: calc(var(--pad) + 78px);
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 14px;
   border-radius: 999px;
-  background: rgba(16, 39, 49, 0.78);
+  background: rgba(16, 39, 49, 0.8);
   border: 1px solid rgba(255, 222, 147, 0.45);
   backdrop-filter: blur(5px);
   font-size: 12px;
@@ -1367,11 +1368,142 @@ body[data-mode='play'][data-cursor='free'] #world {
   pointer-events: none;
   z-index: 2;
 }
-#cursorHint kbd {
+#flyHint {
+  top: calc(var(--pad) + 106px);
+  border-color: rgba(141, 233, 226, 0.55);
+  color: #e6fffa;
+}
+body[data-cursor='locked'] #flyHint {
+  top: calc(var(--pad) + 78px);
+}
+#cursorHint kbd,
+#flyHint kbd {
   padding: 1px 5px;
   margin-right: 4px;
   font-size: 11px;
   color: var(--gold);
+}
+
+/* Cozy Explorer / Cheat Menu styling inside #sheet */
+.panel:has(#cheatMenu:not([hidden])) {
+  width: min(94vw, 620px);
+  padding: 26px 28px 22px;
+}
+#cheatMenu .panel-status {
+  margin-bottom: 12px;
+}
+.cheatSection {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 221, 163, 0.2);
+  text-align: left;
+}
+.cheatRowBetween {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cheatLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.cheatNote {
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: rgba(255, 245, 217, 0.85);
+  line-height: 1.5;
+}
+.cheatNote kbd {
+  padding: 1px 5px;
+  font-size: 11px;
+  color: var(--gold);
+  box-shadow: none;
+}
+.cheatToggle {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 222, 147, 0.55);
+  background: rgba(15, 36, 44, 0.72);
+  color: #fff6dc;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cheatToggle[aria-pressed='true'] {
+  background: linear-gradient(135deg, rgba(255, 214, 114, 0.28), rgba(45, 134, 140, 0.45));
+  border-color: var(--gold);
+  color: #fffbe8;
+  box-shadow: 0 0 12px rgba(255, 214, 118, 0.25);
+}
+#cheatSpeed {
+  width: 100%;
+  margin: 6px 0 2px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 7px;
+}
+.chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 222, 147, 0.35);
+  background: rgba(16, 40, 48, 0.68);
+  color: #fff4d6;
+  font-size: 12px;
+  font-weight: 500;
+}
+.chip:hover,
+.chip.on {
+  background: rgba(255, 222, 147, 0.2);
+  border-color: var(--gold);
+  color: #fffbef;
+}
+.tpCategory {
+  margin-top: 8px;
+}
+.tpCategory h4 {
+  margin: 0 0 5px;
+  font: italic 13px var(--display);
+  color: rgba(255, 240, 198, 0.9);
+}
+.tpGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 6px;
+}
+.tpBtn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 222, 147, 0.28);
+  background: rgba(14, 34, 42, 0.64);
+  color: #fff6dc;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tpBtn:hover {
+  border-color: var(--gold);
+  background: rgba(34, 79, 92, 0.72);
+  transform: translateY(-1px);
+}
+#cheatMenu .primary {
+  margin-top: 16px;
+}
+#openCheats kbd {
+  padding: 1px 5px;
+  margin-left: 5px;
+  font-size: 11px;
+  color: var(--gold);
+  box-shadow: none;
 }
 
 /* Desktop Live 2D Minimap replacing bottom-left circular action icons */

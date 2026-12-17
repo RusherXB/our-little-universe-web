@@ -4,8 +4,8 @@ import { createGame } from './game.js'
 import { createSound } from './sound.js'
 import { drawMap, drawMinimap, shardAt } from './map.js'
 import { createHUD } from './hud.js'
-import { bindLook, readLookSettings } from './look.js'
-import { REGIONS, MAP_HALF } from './island.js'
+import { bindLook, readLookSettings, createCtrlTap } from './look.js'
+import { REGIONS, MAP_HALF, TELEPORT_SPOTS } from './island.js'
 
 const $ = (id) => document.getElementById(id)
 const { sin, cos, PI, max, min, hypot } = Math
@@ -94,10 +94,12 @@ try {
 const settings = readLookSettings(storage)
 const canOrbit = () => mode === 'play' && !panel && !aerial && !cursorUnlocked
 const endLook = bindLook(canvas, view, settings, canOrbit)
+const ctrlTap = createCtrlTap()
 function syncCursorUI() {
   const playingClean = mode === 'play' && !panel && !aerial
   document.body.dataset.cursor = playingClean ? (cursorUnlocked ? 'free' : 'locked') : 'free'
   $('cursorHint').hidden = !(playingClean && cursorUnlocked)
+  $('flyHint').hidden = !(playingClean && game.motor.flyMode)
 }
 function setCursorUnlocked(unlocked, tryLock = true) {
   cursorUnlocked = Boolean(unlocked)
@@ -111,6 +113,7 @@ function setCursorUnlocked(unlocked, tryLock = true) {
 }
 function release() {
   keys.clear()
+  ctrlTap.reset()
   jump = heldJump = false
   stickX = stickY = 0
   endLook()
@@ -127,7 +130,8 @@ function readInput() {
     tilt: lockCam ? 0 : press('KeyX') - press('KeyZ'),
     jump,
     glide: heldJump || keys.has('Space'),
-    fast: press('ShiftLeft', 'ShiftRight') || hypot(stickX, stickY) > 0.91
+    flyDown: press('ShiftLeft', 'ShiftRight', 'KeyC'),
+    fast: !game.motor.flyMode && (press('ShiftLeft', 'ShiftRight') || hypot(stickX, stickY) > 0.91)
   }
   jump = false
   return input
@@ -247,13 +251,14 @@ function openPanel(next) {
   if (next && aerial) setAerial(false, false)
   release()
   sound.setPaused(mode === 'title' || (next !== '' && next !== 'win'))
-  backToPause = panel === 'pauseMenu' && next === 'instructions'
+  backToPause = panel === 'pauseMenu' && (next === 'instructions' || next === 'cheatMenu')
   if (next) document.body.classList.remove('clean')
   panel = next
   $('sheet').hidden = !panel
-  for (const name of ['instructions', 'pauseMenu', 'atlas', 'win']) $(name).hidden = name !== panel
+  for (const name of ['instructions', 'pauseMenu', 'cheatMenu', 'atlas', 'win']) $(name).hidden = name !== panel
   if (panel === 'atlas') refreshMap()
   if (panel === 'pauseMenu') $('toLookout').hidden = !game.restored || game.onLookout
+  if (panel === 'cheatMenu') syncCheatUI()
   if (panel !== 'win') $('sheet').classList.remove('waiting')
   for (const node of [$('tools'), $('title'), $('how'), $('hud')]) node.inert = !!panel
   if (panel) {
@@ -434,6 +439,81 @@ bind('resetAudio', () => {
   }
 })
 bind('pause', () => openPanel('pauseMenu'))
+bind('openCheats', () => openPanel('cheatMenu'))
+bind('closeCheats', closePanel)
+function syncCheatUI() {
+  const flyOn = Boolean(game.motor.flyMode)
+  $('cheatFly').textContent = flyOn ? 'Fly Mode · On' : 'Fly Mode · Off'
+  $('cheatFly').setAttribute('aria-pressed', String(flyOn))
+  const spd = Number(game.motor.speedMult || 1)
+  $('cheatSpeed').value = String(spd)
+  $('cheatSpeedValue').textContent = spd.toFixed(spd % 1 ? 2 : 1) + '×'
+  for (const chip of document.querySelectorAll('#speedPresets .chip')) {
+    chip.classList.toggle('on', Math.abs(Number(chip.dataset.speed) - spd) < 0.05)
+  }
+  syncCursorUI()
+}
+function setSpeedMultiplier(val) {
+  game.motor.speedMult = clamp(Number(val) || 1, 1, 5)
+  syncCheatUI()
+}
+function toggleFlyMode() {
+  const next = game.motor.setFlyMode(!game.motor.flyMode)
+  syncCheatUI()
+  if (mode === 'play' && !panel) tip(next ? 'Fly Mode enabled' : 'Fly Mode disabled', 1.8)
+}
+bind('cheatFly', toggleFlyMode)
+$('cheatSpeed').addEventListener('input', (e) => setSpeedMultiplier(e.target.value))
+for (const chip of document.querySelectorAll('#speedPresets .chip')) {
+  chip.addEventListener('click', (e) => {
+    e.currentTarget.blur()
+    sound.select()
+    setSpeedMultiplier(chip.dataset.speed)
+  })
+}
+for (const tBtn of document.querySelectorAll('#cheatMenu [data-time]')) {
+  tBtn.addEventListener('click', (e) => {
+    e.currentTarget.blur()
+    sound.select()
+    const label = game.setTimePreset(Number(tBtn.dataset.time))
+    tip(label, 1.8)
+  })
+}
+// Build categorized teleport destination grid once
+const tpContainer = $('teleportList')
+const groupedSpots = new Map()
+for (const spot of TELEPORT_SPOTS) {
+  if (!groupedSpots.has(spot.category)) groupedSpots.set(spot.category, [])
+  groupedSpots.get(spot.category).push(spot)
+}
+for (const [cat, list] of groupedSpots) {
+  const block = document.createElement('div')
+  block.className = 'tpCategory'
+  const h = document.createElement('h4')
+  h.textContent = cat
+  const grid = document.createElement('div')
+  grid.className = 'tpGrid'
+  for (const spot of list) {
+    const btn = document.createElement('button')
+    btn.className = 'tpBtn'
+    btn.textContent = spot.name
+    btn.title = `Teleport to ${spot.name}`
+    btn.addEventListener('click', (e) => {
+      e.currentTarget.blur()
+      sound.select()
+      fadeScene()
+      game.teleportTo(spot.x, spot.z, spot.yaw)
+      redraw = true
+      backToPause = false
+      openPanel('')
+      tip(spot.name, 2.2)
+    })
+    grid.append(btn)
+  }
+  block.append(h, grid)
+  tpContainer.append(block)
+}
+syncCheatUI()
 bind('mapButton', () => openPanel('atlas'))
 bind('minimapWrap', () => {
   if (mode === 'play' && !panel && !aerial) openPanel('atlas')
@@ -510,22 +590,26 @@ aerialOverlay.addEventListener(
     if (!aerial || e.ctrlKey) return
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1)
-    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.14, 105, 480)
+    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.16, 120, 620)
   },
   { passive: false }
 )
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey) return
   const k = e.code
-  if (k === 'AltLeft' || k === 'AltRight') {
-    if (mode === 'play') e.preventDefault()
-    if (!e.repeat && mode === 'play' && !panel && !aerial) {
-      setCursorUnlocked(!cursorUnlocked, true)
-    }
+  ctrlTap.onKeyDown(k, e.repeat)
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (!e.repeat && (k === 'F1' || k === 'Backquote') && mode === 'play') {
+    e.preventDefault()
+    if (panel === 'cheatMenu') closePanel()
+    else openPanel('cheatMenu')
     return
   }
-  if (e.altKey) return
+  if (panel === 'cheatMenu' && !e.repeat && k === 'KeyF') {
+    e.preventDefault()
+    toggleFlyMode()
+    return
+  }
   if (k === 'Escape') {
     e.preventDefault()
     if (e.repeat) return
@@ -540,7 +624,10 @@ window.addEventListener('keydown', (e) => {
     setAerial(!aerial)
     return
   }
-  if (!e.repeat && k === 'KeyF') fullscreen()
+  if (!e.repeat && k === 'KeyF') {
+    if (game.motor.flyMode) toggleFlyMode()
+    else fullscreen()
+  }
   if (!e.repeat && k === 'KeyH' && mode !== 'won')
     return panel === 'instructions' ? closePanel() : openPanel('instructions')
   if (k === 'Tab' && mode === 'play' && (!panel || panel === 'atlas')) {
@@ -553,7 +640,7 @@ window.addEventListener('keydown', (e) => {
   if (
     !e.repeat &&
     k === 'Enter' &&
-    (panel === 'pauseMenu' || panel === 'instructions') &&
+    (panel === 'pauseMenu' || panel === 'instructions' || panel === 'cheatMenu') &&
     e.target.tagName !== 'INPUT'
   ) {
     e.preventDefault()
@@ -604,8 +691,8 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat) keys.add(k)
 })
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'AltLeft' || e.code === 'AltRight') {
-    if (mode === 'play') e.preventDefault()
+  if (ctrlTap.onKeyUp(e.code) && mode === 'play' && !panel && !aerial) {
+    setCursorUnlocked(!cursorUnlocked, true)
   }
   keys.delete(e.code)
 })

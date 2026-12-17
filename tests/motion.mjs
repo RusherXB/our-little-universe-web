@@ -187,3 +187,58 @@ test('turning immediately after Play keeps the traveler on screen through the tr
     assert.ok(p.y > height(p.x, p.z) + 0.19)
   }
 })
+
+test('solid bridge parapet colliders clamp lateral movement and prevent walking off edges', () => {
+  const spec = { ax: 0, az: 0, bx: 20, bz: 0, width: 3.5, archRise: 1.8 }
+  const bridgeWall = {
+    x: 10,
+    z: 0,
+    r: 0,
+    bridgeSpec: {
+      ax: 0,
+      az: 0,
+      bx: 20,
+      bz: 0,
+      span: 20,
+      ux: 1,
+      uz: 0,
+      vx: 0,
+      vz: -1,
+      innerHalfW: spec.width * 0.5 - 0.31,
+      outerHalfW: spec.width * 0.5 + 0.06,
+      startY: 2.025,
+      endY: 2.025,
+      archRise: spec.archRise,
+      parapetColH: 1.25
+    }
+  }
+  const deckH = (x, z) => {
+    const t = Math.max(0, Math.min(1, x / 20))
+    return Math.abs(z) <= spec.width * 0.5 ? 2.025 + spec.archRise * 4 * t * (1 - t) : -2
+  }
+  const m = createMotor(deckH, [bridgeWall])
+  m.reset(10, 0)
+  // Attempt to run sideways straight into and through the parapet wall (yaw = PI/2 drives +X, side=-1 drives +Z or -Z)
+  for (let i = 0; i < 90; i++) m.advance(1 / 60, { forward: 0, side: 1, fast: true }, Math.PI / 2)
+  assert.ok(Math.abs(m.position.z) <= bridgeWall.bridgeSpec.innerHalfW - 0.26, `clamped z=${m.position.z}`)
+  assert.ok(m.position.y > 3.5, `player stayed on bridge arch deck instead of falling, y=${m.position.y}`)
+})
+
+test('speed multiplier and fly mode scale movement and control vertical flight cleanly', () => {
+  const m = createMotor(() => 2, [])
+  m.reset(0, 0)
+  m.speedMult = 3
+  for (let i = 0; i < 60; i++) m.advance(1 / 60, { forward: 1, side: 0, fast: true }, 0)
+  assert.ok(-m.position.z > 20, `expected 3x sprint speed travel > 20m in 1s, got ${-m.position.z}`)
+
+  m.setFlyMode(true)
+  const beforeY = m.position.y
+  for (let i = 0; i < 45; i++) m.advance(1 / 60, { forward: 0, side: 0, glide: true }, 0)
+  assert.ok(m.position.y > beforeY + 3, `expected Space ascent in fly mode, got ${m.position.y}`)
+  const peakY = m.position.y
+  for (let i = 0; i < 30; i++) m.advance(1 / 60, { forward: 0, side: 0, flyDown: true }, 0)
+  assert.ok(m.position.y < peakY - 1.5, 'expected Shift/C descent in fly mode')
+  m.setFlyMode(false)
+  assert.equal(m.vy, 0)
+  assert.equal(m.flyMode, false)
+})

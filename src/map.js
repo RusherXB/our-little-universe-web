@@ -1,11 +1,22 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { trails, MAP_HALF, BRIDGE_SPECS, PIER_SPECS, HIGH_WINDMILL_SITE, COTTAGE_SITES } from './island.js'
+import {
+  trails,
+  MAP_HALF,
+  BRIDGE_SPECS,
+  PIER_SPECS,
+  HIGH_WINDMILL_SITE,
+  COTTAGE_SITES,
+  LANTERN_ISLET_SITE,
+  BLOSSOM_POND,
+  ORCHARD_POND,
+  CAMPFIRE_SITES
+} from './island.js'
 
 const { max, min, abs, sin, cos, PI } = Math
 const size = 720,
   half = size / 2
 export const scale = half / MAP_HALF
-export const MINIMAP_CROP = 288
+export const MINIMAP_CROP = 224
 export const pixel = (x) => half + x * scale
 export const worldCoord = (u) => (u - half) / scale
 const mix = (a, b, t) => a + (b - a) * t
@@ -220,6 +231,20 @@ function frame(c) {
 function structures(c) {
   c.save()
   c.lineCap = 'round'
+  // Highland freshwater ponds
+  for (const pond of [BLOSSOM_POND, ORCHARD_POND]) {
+    c.beginPath()
+    c.ellipse(pixel(pond.x), pixel(pond.z), pond.rx * scale, pond.rz * scale, 0, 0, PI * 2)
+    c.fillStyle = '#3898a1'
+    c.fill()
+    c.lineWidth = 1.4
+    c.strokeStyle = '#ffecbc'
+    c.stroke()
+  }
+  // Seaside boardwalk & Lantern Islet pavilion
+  c.fillStyle = '#99603b'
+  c.fillRect(pixel(84), pixel(66.5), (128 - 84) * scale, 4 * scale)
+  circle(c, pixel(LANTERN_ISLET_SITE.x), pixel(LANTERN_ISLET_SITE.z), 5.6, '#d95b38', '#223d42', 1.8)
   // Wooden piers
   for (const p of PIER_SPECS) {
     c.strokeStyle = '#6f422d'
@@ -232,7 +257,7 @@ function structures(c) {
     c.lineWidth = 3
     c.stroke()
   }
-  // Twin stone bridges
+  // Arched stone bridges
   for (const b of BRIDGE_SPECS) {
     c.strokeStyle = '#243e42'
     c.lineWidth = 8.5
@@ -243,6 +268,10 @@ function structures(c) {
     c.strokeStyle = '#f3dfba'
     c.lineWidth = 4.5
     c.stroke()
+  }
+  // Campfire hearths
+  for (const camp of CAMPFIRE_SITES) {
+    circle(c, pixel(camp.x), pixel(camp.z), 4.2, '#ffb648', '#52291f', 1.5)
   }
   // Windmill markers at Windmill Ridge & High Windmill Plateau
   for (const [wx, wz] of [
@@ -393,18 +422,23 @@ function labels(c) {
   c.lineJoin = 'round'
   c.lineWidth = 4.5
   const names = [
-    ['Sunward Hill', 11, 66, false, true],
+    ['Sunward Hill', 11, 68, false, true],
     ['Shell Beach', -56, 72, true, false],
-    ['North Pass', -15, -63, false, false],
-    ['Dawn Peak', 49, -62, false, false],
-    ['East Haven', 96, 17, true, true],
+    ['North Pass', -20, -68, false, false],
+    ['Dawn Peak', 52, -62, false, false],
+    ['East Haven', 98, 17, true, true],
     ['Foxglove', 43, 45, false, false],
     ['Gull Point', -10, 0, true, false],
-    ['Lighthouse', 52, -18, false, true],
-    ['Windmill Ridge', -48, -68, false, true],
-    ['Whispering Birch Grove', -94, -108, false, true],
-    ['Starlight Lagoon', 105, 139, true, true],
-    ['Misty Crag Overlook', -126, 56, false, true]
+    ['Lighthouse', 59, -18, false, true],
+    ['Windmill Ridge', -50, -68, false, true],
+    ['Whispering Birch Grove', -102, -104, false, true],
+    ['Starlight Lagoon', 106, 162, true, true],
+    ['Lantern Islet', 106, 86, true, false],
+    ['Misty Crag Overlook', -132, 48, false, true],
+    ['Blossom Terrace', 162, -62, false, true],
+    ['Sunlit Orchard', 44, -142, false, true],
+    ['Pinecrest Camp', -68, -172, false, true],
+    ['Emerald Tidepool', -124, 152, true, true]
   ]
   for (const [text, wx, wz, water, major] of names) {
     c.font = major ? 'italic bold 16px Georgia, serif' : 'italic 14px Georgia, serif'

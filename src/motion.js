@@ -10,25 +10,87 @@ export const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 // keep collision and jump timing consistent on slower devices.
 export function createMotor(height, obstacles) {
   const p = new Vector3()
-  const m = { position: p, reset, advance }
+  const m = { position: p, reset, advance, speedMult: 1, flyMode: false, flying: false, setFlyMode }
   let vx, vz, grace, queued
+  function setFlyMode(enabled) {
+    const next = Boolean(enabled)
+    if (m.flyMode === next) return m.flyMode
+    m.flyMode = next
+    m.flying = next
+    if (next) {
+      m.gliding = false
+      m.swimming = false
+      m.grounded = false
+      m.vy = 0
+    } else {
+      // Disabling Fly Mode resets vertical speed cleanly so landing feels soft and safe.
+      m.vy = 0
+    }
+    return m.flyMode
+  }
   function reset(x = 8, z = 49, level = -Infinity) {
     const floor = height(x, z, level)
     p.set(x, max(-1.25, floor), z)
     vx = vz = queued = 0
     grace = 0.12
     const swimming = floor <= -1.25
-    Object.assign(m, { heading: 0, speed: 0, vy: 0, grounded: !swimming, swimming, gliding: false })
+    Object.assign(m, {
+      heading: 0,
+      speed: 0,
+      vy: 0,
+      grounded: !swimming,
+      swimming,
+      gliding: false,
+      flying: m.flyMode
+    })
   }
   function advance(dt, input, yaw) {
     let jumped = false,
       landed = false,
       opened = false
+    const mult = clamp(m.speedMult || 1, 0.5, 8)
     if (input.jump) queued = 0.16
     if (input.coast) queued = 0
     const count = Math.ceil(dt * 100)
     for (let i = 0; i < count; i++) {
       const delta = dt / count
+      const flyActive = Boolean(m.flyMode && !input.coast)
+      m.flying = flyActive
+      if (flyActive) {
+        m.gliding = false
+        m.swimming = false
+        m.grounded = false
+        const flySpeed = (input.fast ? 16.5 : 10.5) * mult
+        const forward = input.forward || 0
+        const side = clamp(input.side || 0, -1, 1)
+        const scale = flySpeed / max(1, hypot(forward, side))
+        const dx = (sin(yaw) * forward + cos(yaw) * side) * scale
+        const dz = (-cos(yaw) * forward + sin(yaw) * side) * scale
+        const climbInput = (input.glide ? 1 : 0) - (input.flyDown ? 1 : 0)
+        const targetVy = climbInput * (input.fast ? 14 : 9.5) * mult
+        vx = damp(vx, dx, 11, delta)
+        vz = damp(vz, dz, 11, delta)
+        m.vy = damp(m.vy, targetVy, 12, delta)
+        if (hypot(dx, dz) > 0.01) {
+          m.heading += wrap(Math.atan2(dx, -dz) - m.heading) * (1 - Math.exp(-16 * delta))
+        }
+        let x = clamp(p.x + delta * vx, -SWIM_BOUND, SWIM_BOUND)
+        let z = clamp(p.z + delta * vz, -SWIM_BOUND, SWIM_BOUND)
+        const bounds = max(1, hypot(x, z) / SWIM_BOUND)
+        x /= bounds
+        z /= bounds
+        const ground = max(height(x, z, p.y), -1.25)
+        let y = p.y + delta * m.vy
+        if (y <= ground) {
+          y = ground
+          if (m.vy < 0) m.vy = 0
+        }
+        y = min(y, 165)
+        p.set(x, y, z)
+        m.speed = hypot(vx, vz)
+        continue
+      }
+
       const deploy = input.glide && !m.swimming && !m.grounded && m.vy < -0.52
       if (deploy && !m.gliding && p.y - max(height(p.x, p.z, p.y), -1.25) > 0.83) {
         m.gliding = true
@@ -38,14 +100,12 @@ export function createMotor(height, obstacles) {
       // With the sail open, look to steer. A/D bank either side of that
       // course, even with W released. S flares the sail for a short landing.
       const brake = m.gliding ? clamp(-input.forward, 0, 1) : 0
-      const cruise = input.fast ? 11.8 : 8.2
+      const cruise = (input.fast ? 11.8 : 8.2) * mult
       const maxSpeed = m.swimming
-        ? 3.9
+        ? 3.9 * mult
         : m.gliding
-          ? MathUtils.lerp(cruise, 1.65, brake)
-          : input.fast
-            ? 9
-            : 5.2
+          ? MathUtils.lerp(cruise, 1.65 * mult, brake)
+          : (input.fast ? 9 : 5.2) * mult
       const forward = m.gliding ? 1 : input.forward
       const side = clamp(input.side, -1, 1)
       const scale = maxSpeed / max(1, hypot(forward, side))
@@ -82,6 +142,46 @@ export function createMotor(height, obstacles) {
         z = p.z + delta * vz
       let support = -Infinity
       for (const o of obstacles) {
+        if (o.bridgeSpec) {
+          const b = o.bridgeSpec
+          const span = b.span
+          const rx = x - b.ax,
+            rz = z - b.az
+          const u = rx * b.ux + rz * b.uz
+          if (u < -0.22 || u > span + 0.22) continue
+          const v = rx * b.vx + rz * b.vz
+          const t = clamp(u / span, 0, 1)
+          const deckY = b.startY + (b.endY - b.startY) * t + b.archRise * 4 * t * (1 - t)
+          // Parapet walls occupy [innerHalfW .. outerHalfW] along both edges up to deckY + parapetTop.
+          if (p.y < deckY - 0.55 || p.y > deckY + b.parapetColH) continue
+          const innerLimit = b.innerHalfW - 0.27
+          const outerLimit = b.outerHalfW + 0.27
+          const absV = Math.abs(v)
+          if (absV <= b.innerHalfW + 0.2) {
+            if (absV > innerLimit) {
+              const clampedV = Math.sign(v || 1) * innerLimit
+              const dv = clampedV - v
+              x += b.vx * dv
+              z += b.vz * dv
+              const vVel = vx * b.vx + vz * b.vz
+              if (vVel * v > 0) {
+                vx -= b.vx * vVel
+                vz -= b.vz * vVel
+              }
+            }
+          } else if (absV < outerLimit) {
+            const pushedV = Math.sign(v) * outerLimit
+            const dv = pushedV - v
+            x += b.vx * dv
+            z += b.vz * dv
+            const vVel = vx * b.vx + vz * b.vz
+            if (vVel * v < 0) {
+              vx -= b.vx * vVel
+              vz -= b.vz * vVel
+            }
+          }
+          continue
+        }
         const a = x - o.x,
           b = z - o.z
         let r = o.r + 0.27
@@ -147,7 +247,7 @@ export function createView(camera, height, obstacles) {
     yaw: 0.042,
     pitch: 0.175,
     zoom: 6.1,
-    aerial: { active: false, blend: 0, panX: 0, panZ: -2, zoom: 355 },
+    aerial: { active: false, blend: 0, panX: 0, panZ: -2, zoom: 485 },
     reset,
     update
   }
@@ -173,7 +273,7 @@ export function createView(camera, height, obstacles) {
     v.aerial.blend = 0
     v.aerial.panX = 0
     v.aerial.panZ = -2
-    v.aerial.zoom = 355
+    v.aerial.zoom = 485
     smoothY = point.y
     v.yaw = yaw
     v.pitch = pitch

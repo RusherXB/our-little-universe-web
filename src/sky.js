@@ -152,7 +152,7 @@ function makeArchipelago(uniforms) {
     for (let i = 0; i <= 720; i++) {
       const angle = (i / 720) * TAU,
         a = angle + layer * 2.85
-      const r = 420 + 210 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
+      const r = 490 + 220 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
       const y =
         (14 +
           Math.sin(7 * a) * 17 +
@@ -207,7 +207,7 @@ function makeArchipelago(uniforms) {
       varying vec3 vPos,vNormal;
       void main() {
         vec3 d = vPos-cameraPosition;
-        float haze = smoothstep(320.,1150.,length(d));
+        float haze = smoothstep(380.,1320.,length(d));
         float sunward = pow(max(dot(normalize(d),solar),0.),5.);
         float light = abs(dot(normalize(vNormal),solar));
         vec3 base = mix(vec3(.032,.052,.129),mix(vec3(.245,.406,.568),vec3(.352,.288,.445),dusk),day);
@@ -375,12 +375,12 @@ export function createSky(scene, renderer, camera, height) {
   const sun = new THREE.DirectionalLight()
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -82, right: 82, top: 82, bottom: -82, near: 1, far: 300 })
+  Object.assign(sun.shadow.camera, { left: -92, right: 92, top: 92, bottom: -92, near: 1, far: 340 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.0002
-  sun.shadow.normalBias = 0.036
+  sun.shadow.bias = -0.00045
+  sun.shadow.normalBias = 0.055
   sun.shadow.radius = 2
-  scene.fog = new THREE.FogExp2(0xffd1a9, 0.00145)
+  scene.fog = new THREE.FogExp2(0xffd1a9, 0.00118)
   scene.add(sky, hills, sea, hemi, sun, sun.target)
   const sunColor = color(0xffcd81),
     skyColor = color(0xdedcff)
@@ -388,7 +388,7 @@ export function createSky(scene, renderer, camera, height) {
     groundColor = color(0xeaac99)
   function update(time, phase, playerPosition, aerial = 0) {
     uniforms.aerial.value = aerial
-    scene.fog.density = lerp(0.00145, 0.00022, aerial)
+    scene.fog.density = lerp(0.00118, 0.00018, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value

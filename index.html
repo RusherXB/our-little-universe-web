@@ -85,15 +85,16 @@
       <button id="clock" aria-label="Change time" title="Change time (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
       <button id="help" aria-label="How to play" title="How to play (H)"><svg><use href="#guide"/></svg></button>
     </div>
-    <button id="minimapWrap" aria-label="Open full map" title="Live Minimap · Hold or press Alt for cursor · Click or Tab for full map">
+    <button id="minimapWrap" aria-label="Open full map" title="Live Minimap · Tap Ctrl for cursor · Click or Tab for full map">
       <canvas id="minimap" width="220" height="220"></canvas>
       <span class="minimapNorth" aria-hidden="true">N</span>
       <span class="minimapFooter" aria-hidden="true"><kbd>Tab</kbd> Map · <kbd>M</kbd> 3D</span>
     </button>
-    <div id="cursorHint" hidden><kbd>Alt</kbd> Cursor unlocked · Camera locked</div>
+    <div id="cursorHint" hidden><kbd>Ctrl</kbd> Cursor unlocked · Camera locked</div>
+    <div id="flyHint" hidden><kbd>Fly</kbd> Space Up · C / Shift Down · <kbd>F1</kbd> Menu</div>
     <div id="tip" role="status"></div>
     <div id="primer">
-      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Alt</kbd> Cursor</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
+      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Ctrl</kbd> Cursor</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>F1</kbd> Cheat Menu</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
     </div>
     <div id="cue" hidden></div>
     <div id="joystick"><div></div></div>
@@ -169,8 +170,47 @@
           </div>
         </div>
         <button id="toLookout" hidden>Visit the lighthouse lookout</button>
+        <button id="openCheats">Explorer &amp; Cheat Menu <kbd>F1</kbd></button>
         <button id="toHill">Return to Sunward Hill</button>
         <button id="home">Title screen</button>
+      </div>
+      <div id="cheatMenu" hidden>
+        <h2 id="cheatMenuTitle">Explorer Menu</h2>
+        <div class="panel-status">Teleport · Speed · Flight · Lighting</div>
+        <div class="cheatSection">
+          <div class="cheatRowBetween">
+            <span class="cheatLabel">Free Flight Mode</span>
+            <button id="cheatFly" class="cheatToggle" aria-pressed="false">Fly Mode · Off</button>
+          </div>
+          <p class="cheatNote">When enabled: <kbd>W A S D</kbd> Move · <kbd>Space</kbd> Ascend · <kbd>Shift</kbd> / <kbd>C</kbd> Descend · <kbd>F</kbd> Toggle</p>
+        </div>
+        <div class="cheatSection">
+          <div class="sliderRow">
+            <label for="cheatSpeed" class="cheatLabel">Run &amp; Flight Speed</label>
+            <output for="cheatSpeed" id="cheatSpeedValue">1.0×</output>
+          </div>
+          <input type="range" id="cheatSpeed" min="1" max="5" step="0.25" value="1">
+          <div class="chipRow" id="speedPresets">
+            <button data-speed="1" class="chip on">1×</button>
+            <button data-speed="2" class="chip">2×</button>
+            <button data-speed="3" class="chip">3×</button>
+            <button data-speed="5" class="chip">5×</button>
+          </div>
+        </div>
+        <div class="cheatSection">
+          <div class="cheatLabel">Time of Day</div>
+          <div class="chipRow">
+            <button data-time="2" class="chip">Dawn</button>
+            <button data-time="3" class="chip">Midday</button>
+            <button data-time="0" class="chip">Golden Hour</button>
+            <button data-time="1" class="chip">Night</button>
+          </div>
+        </div>
+        <div class="cheatSection">
+          <div class="cheatLabel">Teleport Destinations</div>
+          <div id="teleportList"></div>
+        </div>
+        <button class="primary" id="closeCheats"><span>Back to Game</span></button>
       </div>
       <div id="instructions" hidden>
         <h2 id="instructionsTitle">How to play</h2>
@@ -194,7 +234,7 @@
             <h3>Camera</h3>
             <dl>
               <dt>Look around</dt><dd>Move mouse (auto lock)</dd>
-              <dt>Cursor lock / unlock</dt><dd><kbd>Alt</kbd></dd>
+              <dt>Cursor lock / unlock</dt><dd><kbd>Ctrl</kbd></dd>
               <dt>Turn</dt><dd><kbd>Q</kbd> <kbd>E</kbd></dd>
               <dt>Tilt</dt><dd><kbd>Z</kbd> <kbd>X</kbd></dd>
               <dt>Recenter</dt><dd><kbd>R</kbd></dd>
@@ -205,7 +245,7 @@
           </div>
         </div>
         <div class="shortcuts">
-          <span><kbd>Alt</kbd> Cursor</span><span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
+          <span><kbd>Ctrl</kbd> Cursor</span><span><kbd>F1</kbd> Cheat Menu</span><span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
           <span><kbd>H</kbd> Help</span><span><kbd>Esc</kbd> Pause</span>
         </div>
         <button class="primary" id="understood"><span>Got it</span></button>

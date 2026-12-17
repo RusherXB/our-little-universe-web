@@ -1,5 +1,6 @@
 // Procedural Web Audio synthesizer: physically shaped ocean waves, resonant
 // liquid water bubbles, anti-masking EQ, dynamic music ducking, and 6-bus mixer.
+import { CAMPFIRE_SITES } from './island.js'
 const { sin, cos, min, max, pow, random, PI } = Math
 const hz = (key) => 440 * 2 ** ((key - 69) / 12)
 const clamp01 = (v) => min(1, max(0, v))
@@ -160,7 +161,8 @@ export function createSound() {
     duckUntil = 0
   let lastUpdate = -1,
     lastLanding = 0,
-    stride = 0
+    stride = 0,
+    nextCrackle = 0
 
   function ramp(param, value, tau, now = ctx?.currentTime ?? 0) {
     param.cancelScheduledValues?.(now)
@@ -627,6 +629,23 @@ export function createSound() {
     if (ctx && !muted) bell(81, ctx.currentTime, 0.065, 0.52)
   }
 
+  // Gentle crackling ember pops only when near campfire hearths.
+  function hearthCrackle(now, position) {
+    if (!position || now < nextCrackle) return
+    let near = 0
+    for (const c of CAMPFIRE_SITES) {
+      const d = Math.hypot(position.x - c.x, position.z - c.z)
+      if (d < 14) near = max(near, 1 - smoothstep(d, 2.5, 14))
+    }
+    if (near <= 0.02) return
+    nextCrackle = now + 0.14 + random() * 0.36
+    const side = (random() - 0.5) * 0.45
+    const popFreq = 920 + random() * 720
+    const len = 0.025 + random() * 0.032
+    const dest = pan(sfxBus, side)
+    hiss(filter(envelope(dest, now, 0.002, len, 0.052 * near), 'bandpass', popFreq, 3.2), now, len, pinkNoise)
+  }
+
   function update(time, daylight, motor, yaw, shard, footing, heightFn) {
     if (!ctx || muted || paused) return
     const now = ctx.currentTime
@@ -663,6 +682,7 @@ export function createSound() {
       }
 
       if (motor && speed > 0.8) shimmer(now, position, yaw, shard)
+      if (motor) hearthCrackle(now, position)
       music(now, daylight)
       if (motor) birds(now, daylight)
     }

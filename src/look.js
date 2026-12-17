@@ -249,3 +249,29 @@ export function bindLook(canvas, view, settings, canOrbit) {
   )
   return end
 }
+
+// Tracks standalone Ctrl taps without interfering with browser combos (Ctrl+R, Ctrl+W, Ctrl+Tab, etc.).
+export function createCtrlTap() {
+  let armed = false
+  return {
+    onKeyDown(code, repeat = false) {
+      if (code === 'ControlLeft' || code === 'ControlRight') {
+        if (!repeat) armed = true
+        return false
+      }
+      armed = false
+      return false
+    },
+    onKeyUp(code) {
+      if (code === 'ControlLeft' || code === 'ControlRight') {
+        const fired = armed
+        armed = false
+        return fired
+      }
+      return false
+    },
+    reset() {
+      armed = false
+    }
+  }
+}

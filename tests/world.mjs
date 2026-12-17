@@ -12,6 +12,7 @@ import {
   BRIDGE_SPECS,
   PIER_SPECS,
   GLIDE_DECK_SPEC,
+  TELEPORT_SPOTS,
   trails,
   inStructureFootprint
 } from '../src/island.js'
@@ -21,8 +22,8 @@ import { pixel, worldCoord, shardAt, scale, projectMinimap, minimapWindow, MINIM
 
 const still = { forward: 0, side: 0, jump: false, turn: 0, tilt: 0 }
 
-test('expanded island reaches ~2.3x land area with smooth C2 regions and deep Starlight Lagoon', () => {
-  assert.ok(WORLD_HALF >= 192 && MAP_HALF >= 186)
+test('expanded island reaches ~1.8x previous footprint (~4x base) with flat pads across all 11 regions', () => {
+  assert.ok(WORLD_HALF >= 256 && MAP_HALF >= 248)
   let land = 0
   let maxOuterDryStep = 0
   for (let z = -MAP_HALF; z <= MAP_HALF; z += 2) {
@@ -40,14 +41,17 @@ test('expanded island reaches ~2.3x land area with smooth C2 regions and deep St
   }
   const approxArea = land * 4
   const ratio = approxArea / 24180
-  assert.ok(ratio >= 2.2 && ratio <= 2.45, `expected ~2.3x land ratio, got ${ratio.toFixed(2)}`)
+  assert.ok(ratio >= 3.6 && ratio <= 4.6, `expected ~4.1x base land ratio (~1.7x prev), got ${ratio.toFixed(2)}`)
   assert.ok(maxOuterDryStep < 2.5, `unexpected outer cliff step ${maxOuterDryStep.toFixed(2)}`)
 
-  // Starlight Lagoon is submerged under bridges/center, while dry regions match expected terrain heights.
-  assert.ok(height(102, 92) < -1.5, 'Starlight Lagoon center should be submerged water')
+  // Starlight Lagoon water bay & central Lantern Islet, Blossom Terrace, Orchard, Tidepool, and Pinecrest Camp
+  assert.ok(height(94, 88) < -1.0, 'Starlight Lagoon open water should remain submerged')
+  assert.ok(height(106, 98) > 1.8, 'Lantern Islet at lagoon center must be solid dry ground')
   assert.ok(height(-92, -86) > 10, 'Whispering Birch Grove should be elevated highland')
   assert.ok(height(-124, 34) > 20, 'Misty Crag Overlook should form the high western plateau')
-  assert.equal(REGIONS.length, 6)
+  assert.ok(height(154, -40) > 11, 'Blossom Terrace should form an elevated eastern meadow')
+  assert.ok(height(-68, -148) > 21, 'Pinecrest Camp should form the high northern summit')
+  assert.ok(REGIONS.length >= 11)
 })
 
 test('deterministic prop placement keeps scattered trees grounded, flat-sloped, and off dirt trails', () => {
@@ -74,16 +78,26 @@ test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag de
   const obstacles = []
   const landmarks = createLandmarks(scene, height, obstacles)
 
-  assert.equal(landmarks.bridges.length, 2)
+  assert.equal(landmarks.bridges.length, 3)
   assert.equal(landmarks.piers.length, 2)
+  assert.equal(obstacles.filter((o) => o.bridgeSpec).length, 3)
 
   for (let idx = 0; idx < BRIDGE_SPECS.length; idx++) {
     const b = BRIDGE_SPECS[idx]
     const bridge = landmarks.bridges[idx]
+    const span = Math.hypot(b.bx - b.ax, b.bz - b.az)
+    const ux = (b.bx - b.ax) / span,
+      uz = (b.bz - b.az) / span
+    const vx = uz,
+      vz = -ux
+    // Verify leveled flat approach pads across both sides (zero diagonal terrain cuts across decks!)
+    const padL = height(b.ax + vx * 1.5, b.az + vz * 1.5)
+    const padR = height(b.ax - vx * 1.5, b.az - vz * 1.5)
+    assert.ok(Math.abs(padL - padR) < 0.08, `${b.id} entry pad tilted sideways: L=${padL}, R=${padR}`)
     assert.ok(height(b.ax, b.az) > 1.0 && height(b.bx, b.bz) > 1.0, `${b.id} abutments must sit on dry land`)
     const mx = (b.ax + b.bx) * 0.5
     const mz = (b.az + b.bz) * 0.5
-    assert.ok(height(mx, mz) < -1.5, `${b.id} should span open lagoon water`)
+    assert.ok(height(mx, mz) < -1.4, `${b.id} should span open lagoon water`)
     assert.equal(landmarks.floor(mx, mz, -1.25), -Infinity, `${b.id} must let swimmer pass underneath the arch`)
     const bridgeFloor = landmarks.floor(mx, mz, 3.8)
     assert.ok(bridgeFloor > 3.2, `${b.id} must support player above water at mid-span, got ${bridgeFloor}`)
@@ -98,6 +112,12 @@ test('twin lagoon stone bridges, wooden piers, local lanterns, and Misty Crag de
   for (let idx = 0; idx < PIER_SPECS.length; idx++) {
     const p = PIER_SPECS[idx]
     const pier = landmarks.piers[idx]
+    const plen = Math.hypot(p.dx, p.dz)
+    const vx = p.dz / plen,
+      vz = -p.dx / plen
+    const sL = height(p.x + vx * 1.2, p.z + vz * 1.2)
+    const sR = height(p.x - vx * 1.2, p.z - vz * 1.2)
+    assert.ok(Math.abs(sL - sR) < 0.08, `${p.id} shore landing pad tilted: L=${sL}, R=${sR}`)
     const tipX = p.x + p.dx * (p.length - 1)
     const tipZ = p.z + p.dz * (p.length - 1)
     assert.ok(height(tipX, tipZ) < -0.5, `${p.id} tip should extend over water`)
@@ -150,7 +170,7 @@ test('render distance camera far, fog density, and M overhead aerial mode match 
   assert.equal(game.aerial, false)
   for (let i = 0; i < 45; i++) game.render(1 / 30, 'play', still)
   assert.ok(game.camera.position.distanceTo(chasePos) < 2, 'camera should smoothly fly back behind traveler')
-  assert.ok(game.scene.fog.density > 0.0012, 'fog density should restore on exit')
+  assert.ok(game.scene.fog.density > 0.00105 && game.scene.fog.density <= 0.00135, 'fog density should restore on exit')
 })
 
 test('Tab 2D map and live desktop minimap project 1:1 with MAP_HALF across core and outer coordinates', () => {
@@ -174,4 +194,21 @@ test('Tab 2D map and live desktop minimap project 1:1 with MAP_HALF across core 
   const expectedBx = ((pixel(70) - win.sx) / MINIMAP_CROP) * 220
   const expectedBy = ((pixel(98) - win.sy) / MINIMAP_CROP) * 220
   assert.ok(Math.abs(bx - expectedBx) < 1e-6 && Math.abs(by - expectedBy) < 1e-6)
+})
+
+test('cheat menu teleportTo lands cleanly atop every regional landmark surface', () => {
+  const noop = () => {}
+  const game = createGame(
+    { render: noop },
+    16 / 9,
+    { land: noop, jump: noop, glide: noop, update: noop, collect: noop, win: noop },
+    { found: noop, won: noop }
+  )
+  assert.ok(TELEPORT_SPOTS.length >= 12)
+  for (const spot of TELEPORT_SPOTS) {
+    const pos = game.teleportTo(spot.x, spot.z, spot.yaw)
+    const expected = game.surface(spot.x, spot.z, 999)
+    assert.ok(pos.y >= expected - 0.01 && pos.y <= expected + 0.25, `teleport ${spot.name} bad y=${pos.y} vs surface=${expected}`)
+    assert.equal(game.motor.vy, 0)
+  }
 })

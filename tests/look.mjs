@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindLook, createLook, lookDelta, readLookSettings, MAX_PITCH } from '../src/look.js'
+import { bindLook, createLook, lookDelta, readLookSettings, MAX_PITCH, createCtrlTap } from '../src/look.js'
 
 const defaults = { invertY: false, sensitivity: 100 }
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`)
@@ -201,4 +201,20 @@ test('context menu is suppressed during active play and wheel zooms chase arm', 
   near(view.zoom, initial)
   assert.ok(!send('wheel', { deltaY: -20, ctrlKey: true }).defaultPrevented)
   near(view.zoom, initial)
+})
+
+test('standalone Ctrl tap toggles cursor lock while Ctrl+Key browser combos are preserved', () => {
+  const tap = createCtrlTap()
+  // Clean single tap toggles on release
+  assert.equal(tap.onKeyDown('ControlLeft', false), false)
+  assert.equal(tap.onKeyDown('ControlLeft', true), false)
+  assert.equal(tap.onKeyUp('ControlLeft'), true)
+  // Second tap with ControlRight also toggles
+  assert.equal(tap.onKeyDown('ControlRight', false), false)
+  assert.equal(tap.onKeyUp('ControlRight'), true)
+  // Browser combo Ctrl+R / Ctrl+W / Ctrl+Tab must NOT toggle cursor
+  assert.equal(tap.onKeyDown('ControlLeft', false), false)
+  assert.equal(tap.onKeyDown('KeyR', false), false)
+  assert.equal(tap.onKeyUp('KeyR'), false)
+  assert.equal(tap.onKeyUp('ControlLeft'), false)
 })

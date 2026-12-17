@@ -192,17 +192,22 @@ function signposts(kit, height, obstacles, scene, texture) {
     [1.7, -51, -1.19],
     [45.2, 26, 0.62],
     [-40.7, 57.1, -0.9],
-    // Whispering Birch Grove, Misty Crag Overlook & Starlight Lagoon path-shoulder lanterns
+    // Whispering Birch Grove, Misty Crag Overlook, Starlight Lagoon, Blossom Terrace, Orchard, Pinecrest & Tidepool
     [-62, -68, -0.52],
     [-92, -79, 0.85],
     [-120, -91, -1.1],
     [-84, 60, -0.22],
     [-132, 46, 0.42],
     [-124, 30, 1.05],
-    [75, 62, 0.94],
-    [129, 66, -0.68],
-    [102, 115, 0.12],
-    [69, 92, -1.15]
+    [82, 69, 0.45],
+    [131, 70, -0.45],
+    [103, 141, 0.12],
+    [118, 95, -0.75],
+    [146, -34, -0.55],
+    [160, -49, 0.82],
+    [35, -104, -0.4],
+    [-58, -145, 0.65],
+    [-96, 118, -0.92]
   ]) {
     const y = height(x, z)
     cyl(wood, 0.093, 0.141, 2.59, x, y + 1.06, z, 8)
@@ -258,6 +263,22 @@ function signposts(kit, height, obstacles, scene, texture) {
   }
 }
 
+// Cozy weathered harbor rowboat with thwart seats and resting oars.
+function rowboat(trim) {
+  const { beam, box, finish } = modelKit()
+  box(wood, 1.25, 0.12, 2.75, 0, -0.1, 0)
+  for (const s of [-1, 1]) {
+    box(trim, 0.11, 0.44, 2.85, s * 0.64, 0.1, 0, 0, 0, s * -0.18)
+    box(warm, 0.12, 0.08, 2.9, s * 0.68, 0.34, 0)
+    // Resting wooden oar tucked inside gunwale
+    beam(warm, 0.032, point(s * 0.46, 0.34, -1.05), point(s * 0.34, 0.2, 1.1), 5)
+  }
+  box(trim, 1.26, 0.44, 0.12, 0, 0.1, -1.38)
+  box(trim, 1.26, 0.44, 0.12, 0, 0.1, 1.38)
+  for (const z of [-0.55, 0.45]) box(warm, 1.16, 0.09, 0.32, 0, 0.24, z)
+  return finish()
+}
+
 export function createCoast(scene, height, obstacles, texture) {
   const kit = modelKit()
   buildFences(kit, height, obstacles)
@@ -267,13 +288,14 @@ export function createCoast(scene, height, obstacles, texture) {
     [-6.7, -1.8, -0.21, 1, 0x9f3d25],
     [-61, 26, 0.36, 0.9, 0x216b79],
     [-176, -12, 1.6, 1.25, 0xb05834],
-    [168, 48, -1.03, 1.35, 0x365371],
-    [66, 144, 0.82, 1.05, 0xbb4227],
-    [105, 154, -0.62, 1.31, 0xc9872d],
-    // Anchored inside Starlight Lagoon & off the NW Birch shore
-    [98, 92, 0.55, 0.95, 0x258583],
-    [110, 90, -0.82, 0.88, 0xd46134],
-    [-148, -154, 0.92, 1.2, 0x365371]
+    [188, 48, -1.03, 1.35, 0x365371],
+    [66, 166, 0.82, 1.05, 0xbb4227],
+    [118, 174, -0.62, 1.31, 0xc9872d],
+    [-156, 146, 0.48, 1.18, 0x216b79],
+    [-152, -168, 0.92, 1.2, 0x365371],
+    // Moored sailboats inside expanded Starlight Lagoon open waters
+    [88, 86, 0.42, 0.86, 0x258583],
+    [122, 85, -0.74, 0.88, 0xd46134]
   ].map(([x, z, angle, scale, color]) => {
     const boat = sailboat(color)
     boat.position.set(x, 0, z)
@@ -287,15 +309,44 @@ export function createCoast(scene, height, obstacles, texture) {
         top: 1
       })
     }
-    return { boat, angle }
+    return { boat, angle, baseY: 0.037 }
   })
+  // Tethered cozy rowboats beside wooden piers & Lantern Islet + gentle surface wake rings
+  const rowboats = [
+    [94.8, 79.5, 0.35, 0x216b79, 89.2, 76.2],
+    [116.2, 79.8, -0.45, 0xc9872d, 121.6, 77.1],
+    [98.5, 108.5, 1.05, 0x9f3d25, 102.2, 104.2],
+    [115.2, 110.2, -0.92, 0x258583, 111.5, 105.0]
+  ]
+  const wakeGeo = new T.RingGeometry(1.45, 1.68, 24).rotateX(-PI / 2)
+  const wakeMat = new T.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.32, side: T.DoubleSide, depthWrite: false })
+  const wakes = []
+  const ropeKit = modelKit()
+  for (const [rx, rz, rAngle, rColor, tx, tz] of rowboats) {
+    const rb = rowboat(rColor)
+    rb.position.set(rx, 0.14, rz)
+    scene.add(rb)
+    boats.push({ boat: rb, angle: rAngle, baseY: 0.14 })
+    obstacles.push({ x: rx, z: rz, r: 0.9, top: 0.8 })
+    ropeKit.beam(rope, 0.022, point(rx, 0.42, rz), point(tx, 1.15, tz), 6)
+    const wake = new T.Mesh(wakeGeo, wakeMat)
+    wake.position.set(rx, 0.04, rz)
+    scene.add(wake)
+    wakes.push(wake)
+  }
+  scene.add(ropeKit.finish())
   return (time, day) => {
     updateLanterns(day)
     let i = 0
-    for (const { boat, angle } of boats) {
+    for (const { boat, angle, baseY } of boats) {
       const t = time + i++ * 733
-      boat.position.y = 0.037 + 0.061 * sin(t * 1.74)
+      boat.position.y = baseY + 0.061 * sin(t * 1.74)
       boat.rotation.set(0.067 * sin(t * 1.24), angle + 0.042 * sin(t * 0.47), 0.034 * cos(t * 1.53), 'YXZ')
+    }
+    for (let k = 0; k < wakes.length; k++) {
+      const p = ((time * 0.48 + k * 0.27) % 1)
+      wakes[k].scale.setScalar(0.75 + p * 0.65)
+      wakeMat.opacity = 0.28 * (0.4 + 0.6 * day)
     }
   }
 }
