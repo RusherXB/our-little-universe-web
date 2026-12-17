@@ -1268,6 +1268,50 @@ body[data-aerial='1'] #hud {
   font: 26px/1.1 var(--display);
   color: var(--paper);
 }
+.mapTpPill {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 40, 49, 0.85);
+  border: 1px solid rgba(255, 222, 147, 0.48);
+  color: #fff5d9;
+  font: 500 12px/1.2 var(--sans);
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 12px rgba(8, 18, 25, 0.34);
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.mapTpPill:hover {
+  border-color: var(--gold);
+  background: rgba(25, 62, 74, 0.94);
+}
+.mapTpPill[aria-pressed='true'] {
+  background: linear-gradient(135deg, #ffe08a, #f2b752);
+  border-color: #fff2c2;
+  color: #16303b;
+  font-weight: 600;
+}
+.atlasBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#atlasTpHint {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+body[data-click-tp='1'] #map,
+body[data-click-tp='1'] #aerialOverlay:not(.dragging),
+body[data-click-tp='1'] #minimapWrap {
+  cursor: crosshair;
+}
 #aerialLabels {
   position: absolute;
   inset: 0;

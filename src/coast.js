@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { modelKit, glow } from './beacon.js'
 import { tagScenery } from './visibility.js'
+import { spawnPropInstances, spawnPropGroup } from './propsLoader.js'
+import { MOORING_POSTS } from './island.js'
 
 const { sin, cos, PI, hypot } = Math
 const point = (x, y, z) => new T.Vector3(x, y, z)
@@ -263,20 +265,20 @@ function signposts(kit, height, obstacles, scene, texture) {
   }
 }
 
-// Cozy weathered harbor rowboat with thwart seats and resting oars.
-function rowboat(trim) {
-  const { beam, box, finish } = modelKit()
-  box(wood, 1.25, 0.12, 2.75, 0, -0.1, 0)
-  for (const s of [-1, 1]) {
-    box(trim, 0.11, 0.44, 2.85, s * 0.64, 0.1, 0, 0, 0, s * -0.18)
-    box(warm, 0.12, 0.08, 2.9, s * 0.68, 0.34, 0)
-    // Resting wooden oar tucked inside gunwale
-    beam(warm, 0.032, point(s * 0.46, 0.34, -1.05), point(s * 0.34, 0.2, 1.1), 5)
-  }
-  box(trim, 1.26, 0.44, 0.12, 0, 0.1, -1.38)
-  box(trim, 1.26, 0.44, 0.12, 0, 0.1, 1.38)
-  for (const z of [-0.55, 0.45]) box(warm, 1.16, 0.09, 0.32, 0, 0.24, z)
-  return finish()
+// Soft alpha-feathered radial water wake ring texture (zero stark hard donut edges)
+function makeSoftWakeTexture() {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')
+  const g = ctx.createRadialGradient(64, 64, 24, 64, 64, 62)
+  g.addColorStop(0.0, 'rgba(225, 250, 255, 0.0)')
+  g.addColorStop(0.55, 'rgba(225, 250, 255, 0.28)')
+  g.addColorStop(0.8, 'rgba(225, 250, 255, 0.14)')
+  g.addColorStop(1.0, 'rgba(225, 250, 255, 0.0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 128, 128)
+  return new T.CanvasTexture(c)
 }
 
 export function createCoast(scene, height, obstacles, texture) {
@@ -311,30 +313,72 @@ export function createCoast(scene, height, obstacles, texture) {
     }
     return { boat, angle, baseY: 0.037 }
   })
-  // Tethered cozy rowboats beside wooden piers & Lantern Islet + gentle surface wake rings
-  const rowboats = [
-    [94.8, 79.5, 0.35, 0x216b79, 89.2, 76.2],
-    [116.2, 79.8, -0.45, 0xc9872d, 121.6, 77.1],
-    [98.5, 108.5, 1.05, 0x9f3d25, 102.2, 104.2],
-    [115.2, 110.2, -0.92, 0x258583, 111.5, 105.0]
+
+  // Mooring posts planted cleanly at Starlight Lagoon boardwalk/shoreline for each tethered rowboat
+  const postMats = []
+  const postCollars = []
+  for (const mp of MOORING_POSTS) {
+    const py = Math.max(height(mp.x, mp.z), 0.14)
+    const m = new T.Matrix4()
+    m.compose(
+      point(mp.x, py, mp.z),
+      new T.Quaternion().setFromAxisAngle(point(0, 1, 0), mp.angle || 0),
+      point(1, 1, 1)
+    )
+    postMats.push(m)
+    postCollars.push(point(mp.x, py + 0.68, mp.z))
+    obstacles.push({ x: mp.x, z: mp.z, r: 0.28, top: py + 1.15 })
+  }
+  spawnPropInstances(scene, 'mooring_post', postMats)
+
+  // Smooth clinker wooden rowboats + catenary-sagging curved hemp ropes + soft alpha-feathered wake ripples
+  const rowboatSpecs = [
+    [95.8, 78.6, 0.35, 0],
+    [116.2, 79.8, -0.45, 1],
+    [96.8, 111.2, 1.05, 2],
+    [116.5, 111.5, -0.92, 3]
   ]
-  const wakeGeo = new T.RingGeometry(1.45, 1.68, 24).rotateX(-PI / 2)
-  const wakeMat = new T.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.32, side: T.DoubleSide, depthWrite: false })
+  const wakeGeo = new T.PlaneGeometry(4.2, 4.2).rotateX(-PI / 2)
+  const wakeMat = new T.MeshBasicMaterial({
+    map: makeSoftWakeTexture(),
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false
+  })
+  const ropeMat = new T.MeshLambertMaterial({ color: rope })
   const wakes = []
-  const ropeKit = modelKit()
-  for (const [rx, rz, rAngle, rColor, tx, tz] of rowboats) {
-    const rb = rowboat(rColor)
-    rb.position.set(rx, 0.14, rz)
-    scene.add(rb)
-    boats.push({ boat: rb, angle: rAngle, baseY: 0.14 })
-    obstacles.push({ x: rx, z: rz, r: 0.9, top: 0.8 })
-    ropeKit.beam(rope, 0.022, point(rx, 0.42, rz), point(tx, 1.15, tz), 6)
+  const tetheredRopes = []
+  const bowLocal = point(0, 0.44, -1.56)
+
+  for (const [rx, rz, rAngle, postIdx] of rowboatSpecs) {
+    const anchor = new T.Group()
+    anchor.position.set(rx, 0.14, rz)
+    anchor.rotation.set(0, rAngle, 0, 'YXZ')
+    scene.add(anchor)
+    spawnPropGroup('wooden_rowboat').then((grp) => {
+      if (grp) anchor.add(grp)
+    })
+    boats.push({ boat: anchor, angle: rAngle, baseY: 0.14 })
+    obstacles.push({ x: rx, z: rz, r: 0.92, top: 0.85 })
+
+    const postPt = postCollars[postIdx]
+    const initBow = anchor.localToWorld(bowLocal.clone())
+    const midPt = initBow.clone().lerp(postPt, 0.5)
+    midPt.y -= 0.36
+    const curve = new T.CatmullRomCurve3([initBow, midPt, postPt])
+    const ropeMesh = new T.Mesh(new T.TubeGeometry(curve, 10, 0.02, 5, false), ropeMat)
+    ropeMesh.castShadow = false
+    scene.add(ropeMesh)
+    tetheredRopes.push({ boat: anchor, postPt, mesh: ropeMesh, frame: 0 })
+
     const wake = new T.Mesh(wakeGeo, wakeMat)
-    wake.position.set(rx, 0.04, rz)
+    wake.position.set(rx, 0.035, rz)
     scene.add(wake)
     wakes.push(wake)
   }
-  scene.add(ropeKit.finish())
+
+  const tmpBow = new T.Vector3()
+  const tmpMid = new T.Vector3()
   return (time, day) => {
     updateLanterns(day)
     let i = 0
@@ -343,10 +387,20 @@ export function createCoast(scene, height, obstacles, texture) {
       boat.position.y = baseY + 0.061 * sin(t * 1.74)
       boat.rotation.set(0.067 * sin(t * 1.24), angle + 0.042 * sin(t * 0.47), 0.034 * cos(t * 1.53), 'YXZ')
     }
+    for (const r of tetheredRopes) {
+      if (++r.frame % 3 !== 1 && r.frame > 1) continue
+      r.boat.updateMatrixWorld(false)
+      tmpBow.copy(bowLocal).applyMatrix4(r.boat.matrixWorld)
+      tmpMid.copy(tmpBow).lerp(r.postPt, 0.5)
+      tmpMid.y -= 0.36
+      const nextGeo = new T.TubeGeometry(new T.CatmullRomCurve3([tmpBow, tmpMid, r.postPt]), 10, 0.02, 5, false)
+      r.mesh.geometry.dispose()
+      r.mesh.geometry = nextGeo
+    }
     for (let k = 0; k < wakes.length; k++) {
-      const p = ((time * 0.48 + k * 0.27) % 1)
-      wakes[k].scale.setScalar(0.75 + p * 0.65)
-      wakeMat.opacity = 0.28 * (0.4 + 0.6 * day)
+      const p = (time * 0.42 + k * 0.27) % 1
+      wakes[k].scale.setScalar(0.8 + p * 0.52)
+      wakeMat.opacity = 0.16 * (0.45 + 0.55 * day)
     }
   }
 }

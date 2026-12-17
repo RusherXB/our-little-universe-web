@@ -103,7 +103,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     effects.reset()
   }
   function teleportTo(x, z, yaw = view.yaw) {
-    const safeY = surface(x, z, 999) + 0.06
+    const safeY = max(surface(x, z, 999) + 0.06, -1.25)
     motor.reset(x, z, 999)
     motor.position.y = max(motor.position.y, safeY)
     motor.heading = yaw
@@ -116,6 +116,33 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     hero.reset(t, yaw)
     effects.reset()
     return motor.position
+  }
+
+  const raycaster = new T.Raycaster()
+  const rayNdc = new T.Vector2()
+  const rayPlane = new T.Plane(new T.Vector3(0, 1, 0), 0)
+  const rayPlaneHit = new T.Vector3()
+  function raycastGroundAndWater(ndcX, ndcY) {
+    camera.updateMatrixWorld()
+    rayNdc.set(ndcX, ndcY)
+    raycaster.setFromCamera(rayNdc, camera)
+    const targets = []
+    for (const obj of scene.children) {
+      if (!obj.visible) continue
+      if (obj.isPoints || obj.isSprite || obj.isLight) continue
+      if (obj === sky.sky) continue
+      targets.push(obj)
+    }
+    const hits = raycaster.intersectObjects(targets, true)
+    for (const h of hits) {
+      if (h.object.isPoints || h.object.isSprite) continue
+      if (h.object.material?.side === T.BackSide) continue
+      return { x: h.point.x, y: h.point.y, z: h.point.z }
+    }
+    if (raycaster.ray.intersectPlane(rayPlane, rayPlaneHit)) {
+      return { x: rayPlaneHit.x, y: 0, z: rayPlaneHit.z }
+    }
+    return null
   }
   function setTimePreset(index) {
     preset = ((index % times.length) + times.length) % times.length
@@ -277,6 +304,7 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
     visitLookout,
     returnToHill,
     teleportTo,
+    raycastGroundAndWater,
     setTimePreset,
     get surface() {
       return surface

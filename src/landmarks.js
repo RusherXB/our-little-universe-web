@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { modelKit, radialTexture, glow } from './beacon.js'
+import { spawnPropInstances, updatePropLanternGlass } from './propsLoader.js'
 import {
   BRIDGE_SPECS,
   PIER_SPECS,
@@ -16,8 +17,20 @@ import {
   ORCHARD_POND,
   SEA_ARCH_SITE,
   CAMPFIRE_SITES,
+  MARKET_STALL_SITES,
+  BISTRO_SITES,
+  HAY_BALE_SITES,
+  TENT_SITES,
+  BENCH_SITES,
   WATER_LEVEL
 } from './island.js'
+
+const mat4At = (x, y, z, yaw = 0, scale = 1) => {
+  const m = new T.Matrix4()
+  const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw)
+  m.compose(new T.Vector3(x, y, z), q, new T.Vector3(scale, scale, scale))
+  return m
+}
 
 const { sin, cos, PI, hypot, max, min, abs } = Math
 const TAU = 2 * PI
@@ -912,54 +925,33 @@ function woodenPier(scene, height, obstacles, spec, lanternMaterials, haloTextur
   }
 }
 
-// Animated crackling campfire hearth + stylized flame cones, ember sparks & smoke plume
+// Animated crackling campfire hearth + stylized GLB stone ring/kettle, split-log benches, soft flame wisps & smoke plume
 function createCampfires(scene, height, obstacles, haloTexture, lanternMaterials, localSprites) {
-  const kit = modelKit()
-  const { cyl, add } = kit
-  const flames = []
   const smokePool = []
   const lights = []
+  const wisps = []
   const smokeGeo = new T.IcosahedronGeometry(0.28, 1)
   const smokeMat = new T.MeshLambertMaterial({ color: 0xe6e0d8, transparent: true, opacity: 0.42, depthWrite: false })
-  const emberGeo = new T.IcosahedronGeometry(0.14, 0)
-  const flameMat = new T.MeshBasicMaterial({ color: 0xff9a34 })
-  const innerFlameMat = new T.MeshBasicMaterial({ color: 0xffe483 })
+  const emberGeo = new T.IcosahedronGeometry(0.11, 1)
+  const hearthMats = []
+  const benchMats = []
 
   for (const camp of CAMPFIRE_SITES) {
     const g = height(camp.x, camp.z)
-    // Stone hearth ring
-    for (let i = 0; i < 11; i++) {
-      const a = (i * PI * 2) / 11
-      const rx = camp.x + cos(a) * 0.96,
-        rz = camp.z + sin(a) * 0.96
-      add(new T.DodecahedronGeometry(0.26 + 0.04 * (i % 3)), i % 2 ? 0x6f6870 : 0x877b76, rx, height(rx, rz) + 0.06, rz, 0, a)
-    }
-    // Charred firewood logs
-    for (let i = 0; i < 3; i++) {
-      const a = (i * PI) / 3 + 0.2
-      kit.beam(cedar, 0.11, vec(camp.x - cos(a) * 0.52, g + 0.1, camp.z - sin(a) * 0.52), vec(camp.x + cos(a) * 0.52, g + 0.26, camp.z + sin(a) * 0.52), 7)
-    }
-    obstacles.push({ x: camp.x, z: camp.z, r: 1.05, top: g + 0.7 })
+    hearthMats.push(mat4At(camp.x, g, camp.z, camp.x * 0.13))
+    obstacles.push({ x: camp.x, z: camp.z, r: 1.15, top: g + 1.25 })
 
-    // Log seating benches around hearth
-    for (let b = 0; b < 3; b++) {
-      const ba = (b * PI * 2) / 3 + 0.4
-      const bx = camp.x + cos(ba) * 2.55,
-        bz = camp.z + sin(ba) * 2.55
-      const by = height(bx, bz)
-      boxAtLocal(kit, [0.42, 0.34, 1.5], bx, by + 0.17, bz, ba, 0x8b5637)
-      obstacles.push({ x: bx, z: bz, r: 0.48, top: by + 0.4 })
-    }
-
-    const outer = new T.Mesh(new T.ConeGeometry(0.32, 0.86, 6), flameMat)
-    outer.position.set(camp.x, g + 0.45, camp.z)
-    const inner = new T.Mesh(new T.ConeGeometry(0.18, 0.62, 6), innerFlameMat)
-    inner.position.set(camp.x, g + 0.38, camp.z)
-    const halo = glow(haloTexture, 0xffaa42, 4.4)
-    halo.position.set(camp.x, g + 0.62, camp.z)
-    scene.add(outer, inner, halo)
-    flames.push({ outer, inner, baseY: g + 0.42, phase: camp.x * 0.17 })
+    // Soft layered flickering ember glow + translucent rising flame wisps + warm hearth pointLight
+    const halo = glow(haloTexture, 0xffaa42, 4.6)
+    halo.position.set(camp.x, g + 0.56, camp.z)
+    scene.add(halo)
     localSprites.push(halo)
+    for (let w = 0; w < 3; w++) {
+      const wisp = glow(haloTexture, w === 0 ? 0xffdf7a : 0xff8a30, 1.4 - w * 0.25)
+      wisp.position.set(camp.x, g + 0.42 + w * 0.16, camp.z)
+      scene.add(wisp)
+      wisps.push({ sprite: wisp, x: camp.x, y: g + 0.36 + w * 0.14, z: camp.z, phase: camp.x + w * 1.9, idx: w })
+    }
 
     const light = new T.PointLight(0xff9c48, 2.2, 16, 1.8)
     light.position.set(camp.x, g + 1.15, camp.z)
@@ -972,7 +964,15 @@ function createCampfires(scene, height, obstacles, haloTexture, lanternMaterials
       smokePool.push({ mesh: puff, x: camp.x, y: g + 0.6, z: camp.z, seed: s * 0.87 + camp.x, ember: s % 2 === 1 })
     }
   }
-  scene.add(kit.finish())
+
+  for (const b of BENCH_SITES) {
+    const by = height(b.x, b.z)
+    benchMats.push(mat4At(b.x, by, b.z, b.yaw))
+    obstacles.push({ x: b.x, z: b.z, r: 0.62, top: by + 0.46 })
+  }
+
+  spawnPropInstances(scene, 'campfire_hearth', hearthMats)
+  spawnPropInstances(scene, 'split_log_bench', benchMats)
 
   // Chimney smoke plumes above cozy cottages
   for (const [cx, cz] of [
@@ -989,11 +989,12 @@ function createCampfires(scene, height, obstacles, haloTexture, lanternMaterials
   }
 
   return (time, daylight) => {
-    for (const f of flames) {
-      const pulse = 0.88 + 0.22 * sin(time * 9.3 + f.phase) + 0.1 * cos(time * 16.7 + f.phase)
-      f.outer.scale.set(0.95 + 0.1 * sin(time * 12 + f.phase), pulse, 0.95 + 0.1 * cos(time * 11 + f.phase))
-      f.inner.scale.set(0.9, pulse * 1.06, 0.9)
-      f.outer.rotation.y = time * 1.8 + f.phase
+    for (const w of wisps) {
+      const bob = sin(time * 8.4 + w.phase) * 0.08
+      w.sprite.position.set(w.x + sin(time * 5.2 + w.phase) * 0.07, w.y + bob, w.z + cos(time * 4.8 + w.phase) * 0.06)
+      const s = (1.3 - w.idx * 0.22) * (0.86 + 0.24 * sin(time * 11 + w.phase))
+      w.sprite.scale.set(s * 0.9, s * 1.25, 1)
+      w.sprite.material.opacity = 0.72 + 0.2 * sin(time * 9 + w.phase)
     }
     for (const l of lights) {
       l.light.intensity = (1.6 + 2.2 * (1 - daylight)) * (0.85 + 0.22 * sin(time * 11 + l.phase))
@@ -1012,151 +1013,114 @@ function createCampfires(scene, height, obstacles, haloTexture, lanternMaterials
   }
 }
 
-function boxAtLocal(kit, [w, h, d], x, y, z, angle, color) {
-  kit.box(color, w, h, d, x, y, z, 0, angle)
-}
-
-// Bustling Starlight Lagoon Seaside Boardwalk, Market Nook, Lantern Islet Pavilion, String Lights & Bunting
+// Bustling Starlight Lagoon Seaside Boardwalk, Stylized Market Stalls, Lantern Islet Tea Pavilion, String Lights & Bunting
 function buildLagoonDestination(scene, height, obstacles, lanternMaterials, haloTexture, localSprites) {
-  const kit = modelKit()
-  const { box, cyl, beam, add } = kit
-  const fabrics = [0x217a85, 0xf27d42, 0xf7e3b3, 0x3b6088]
-
-  // 1) Seaside Northern Timber Boardwalk (linking West end, North Pier, Lagoon Cottage, and East Pier)
+  // 1) Seaside Northern Timber Boardwalk on a dedicated walkable mesh (zero boot dither stippling)
   const deckSurfY = 1.49
   const bwPlanks = 62
+  const bwKit = modelKit()
   for (let i = 0; i < bwPlanks; i++) {
     const x = lerp(84, 128, (i + 0.5) / bwPlanks)
-    box(i % 2 ? 0xa36841 : 0x915b38, 0.62, 0.14, 3.8, x, deckSurfY - 0.07, 68.5)
+    bwKit.box(i % 2 ? 0xa36841 : 0x915b38, 0.62, 0.14, 3.8, x, deckSurfY - 0.07, 68.5)
   }
-  for (const bz of [66.68, 70.32]) box(cedar, 44.2, 0.18, 0.18, 106, deckSurfY - 0.12, bz)
+  for (const bz of [66.68, 70.32]) bwKit.box(cedar, 44.2, 0.18, 0.18, 106, deckSurfY - 0.12, bz)
+  const bwMesh = bwKit.finish()
+  bwMesh.userData.walkable = true
+  scene.add(bwMesh)
+  const kit = modelKit()
+  const { cyl, beam } = kit
 
-  // 2) 3 Cozy Seaside Market Stalls along z = 65.8 (terracotta/teal/cream striped awnings, crates & glowing jars)
-  for (const [idx, sx] of [
-    [0, 94.5],
-    [1, 106],
-    [2, 117.5]
-  ]) {
-    const y = height(sx, 65.2)
-    box(cedar, 3.4, 0.9, 1.35, sx, y + 0.45, 65.2)
-    box(0xce9664, 3.55, 0.1, 1.5, sx, y + 0.94, 65.2)
-    for (const px of [-1.62, 1.62]) {
-      for (const pz of [-0.58, 0.65]) {
-        cyl(cedar, 0.07, 0.08, 2.35, sx + px, y + 1.18, 65.2 + pz, 6)
-      }
-    }
-    // Striped fabric stall canopy
-    for (let s = 0; s < 5; s++) {
-      box(s % 2 ? 0xfff0cf : fabrics[idx % fabrics.length], 0.72, 0.07, 2.05, sx - 1.44 + s * 0.72, y + 2.36, 65.28, -0.22, 0)
-    }
-    // Goods crates, barrels & glowing honey jars
-    box(0xb67a48, 0.56, 0.42, 0.44, sx - 0.95, y + 1.2, 65.18)
-    box(0xd78f56, 0.48, 0.36, 0.42, sx + 0.88, y + 1.16, 65.25)
-    cyl(clay, 0.19, 0.23, 0.32, sx - 0.15, y + 1.15, 65.2, 8)
-    const jar = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.22, 8), lanternMaterials.glass)
-    jar.position.set(sx + 0.28, y + 1.12, 65.25)
-    scene.add(jar)
-    const jarHalo = glow(haloTexture, 0xffbe5b, 2.1)
-    jarHalo.position.set(sx + 0.28, y + 1.22, 65.25)
+  // 2) 3 Handcrafted Stylized Market Stalls along northern edge of boardwalk (`MARKET_STALL_SITES`)
+  const stallMats = []
+  for (const s of MARKET_STALL_SITES) {
+    const y = height(s.x, s.z)
+    stallMats.push(mat4At(s.x, y, s.z, s.angle || 0))
+    const jarHalo = glow(haloTexture, 0xffbe5b, 2.2)
+    jarHalo.position.set(s.x + 0.35, y + 1.28, s.z + 0.12)
     scene.add(jarHalo)
     localSprites.push(jarHalo)
-    obstacles.push({ x: sx, z: 65.2, r: 1.55, top: y + 2.6 })
+    obstacles.push({ x: s.x, z: s.z, r: 1.65, top: y + 2.55 })
   }
+  spawnPropInstances(scene, 'market_stall', stallMats)
 
-  // 3) Cafe Tables, Benches, Stacked Barrels & Striped Beach Loungers with Parasols along Starlight Lagoon Beach
-  for (const [cx, cz] of [
-    [98, 69.2],
-    [113, 69.2],
-    [101.5, 95.5],
-    [110.5, 95.5]
-  ]) {
-    const ty = max(height(cx, cz), cx >= 84 && cx <= 128 && abs(cz - 68.5) <= 2 ? deckSurfY : -9)
-    cyl(cedar, 0.08, 0.11, 0.72, cx, ty + 0.36, cz, 7)
-    cyl(0xb97e4c, 0.56, 0.56, 0.08, cx, ty + 0.74, cz, 10)
-    const tLamp = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.16, 7), lanternMaterials.glass)
-    tLamp.position.set(cx, ty + 0.87, cz)
-    scene.add(tLamp)
-    const tHalo = glow(haloTexture, 0xffcb70, 1.8)
-    tHalo.position.set(cx, ty + 0.92, cz)
+  // 3) Beveled Bistro Tables & Chairs on level Boardwalk / Shore Patios (never clipping Lantern Islet!)
+  const bistroMats = []
+  for (const b of BISTRO_SITES) {
+    const ty = max(height(b.x, b.z), b.onBoardwalk ? deckSurfY : -9)
+    bistroMats.push(mat4At(b.x, ty, b.z, b.x * 0.21))
+    const tHalo = glow(haloTexture, 0xffcb70, 1.85)
+    tHalo.position.set(b.x, ty + 0.96, b.z)
     scene.add(tHalo)
     localSprites.push(tHalo)
-    obstacles.push({ x: cx, z: cz, r: 0.6, top: ty + 1.0 })
+    obstacles.push({ x: b.x, z: b.z, r: 0.72, top: ty + 1.05 })
   }
+  spawnPropInstances(scene, 'bistro_set', bistroMats)
+
+  // Stylized Beach Loungers & Sun Umbrellas on sandy coves
+  const loungerMats = []
   for (const [lx, lz, rot] of [
     [80, 74, -0.38],
     [131, 74.5, 0.42]
   ]) {
     const y = height(lx, lz)
-    box(white, 0.72, 0.12, 1.75, lx, y + 0.24, lz, 0, rot)
-    box(0x2a7f86, 0.64, 0.1, 1.65, lx, y + 0.32, lz, 0, rot)
-    cyl(cedar, 0.04, 0.045, 2.2, lx + 0.65, y + 1.1, lz - 0.3, 6)
-    cyl(0xf3763c, 0.05, 1.25, 0.45, lx + 0.65, y + 2.1, lz - 0.3, 8)
-    obstacles.push({ x: lx, z: lz, r: 0.9, top: y + 2.3 })
+    loungerMats.push(mat4At(lx, y, lz, rot))
+    obstacles.push({ x: lx, z: lz, r: 1.05, top: y + 2.3 })
   }
+  spawnPropInstances(scene, 'beach_lounger', loungerMats)
 
-  // Harbor Cargo Barrels & Crates grounded squarely on Lagoon Piers
+  // Harbor Oak Barrels grounded squarely on Lagoon Piers
+  const barrelMats = []
   for (const [bx, bz, y] of [
     [88.6, 73.8, 1.05],
     [89.4, 73.9, 1.05],
     [122.7, 74.9, 1.05]
   ]) {
-    cyl(0x884c33, 0.26, 0.28, 0.64, bx, y + 0.32, bz, 9)
-    cyl(dark, 0.275, 0.275, 0.05, bx, y + 0.5, bz, 9)
-    cyl(dark, 0.275, 0.275, 0.05, bx, y + 0.16, bz, 9)
-    obstacles.push({ x: bx, z: bz, r: 0.34, top: y + 0.7 })
+    barrelMats.push(mat4At(bx, y, bz, bx * 0.7))
+    obstacles.push({ x: bx, z: bz, r: 0.36, top: y + 0.75 })
   }
+  spawnPropInstances(scene, 'harbor_barrel', barrelMats)
 
-  // 4) Central Lantern Islet Octagonal Tea Pavilion (`LANTERN_ISLET_SITE` = 106, 98, y=2.05)
+  // 4) Central Lantern Islet Stylized Octagonal Tea Pavilion (`LANTERN_ISLET_SITE` = 106, 98, y=2.05)
   const ix = LANTERN_ISLET_SITE.x,
     iz = LANTERN_ISLET_SITE.z,
     iy = height(ix, iz)
-  const deckLvl = iy + 0.22
-  cyl(bridgeTrimStone, 5.4, 5.75, 0.56, ix, iy + 0.04, iz, 8)
-  cyl(0xa86b42, 4.95, 5.1, 0.14, ix, deckLvl - 0.04, iz, 8)
-  cyl(brass, 0.75, 0.85, 0.08, ix, deckLvl + 0.04, iz, 10)
+  const deckLvl = iy + 0.42
+  spawnPropInstances(scene, 'tea_pavilion', [mat4At(ix, iy, iz, 0)], { walkable: true })
+  obstacles.push({ x: ix, z: iz, r: 1.05, top: deckLvl + 0.85 })
   for (let p = 0; p < 8; p++) {
     const a = (p * PI) / 4 + PI / 8
-    const px = ix + cos(a) * 4.25,
-      pz = iz + sin(a) * 4.25
-    cyl(cedar, 0.14, 0.16, 3.15, px, deckLvl + 1.56, pz, 8)
-    obstacles.push({ x: px, z: pz, r: 0.22, top: deckLvl + 3.4 })
-    // Eave hanging paper lantern at each octagonal corner
-    const hlx = ix + cos(a) * 4.65,
-      hlz = iz + sin(a) * 4.65
-    cyl(dark, 0.015, 0.015, 0.34, hlx, deckLvl + 2.86, hlz, 4)
-    const pLantern = new T.Mesh(new T.SphereGeometry(0.19, 8, 6), lanternMaterials.glass)
-    pLantern.scale.set(1, 1.32, 1)
-    pLantern.position.set(hlx, deckLvl + 2.62, hlz)
-    scene.add(pLantern)
+    const px = ix + cos(a) * 4.35,
+      pz = iz + sin(a) * 4.35
+    obstacles.push({ x: px, z: pz, r: 0.24, top: deckLvl + 3.4 })
+    const hlx = ix + cos(a) * 5.05,
+      hlz = iz + sin(a) * 5.05
     const pHalo = glow(haloTexture, 0xffc668, 3.0)
-    pHalo.position.set(hlx, deckLvl + 2.62, hlz)
+    pHalo.position.set(hlx, iy + 3.22, hlz)
     scene.add(pHalo)
     localSprites.push(pHalo)
   }
-  cyl(cedar, 4.5, 5.2, 0.24, ix, deckLvl + 3.18, iz, 8)
-  cyl(clay, 0.35, 5.55, 1.85, ix, deckLvl + 4.18, iz, 8)
-  cyl(brass, 0.05, 0.36, 0.65, ix, deckLvl + 5.28, iz, 8)
 
-  // 5) Hanging Warm String Lights & Waving Bunting anchored across Lagoon Harbor & Pier Posts
+  // 5) Hanging Warm String Lights & Waving Bunting along WATERFRONT boardwalk edge (`z = 70.25`, clear of stalls!)
   const buntingTriangles = []
   const buntingColors = [0xf27d42, 0xffe484, 0x26898d, 0xf25b57]
   const strandPosts = [
-    [85.5, 67.2],
-    [95, 67.2],
-    [106, 67.2],
-    [117, 67.2],
-    [126.5, 67.2]
+    [85.5, 70.25],
+    [95.0, 70.25],
+    [106.0, 70.25],
+    [117.0, 70.25],
+    [126.5, 70.25]
   ]
   for (const [px, pz] of strandPosts) {
     const py = deckSurfY
-    cyl(cedar, 0.09, 0.11, 3.1, px, py + 1.55, pz, 7)
-    obstacles.push({ x: px, z: pz, r: 0.14, top: py + 3.1 })
+    cyl(cedar, 0.085, 0.11, 3.15, px, py + 1.56, pz, 8)
+    cyl(brass, 0.11, 0.08, 0.12, px, py + 3.15, pz, 8)
+    obstacles.push({ x: px, z: pz, r: 0.14, top: py + 3.15 })
   }
   for (let i = 0; i < strandPosts.length - 1; i++) {
     const [ax, az] = strandPosts[i],
       [bx, bz] = strandPosts[i + 1]
-    const topY = deckSurfY + 2.98
-    const pts = 9
+    const topY = deckSurfY + 3.04
+    const pts = 11
     let prev
     for (let k = 0; k <= pts; k++) {
       const f = k / pts
@@ -1164,11 +1128,11 @@ function buildLagoonDestination(scene, height, obstacles, lanternMaterials, halo
         z = lerp(az, bz, f)
       const y = topY - sin(f * PI) * 0.56
       const p = vec(x, y, z)
-      if (prev) beam(dark, 0.014, prev, p, 4)
+      if (prev) beam(dark, 0.014, prev, p, 5)
       prev = p
       if (k > 0 && k < pts) {
         if (k % 2 === 1) {
-          const bulb = new T.Mesh(new T.SphereGeometry(0.068, 6, 5), lanternMaterials.glass)
+          const bulb = new T.Mesh(new T.SphereGeometry(0.068, 7, 5), lanternMaterials.glass)
           bulb.position.set(x, y - 0.08, z)
           scene.add(bulb)
           const bHalo = glow(haloTexture, 0xffcc6a, 1.55)
@@ -1217,25 +1181,43 @@ function buildLagoonDestination(scene, height, obstacles, lanternMaterials, halo
       if (x >= 83.8 && x <= 128.2 && abs(z - 68.5) <= 2.05) {
         if (feet >= deckSurfY - 0.72) best = max(best, deckSurfY)
       }
-      if (hypot(x - ix, z - iz) <= 5.25) {
+      const dist = hypot(x - ix, z - iz)
+      if (dist <= 5.05) {
         if (feet >= deckLvl - 0.72) best = max(best, deckLvl)
+      } else if (dist <= 6.35) {
+        // Gentle ramp along the N/S/E/W entrance flights of the stylized pavilion
+        const dx = abs(x - ix),
+          dz = abs(z - iz)
+        if (min(dx, dz) <= 1.35 && max(dx, dz) >= 4.9) {
+          const t = clamp(1 - (max(dx, dz) - 5.0) / 1.35)
+          const stairY = lerp(iy + 0.04, deckLvl, t)
+          if (feet >= stairY - 0.68) best = max(best, stairY)
+        }
       }
       return best
     }
   }
 }
 
-// Reflective Blossom Pond & Orchard Pond + Blossom Shrine + Farmstead Wishing Well + Sea Arch + Pinecrest Camp!
+// Reflective Blossom & Orchard Ponds + Blossom Torii/Lanterns + Wishing Well/Hay Bales + Sea Arch + Pinecrest Tents & Telescope
 function buildRegionalStoryProps(scene, height, obstacles, lanternMaterials, haloTexture, localSprites) {
   const kit = modelKit()
-  const { box, cyl, beam, add } = kit
+  const { add } = kit
 
-  // Helper: Styled tranquil reflective pond water + flat border stones + swaying reeds + lily pads
+  // Helper: Tranquil pond water + rounded river cobblestones + swaying reeds + clustered notched GLB lily pads
   const reedBlades = []
   const reedCols = []
+  const lilyMats = []
+  const clusterAngles = [0.45, 2.55, 4.35]
+  const clusterSeeds = [
+    [-0.14, 0.72, 0.85, 0.4],
+    [0.08, 0.62, 1.05, 1.9],
+    [0.24, 0.78, 0.76, 3.3],
+    [-0.02, 0.85, 0.92, 4.7]
+  ]
   for (const pond of [BLOSSOM_POND, ORCHARD_POND]) {
     const waterMesh = new T.Mesh(
-      new T.CircleGeometry(1, 28).rotateX(-PI / 2),
+      new T.CircleGeometry(1, 32).rotateX(-PI / 2),
       new T.MeshLambertMaterial({ color: 0x26929b, transparent: true, opacity: 0.86 })
     )
     waterMesh.position.set(pond.x, pond.waterY, pond.z)
@@ -1243,13 +1225,17 @@ function buildRegionalStoryProps(scene, height, obstacles, lanternMaterials, hal
     waterMesh.receiveShadow = true
     scene.add(waterMesh)
 
-    // Smooth bank boulders & cattail reed clumps cleanly anchored along shoreline
+    // Smooth sculpted river bank boulders & cattail reed clumps cleanly anchored along shoreline
     for (let i = 0; i < 16; i++) {
       const a = (i * TAU) / 16
-      const rx = pond.x + cos(a) * pond.rx * (0.94 + 0.08 * sin(i * 3))
-      const rz = pond.z + sin(a) * pond.rz * (0.94 + 0.08 * cos(i * 2))
-      const ry = max(pond.waterY - 0.15, height(rx, rz))
-      if (i % 2 === 0) add(new T.DodecahedronGeometry(0.45 + 0.15 * (i % 3)), 0x7c7474, rx, ry - 0.08, rz, 0, a)
+      const rx = pond.x + cos(a) * pond.rx * (0.95 + 0.06 * sin(i * 3))
+      const rz = pond.z + sin(a) * pond.rz * (0.95 + 0.06 * cos(i * 2))
+      const ry = max(pond.waterY - 0.16, height(rx, rz))
+      if (i % 2 === 0) {
+        const rockGeo = new T.IcosahedronGeometry(0.46 + 0.14 * (i % 3), 2)
+        rockGeo.scale(1.12, 0.68, 0.95)
+        add(rockGeo, i % 4 === 0 ? 0x767074 : 0x8a807d, rx, ry - 0.08, rz, 0, a)
+      }
       if (i % 3 === 0) {
         for (let r = 0; r < 5; r++) {
           const bx = rx + cos(r * 1.4) * 0.35,
@@ -1259,111 +1245,86 @@ function buildRegionalStoryProps(scene, height, obstacles, lanternMaterials, hal
         }
       }
     }
-    // Floating lily pads & lotus blossoms
-    for (let l = 0; l < 11; l++) {
-      const la = l * 2.1,
-        lr = 0.35 + (l % 4) * 0.15
-      const lx = pond.x + cos(la) * pond.rx * lr,
-        lz = pond.z + sin(la) * pond.rz * lr
-      cyl(0x4c9e4e, 0.34, 0.34, 0.03, lx, pond.waterY + 0.015, lz, 9)
-      if (l % 3 === 0) add(new T.DodecahedronGeometry(0.11), 0xffb3cc, lx + 0.08, pond.waterY + 0.07, lz)
+    // Natural shoreline cove clusters of notched Blender lily pads + sculpted lotus blossoms (zero straight rows!)
+    for (const ca of clusterAngles) {
+      for (const [da, rMul, sc, rot] of clusterSeeds) {
+        const la = ca + da
+        const lx = pond.x + cos(la) * pond.rx * rMul
+        const lz = pond.z + sin(la) * pond.rz * rMul
+        lilyMats.push(mat4At(lx, pond.waterY + 0.015, lz, rot + ca, sc))
+      }
     }
   }
+  spawnPropInstances(scene, 'lily_pad', lilyMats, { castShadow: false })
 
-  // Blossom Terrace Cozy Torii Gate & Tea Pavilion (`154, -40`)
+  // Blossom Terrace Curved Torii Gate & Carved Stone Lanterns (`154, -40`)
   const { x: bx, z: bz, angle: ba } = BLOSSOM_SHRINE_SITE
   const by = height(bx, bz)
+  spawnPropInstances(scene, 'torii_gate', [mat4At(bx, by, bz, ba)])
   for (const s of [-1, 1]) {
     const px = bx + cos(ba) * s * 1.9,
-      pz = bz + sin(ba) * s * 1.9
-    cyl(0xc84830, 0.22, 0.26, 4.1, px, by + 2.0, pz, 9)
-    cyl(dark, 0.27, 0.29, 0.35, px, by + 0.12, pz, 9)
-    obstacles.push({ x: px, z: pz, r: 0.32, top: by + 4.2 })
+      pz = bz - sin(ba) * s * 1.9
+    obstacles.push({ x: px, z: pz, r: 0.36, top: by + 4.4 })
   }
-  box(0xd94e32, 5.4, 0.26, 0.38, bx, by + 3.95, bz, 0, ba)
-  box(dark, 5.8, 0.2, 0.48, bx, by + 4.18, bz, 0, ba)
-  box(0xc84830, 4.3, 0.22, 0.3, bx, by + 3.25, bz, 0, ba)
+  const stoneLanternMats = []
   for (const [lx, lz] of [
-    [bx - 4.5, bz + 3.2],
-    [bx + 4.5, bz - 2.6],
-    [161, -43]
+    [151.6, -42.8],
+    [156.5, -37.2],
+    [163.2, -37.8]
   ]) {
     const ly = height(lx, lz)
-    box(bridgeTrimStone, 0.48, 0.72, 0.48, lx, ly + 0.32, lz)
-    cyl(bridgeCopingStone, 0.22, 0.26, 0.56, lx, ly + 0.88, lz, 6)
-    const sl = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.22, 6), lanternMaterials.glass)
-    sl.position.set(lx, ly + 1.24, lz)
-    scene.add(sl)
+    stoneLanternMats.push(mat4At(lx, ly, lz, lx * 0.1))
     const sh = glow(haloTexture, 0xffc668, 2.5)
-    sh.position.set(lx, ly + 1.26, lz)
+    sh.position.set(lx, ly + 1.18, lz)
     scene.add(sh)
     localSprites.push(sh)
-    cyl(bridgeShadowStone, 0.04, 0.34, 0.24, lx, ly + 1.44, lz, 6)
-    obstacles.push({ x: lx, z: lz, r: 0.35, top: ly + 1.6 })
+    obstacles.push({ x: lx, z: lz, r: 0.42, top: ly + 1.75 })
   }
+  spawnPropInstances(scene, 'stone_lantern', stoneLanternMats)
 
-  // Sunlit Orchard Farmstead Cottage + Wishing Well + Hay Bales + Wheelbarrow
+  // Sunlit Orchard Farmstead Cottage + Circular Masonry Wishing Well + Twined Straw Hay Bales
   cottage(scene, height, obstacles, ORCHARD_COTTAGE_SITE.x, ORCHARD_COTTAGE_SITE.z, ORCHARD_COTTAGE_SITE.angle, 0x2c6e78, 0xffedd0, () => {}, 0.12)
   const wx = 44,
     wz = -118,
     wy = height(wx, wz)
-  cyl(bridgeTrimStone, 0.95, 1.05, 0.92, wx, wy + 0.42, wz, 12)
-  cyl(dark, 0.78, 0.78, 0.93, wx, wy + 0.43, wz, 12)
-  for (const s of [-1, 1]) box(cedar, 0.16, 1.85, 0.16, wx + s * 0.86, wy + 1.55, wz)
-  box(clay, 2.3, 0.12, 1.45, wx - 0.5, wy + 2.65, wz, 0, 0, 0.42)
-  box(clay, 2.3, 0.12, 1.45, wx + 0.5, wy + 2.65, wz, 0, 0, -0.42)
-  obstacles.push({ x: wx, z: wz, r: 1.12, top: wy + 2.9 })
-  for (const [hx, hz, hyaw, lift] of [
-    [47.5, -124.5, 0.35, 0.42],
-    [49.2, -123.8, -0.4, 0.42],
-    [48.3, -124.1, 0.1, 1.05]
-  ]) {
-    const gY = height(hx, hz)
-    cyl(0xe6be56, 0.58, 0.58, 0.85, hx, gY + lift, hz, 10, PI / 2, hyaw)
-    obstacles.push({ x: hx, z: hz, r: 0.68, top: gY + 1.0 })
-  }
+  spawnPropInstances(scene, 'wishing_well', [mat4At(wx, wy, wz, 0.3)])
+  obstacles.push({ x: wx, z: wz, r: 1.18, top: wy + 3.0 })
 
-  // Emerald Tidepool Sculpted Natural Rock Sea Arch (`-124, 131`) with sturdy buttress legs
+  const hayMats = []
+  for (const h of HAY_BALE_SITES) {
+    const gY = height(h.x, h.z)
+    hayMats.push(mat4At(h.x, gY, h.z, h.yaw))
+    obstacles.push({ x: h.x, z: h.z, r: 0.62, top: gY + 1.0 })
+  }
+  spawnPropInstances(scene, 'hay_bale', hayMats)
+
+  // Emerald Tidepool Continuous Organic Sculpted Limestone Sea Arch (`-124, 131`)
   const { x: ax, z: az, angle: aa } = SEA_ARCH_SITE
-  for (let i = 0; i <= 16; i++) {
-    const f = i / 16
-    const ang = f * PI
-    const spanR = 11.8
-    const lx = cos(ang) * spanR,
-      ly = sin(ang) * 10.6 - 1.4
-    const rx = ax + lx * cos(aa),
-      rz = az - lx * sin(aa)
-    const archCurve = 1 - sin(ang)
-    const blockR = 1.65 + 1.25 * archCurve + 0.35 * sin(i * 2.1)
-    add(new T.DodecahedronGeometry(blockR), i % 2 ? 0x625e6f : 0x7a7174, rx, ly, rz, i * 0.4, f * 2)
-    if (f < 0.2 || f > 0.8) obstacles.push({ x: rx, z: rz, r: blockR * 0.85, top: 8 })
+  spawnPropInstances(scene, 'sea_arch', [mat4At(ax, 0, az, aa)], { walkable: true })
+  for (const s of [-1, 1]) {
+    const lx = ax + cos(aa) * s * 11.8
+    const lz = az - sin(aa) * s * 11.8
+    obstacles.push({ x: lx, z: lz, r: 2.35, top: 8 })
   }
 
-  // Pinecrest Camp Canvas Explorer Tents & Telescope Observatory Deck props (`-68, -148`, `-60, -158`)
-  for (const [tx, tz, trot, tint] of [
-    [-72, -144, 0.55, 0xffe5b8],
-    [-64, -144, -0.45, 0x56a3a6]
-  ]) {
-    const ty = height(tx, tz)
-    const prism = new T.ConeGeometry(1.95, 2.35, 4)
-    prism.rotateY(PI / 4)
-    add(prism, tint, tx, ty + 1.15, tz, 0, trot)
-    box(dark, 0.9, 1.35, 0.08, tx + sin(trot) * 1.15, ty + 0.65, tz + cos(trot) * 1.15, 0, trot)
-    const tLamp = new T.Mesh(new T.SphereGeometry(0.16, 6, 5), lanternMaterials.glass)
-    tLamp.position.set(tx, ty + 0.42, tz)
-    scene.add(tLamp)
-    obstacles.push({ x: tx, z: tz, r: 1.65, top: ty + 2.4 })
+  // Pinecrest Camp Draped Explorer Canvas Tents & Observatory Brass Tripod Telescope
+  const tentMats = []
+  for (const t of TENT_SITES) {
+    const ty = height(t.x, t.z)
+    tentMats.push(mat4At(t.x, ty, t.z, t.yaw))
+    const tHalo = glow(haloTexture, 0xffcc6a, 1.9)
+    tHalo.position.set(t.x, ty + 0.38, t.z)
+    scene.add(tHalo)
+    localSprites.push(tHalo)
+    obstacles.push({ x: t.x, z: t.z, r: 1.68, top: ty + 1.75 })
   }
-  // Brass Tripod Spyglass Telescope on Observatory Overlook Deck (`OBSERVATORY_DECK_SPEC`)
+  spawnPropInstances(scene, 'explorer_tent', tentMats)
+
   const ox = OBSERVATORY_DECK_SPEC.x + sin(OBSERVATORY_DECK_SPEC.yaw) * (OBSERVATORY_DECK_SPEC.length - 1.6)
   const oz = OBSERVATORY_DECK_SPEC.z - cos(OBSERVATORY_DECK_SPEC.yaw) * (OBSERVATORY_DECK_SPEC.length - 1.6)
   const oy = OBSERVATORY_DECK_SPEC.level
-  for (let t = 0; t < 3; t++) {
-    const ta = (t * TAU) / 3
-    beam(cedar, 0.04, vec(ox + cos(ta) * 0.45, oy, oz + sin(ta) * 0.45), vec(ox, oy + 1.18, oz), 6)
-  }
-  beam(brass, 0.09, vec(ox - sin(OBSERVATORY_DECK_SPEC.yaw) * 0.35, oy + 1.12, oz + cos(OBSERVATORY_DECK_SPEC.yaw) * 0.35), vec(ox + sin(OBSERVATORY_DECK_SPEC.yaw) * 0.72, oy + 1.38, oz - cos(OBSERVATORY_DECK_SPEC.yaw) * 0.72), 8)
-  obstacles.push({ x: ox, z: oz, r: 0.52, top: oy + 1.5 })
+  spawnPropInstances(scene, 'observatory_telescope', [mat4At(ox, oy, oz, -OBSERVATORY_DECK_SPEC.yaw)])
+  obstacles.push({ x: ox, z: oz, r: 0.52, top: oy + 1.75 })
 
   scene.add(kit.finish())
 
@@ -1556,6 +1517,7 @@ export function createLandmarks(scene, height, obstacles) {
       updateReeds(time)
       glass.material.color.copy(nightColor).lerp(daylightColor, daylight)
       lanternGlassMat.color.copy(lanternNightColor).lerp(lanternDayColor, daylight * 0.85)
+      updatePropLanternGlass(daylight)
       glow.visible = beaconGlow.visible = daylight < 0.98
       glow.material.opacity = 0.53 * (1 - daylight)
       beaconGlow.material.opacity = 0.85 * (1 - daylight)

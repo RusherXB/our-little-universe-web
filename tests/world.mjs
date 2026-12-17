@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import * as THREE from 'three'
 import {
   height,
@@ -18,7 +19,17 @@ import {
 } from '../src/island.js'
 import { createLandmarks, getBridgeSurfaceHeight } from '../src/landmarks.js'
 import { createGame } from '../src/game.js'
-import { pixel, worldCoord, shardAt, scale, projectMinimap, minimapWindow, MINIMAP_CROP } from '../src/map.js'
+import {
+  pixel,
+  worldCoord,
+  shardAt,
+  scale,
+  projectMinimap,
+  minimapWindow,
+  MINIMAP_CROP,
+  mapToWorld,
+  minimapToWorld
+} from '../src/map.js'
 
 const still = { forward: 0, side: 0, jump: false, turn: 0, tilt: 0 }
 
@@ -211,4 +222,51 @@ test('cheat menu teleportTo lands cleanly atop every regional landmark surface',
     assert.ok(pos.y >= expected - 0.01 && pos.y <= expected + 0.25, `teleport ${spot.name} bad y=${pos.y} vs surface=${expected}`)
     assert.equal(game.motor.vy, 0)
   }
+
+  // Clicking open sea must land traveler cleanly at swim surface, never plunged into seabed.
+  const seaPos = game.teleportTo(-190, 175)
+  assert.ok(seaPos.y >= -1.26 && seaPos.y <= -1.2, `sea teleport y=${seaPos.y} out of range`)
+  assert.equal(game.motor.swimming, true)
+})
+
+test('mapToWorld and minimapToWorld inverse projections round-trip cleanly and all 20 Blender GLB props exist', () => {
+  const mapRect = { left: 10, top: 20, width: 720, height: 720 }
+  const round = mapToWorld(10 + pixel(-124), 20 + pixel(102), mapRect)
+  assert.ok(Math.abs(round.x - -124) < 1e-6 && Math.abs(round.z - 102) < 1e-6)
+
+  const player = { x: 102, z: 92 }
+  const miniRect = { left: 16, top: 500, width: 220, height: 220 }
+  const [mx, my] = projectMinimap(70, 98, player, 220)
+  const miniRound = minimapToWorld(16 + mx, 500 + my, miniRect, player)
+  assert.ok(Math.abs(miniRound.x - 70) < 1e-6 && Math.abs(miniRound.z - 98) < 1e-6)
+
+  const expectedGlbs = [
+    'tea_pavilion.glb',
+    'market_stall.glb',
+    'bistro_set.glb',
+    'beach_lounger.glb',
+    'wooden_rowboat.glb',
+    'mooring_post.glb',
+    'water_lantern.glb',
+    'wishing_well.glb',
+    'harbor_barrel.glb',
+    'torii_gate.glb',
+    'stone_lantern.glb',
+    'hay_bale.glb',
+    'explorer_tent.glb',
+    'split_log_bench.glb',
+    'campfire_hearth.glb',
+    'observatory_telescope.glb',
+    'lily_pad.glb',
+    'coastal_crab.glb',
+    'fish_school.glb',
+    'sea_arch.glb'
+  ]
+  for (const file of expectedGlbs) {
+    assert.ok(fs.existsSync(`public/models/props/${file}`), `missing GLB prop: ${file}`)
+  }
+
+  const mainSrc = fs.readFileSync('src/main.js', 'utf8')
+  assert.ok(mainSrc.includes("k === 'KeyX'"), 'Cheat Menu must be bound to KeyX')
+  assert.ok(!mainSrc.includes("'F1'") && !mainSrc.includes("'Backquote'"), 'F1 and Backquote cheat keys must be removed')
 })

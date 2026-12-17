@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { BLOSSOM_POND, ORCHARD_POND, WATER_LEVEL } from './island.js'
+import { loadPropTemplate } from './propsLoader.js'
 const { sin, cos, hypot, max, PI } = Math
 const TAU = 2 * PI
 
@@ -253,19 +254,16 @@ function createMotes(scene) {
   }
 }
 
-// Colorful Koi & coastal fish schools gliding through Starlight Lagoon, Emerald Tidepool & highland ponds.
+// Colorful Koi & coastal fish schools gliding beneath water surface of Starlight Lagoon, Emerald Tidepool & highland ponds.
 function createFish(scene) {
-  const geo = new T.ConeGeometry(0.11, 0.42, 5)
-  geo.rotateX(PI / 2)
-  const mat = new T.MeshLambertMaterial({ color: 0xffffff })
   const schools = []
   const hubs = [
-    { x: 96, y: -0.34, z: 84, r: 5.2, count: 8 },
-    { x: 117, y: -0.34, z: 86, r: 5.4, count: 8 },
-    { x: 94, y: -0.34, z: 112, r: 4.8, count: 7 },
-    { x: -120, y: -0.32, z: 132, r: 5.0, count: 7 },
-    { x: BLOSSOM_POND.x, y: BLOSSOM_POND.waterY - 0.25, z: BLOSSOM_POND.z, r: 4.2, count: 8 },
-    { x: ORCHARD_POND.x, y: ORCHARD_POND.waterY - 0.24, z: ORCHARD_POND.z, r: 3.8, count: 7 }
+    { x: 96, y: -0.38, z: 84, r: 5.2, count: 8 },
+    { x: 117, y: -0.38, z: 86, r: 5.4, count: 8 },
+    { x: 94, y: -0.38, z: 112, r: 4.8, count: 7 },
+    { x: -120, y: -0.36, z: 132, r: 5.0, count: 7 },
+    { x: BLOSSOM_POND.x, y: BLOSSOM_POND.waterY - 0.56, z: BLOSSOM_POND.z, r: 4.0, count: 8 },
+    { x: ORCHARD_POND.x, y: ORCHARD_POND.waterY - 0.52, z: ORCHARD_POND.z, r: 3.6, count: 7 }
   ]
   const palette = [0xff793b, 0xffd05a, 0xffede0, 0x4fd5e0, 0xf25b38]
   for (const h of hubs) {
@@ -282,13 +280,25 @@ function createFish(scene) {
       })
     }
   }
-  const mesh = new T.InstancedMesh(geo, mat, schools.length)
-  mesh.frustumCulled = false
-  for (let i = 0; i < schools.length; i++) mesh.setColorAt(i, schools[i].color)
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  scene.add(mesh)
+  let fishMesh = null
+  loadPropTemplate('fish_school').then((parts) => {
+    if (!parts || !parts.length) return
+    const p = parts[0]
+    const geo = p.geo.clone()
+    // Orient sculpted fish nose from -Z (glTF) to +Z so atan2(dx, dz) swims forward
+    geo.rotateY(PI)
+    const mat = p.mat.clone()
+    mat.color.setHex(0xffffff)
+    const im = new T.InstancedMesh(geo, mat, schools.length)
+    im.frustumCulled = false
+    for (let i = 0; i < schools.length; i++) im.setColorAt(i, schools[i].color)
+    if (im.instanceColor) im.instanceColor.needsUpdate = true
+    scene.add(im)
+    fishMesh = im
+  })
   const dummy = new T.Object3D()
   return (t) => {
+    if (!fishMesh) return
     for (let i = 0; i < schools.length; i++) {
       const f = schools[i]
       const a = t * f.speed + f.phase
@@ -297,52 +307,58 @@ function createFish(scene) {
       const dx = -sin(a) * f.r
       const dz = cos(a) * f.r * 0.78
       const wiggle = sin(t * 9.5 + f.phase) * 0.16
-      dummy.position.set(x, f.y + sin(t * 2 + f.phase) * 0.04, z)
+      dummy.position.set(x, f.y + sin(t * 2 + f.phase) * 0.035, z)
       dummy.rotation.set(0, Math.atan2(dx, dz) + wiggle, 0)
       dummy.scale.setScalar(f.scale)
       dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
+      fishMesh.setMatrixAt(i, dummy.matrix)
     }
-    mesh.instanceMatrix.needsUpdate = true
+    fishMesh.instanceMatrix.needsUpdate = true
   }
 }
 
-// Tiny animated beach crabs scuttling sideways across sandy coves.
+// Tiny stylized beach crabs scuttling sideways across verified sandy beaches (zero grass spawns!).
 function createCrabs(scene, height) {
-  const geo = new T.BoxGeometry(0.24, 0.09, 0.18)
-  const mat = new T.MeshLambertMaterial({ color: 0xe6653c })
   const spots = [
-    [82, 73, 0.3],
-    [131, 77, -0.4],
-    [102, 139, 0.1],
-    [-46, 54, 0.6],
-    [-108, 127, -0.5],
-    [99, 93, 0.9],
-    [112, 92, -0.8],
-    [-42, 59, 0.2]
+    [76, 84, 0.3],
+    [80, 80, -0.4],
+    [96, 72, 0.1],
+    [116, 72, -0.3],
+    [128, 76, 0.45],
+    [132, 80, -0.5],
+    [96, 124, 0.25],
+    [116, 128, -0.25]
   ]
   const crabs = spots.map(([x, z, a], i) => ({ x, z, a, phase: i * 1.9 }))
-  const mesh = new T.InstancedMesh(geo, mat, crabs.length)
-  mesh.frustumCulled = false
-  scene.add(mesh)
+  let crabMesh = null
+  loadPropTemplate('coastal_crab').then((parts) => {
+    if (!parts || !parts.length) return
+    const p = parts[0]
+    const im = new T.InstancedMesh(p.geo, p.mat, crabs.length)
+    im.frustumCulled = false
+    im.castShadow = true
+    scene.add(im)
+    crabMesh = im
+  })
   const dummy = new T.Object3D()
   return (t) => {
+    if (!crabMesh) return
     for (let i = 0; i < crabs.length; i++) {
       const c = crabs[i]
-      const stride = sin(t * 1.35 + c.phase)
-      const x = c.x + cos(c.a) * stride * 1.45
-      const z = c.z + sin(c.a) * stride * 1.45
-      const y = max(WATER_LEVEL + 0.08, height(x, z)) + 0.05
+      const stride = sin(t * 1.25 + c.phase)
+      const x = c.x + cos(c.a) * stride * 1.2
+      const z = c.z + sin(c.a) * stride * 1.2
+      const y = max(WATER_LEVEL + 0.08, height(x, z)) + 0.015
       dummy.position.set(x, y, z)
-      dummy.rotation.set(0, c.a + sin(t * 11 + c.phase) * 0.12, sin(t * 14 + c.phase) * 0.06)
+      dummy.rotation.set(0, c.a + sin(t * 11 + c.phase) * 0.1, sin(t * 14 + c.phase) * 0.05)
       dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
+      crabMesh.setMatrixAt(i, dummy.matrix)
     }
-    mesh.instanceMatrix.needsUpdate = true
+    crabMesh.instanceMatrix.needsUpdate = true
   }
 }
 
-// Gently drifting glowing water lanterns across Starlight Lagoon & Blossom Pond.
+// Gently drifting glowing lotus wood-and-paper water lanterns across Starlight Lagoon & Blossom Pond.
 function createWaterLanterns(scene) {
   const lanterns = [
     [92, 86, 2.8, 0.04],
@@ -356,23 +372,28 @@ function createWaterLanterns(scene) {
     [BLOSSOM_POND.x - 2, BLOSSOM_POND.z + 1.5, 1.8, BLOSSOM_POND.waterY],
     [BLOSSOM_POND.x + 2.2, BLOSSOM_POND.z - 1.2, 1.6, BLOSSOM_POND.waterY]
   ]
-  const baseGeo = new T.CylinderGeometry(0.24, 0.2, 0.06, 6)
-  const shadeGeo = new T.CylinderGeometry(0.16, 0.18, 0.3, 6)
-  const baseMat = new T.MeshLambertMaterial({ color: 0x73422b })
-  const shadeMat = new T.MeshBasicMaterial({ color: 0xffe08a })
-  const baseMesh = new T.InstancedMesh(baseGeo, baseMat, lanterns.length)
-  const shadeMesh = new T.InstancedMesh(shadeGeo, shadeMat, lanterns.length)
-  baseMesh.frustumCulled = shadeMesh.frustumCulled = false
-  scene.add(baseMesh, shadeMesh)
+  const partMeshes = []
+  const glassMats = []
+  loadPropTemplate('water_lantern').then((parts) => {
+    if (!parts || !parts.length) return
+    for (const part of parts) {
+      const im = new T.InstancedMesh(part.geo, part.mat, lanterns.length)
+      im.frustumCulled = false
+      scene.add(im)
+      partMeshes.push(im)
+      if (part.isGlass) glassMats.push(part.mat)
+    }
+  })
   const dummy = new T.Object3D()
   const dayCol = new T.Color(0xf2d5a0),
     nightCol = new T.Color(0xffe08a)
   return (t, day) => {
-    shadeMat.color.copy(nightCol).lerp(dayCol, day * 0.78)
+    if (!partMeshes.length) return
+    for (const m of glassMats) m.color.copy(nightCol).lerp(dayCol, day * 0.78)
     for (let i = 0; i < lanterns.length; i++) {
       const [bx, bz, r, pondY] = lanterns[i]
       const isPond = i >= 8
-      const baseY = isPond ? pondY + 0.02 : WATER_LEVEL + 0.03
+      const baseY = isPond ? pondY + 0.015 : WATER_LEVEL + 0.02
       const a = t * 0.14 + i * 1.15
       const x = bx + cos(a) * r
       const z = bz + sin(a * 0.8) * r * 0.7
@@ -380,13 +401,9 @@ function createWaterLanterns(scene) {
       dummy.position.set(x, baseY + bob, z)
       dummy.rotation.set(sin(t * 1.6 + i) * 0.04, t * 0.2 + i, cos(t * 1.4 + i) * 0.04)
       dummy.updateMatrix()
-      baseMesh.setMatrixAt(i, dummy.matrix)
-      dummy.position.y += 0.17
-      dummy.updateMatrix()
-      shadeMesh.setMatrixAt(i, dummy.matrix)
+      for (const im of partMeshes) im.setMatrixAt(i, dummy.matrix)
     }
-    baseMesh.instanceMatrix.needsUpdate = true
-    shadeMesh.instanceMatrix.needsUpdate = true
+    for (const im of partMeshes) im.instanceMatrix.needsUpdate = true
   }
 }
 

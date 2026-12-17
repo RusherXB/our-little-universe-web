@@ -1,0 +1,139 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+
+const PROP_BASE = './models/props/'
+const cache = new Map()
+const sharedGlassMaterials = []
+
+let loader = null
+let draco = null
+
+function getLoader() {
+  if (!loader) {
+    draco = new DRACOLoader()
+    draco.setDecoderPath('./draco/')
+    loader = new GLTFLoader()
+    loader.setDRACOLoader(draco)
+  }
+  return loader
+}
+
+const DOUBLE_SIDE_NAMES = /Awning|Canvas|LilyPadLeaf|LotusPetals|WaterLanternPetals|WellWaterSurface|PavilionRoofShingles/i
+
+function toCozyMaterial(srcMat, meshName) {
+  if (!srcMat) return new THREE.MeshLambertMaterial({ color: 0xffffff })
+  const isGlass = /LanternGlass/i.test(srcMat.name || '') || /LanternGlass/i.test(meshName || '')
+  if (isGlass) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffe69c })
+    sharedGlassMaterials.push(mat)
+    return mat
+  }
+  const map = srcMat.map || null
+  if (map) {
+    map.anisotropy = 4
+    map.needsUpdate = true
+  }
+  const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff)
+  return new THREE.MeshLambertMaterial({
+    map,
+    color: col,
+    side: DOUBLE_SIDE_NAMES.test(meshName || '') ? THREE.DoubleSide : THREE.FrontSide
+  })
+}
+
+export function loadPropTemplate(name) {
+  if (typeof document === 'undefined') return Promise.resolve(null)
+  if (cache.has(name)) return cache.get(name)
+  const p = new Promise((resolve) => {
+    getLoader().load(
+      `${PROP_BASE}${name}.glb`,
+      (gltf) => {
+        const root = gltf.scene
+        root.updateMatrixWorld(true)
+        const parts = []
+        root.traverse((child) => {
+          if (!child.isMesh) return
+          const geo = child.geometry.clone()
+          // Bake node-local transform inside GLB directly into geometry so GLB center sits at (0,0,0) Y-up
+          child.updateMatrixWorld(true)
+          geo.applyMatrix4(child.matrixWorld)
+          if (!geo.attributes.normal) geo.computeVertexNormals()
+          const mat = toCozyMaterial(child.material, child.name)
+          parts.push({
+            name: child.name,
+            geo,
+            mat,
+            isGlass: /LanternGlass/i.test(child.material?.name || '') || /LanternGlass/i.test(child.name || ''),
+            castShadow: !/WaterSurface|LilyPadLeaf/i.test(child.name || '')
+          })
+        })
+        resolve(parts)
+      },
+      undefined,
+      (err) => {
+        console.error(`Failed loading GLB prop ${name}:`, err)
+        resolve(null)
+      }
+    )
+  })
+  cache.set(name, p)
+  return p
+}
+
+export async function spawnPropInstances(scene, name, transforms, { castShadow = true, receiveShadow = true, walkable = false, onRegister } = {}) {
+  const parts = await loadPropTemplate(name)
+  if (!parts || !parts.length || !transforms.length) return []
+  const created = []
+  const isSingle = transforms.length === 1
+  for (const part of parts) {
+    if (isSingle) {
+      const m = new THREE.Mesh(part.geo, part.mat)
+      m.applyMatrix4(transforms[0])
+      m.castShadow = castShadow && part.castShadow
+      m.receiveShadow = receiveShadow
+      if (walkable) m.userData.walkable = true
+      m.name = `${name}:${part.name}`
+      scene.add(m)
+      onRegister?.(m)
+      created.push(m)
+    } else {
+      const im = new THREE.InstancedMesh(part.geo, part.mat, transforms.length)
+      im.castShadow = castShadow && part.castShadow
+      im.receiveShadow = receiveShadow
+      im.frustumCulled = false
+      if (walkable) im.userData.walkable = true
+      im.name = `${name}:${part.name}`
+      for (let i = 0; i < transforms.length; i++) im.setMatrixAt(i, transforms[i])
+      im.instanceMatrix.needsUpdate = true
+      scene.add(im)
+      onRegister?.(im)
+      created.push(im)
+    }
+  }
+  scene.userData.envVersion = (scene.userData.envVersion || 0) + 1
+  return created
+}
+
+export async function spawnPropGroup(name, onRegister) {
+  const parts = await loadPropTemplate(name)
+  if (!parts || !parts.length) return null
+  const group = new THREE.Group()
+  for (const part of parts) {
+    const m = new THREE.Mesh(part.geo, part.mat)
+    m.castShadow = part.castShadow
+    m.receiveShadow = true
+    m.name = `${name}:${part.name}`
+    group.add(m)
+  }
+  onRegister?.(group)
+  return group
+}
+
+export function updatePropLanternGlass(daylight) {
+  const dayCol = new THREE.Color(0xd2bfa0)
+  const nightCol = new THREE.Color(0xffe59b)
+  for (const m of sharedGlassMaterials) {
+    m.color.copy(nightCol).lerp(dayCol, daylight * 0.85)
+  }
+}

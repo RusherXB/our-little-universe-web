@@ -91,10 +91,10 @@
       <span class="minimapFooter" aria-hidden="true"><kbd>Tab</kbd> Map · <kbd>M</kbd> 3D</span>
     </button>
     <div id="cursorHint" hidden><kbd>Ctrl</kbd> Cursor unlocked · Camera locked</div>
-    <div id="flyHint" hidden><kbd>Fly</kbd> Space Up · C / Shift Down · <kbd>F1</kbd> Menu</div>
+    <div id="flyHint" hidden><kbd>Fly</kbd> Space Up · C / Shift Down · <kbd>X</kbd> Menu</div>
     <div id="tip" role="status"></div>
     <div id="primer">
-      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Ctrl</kbd> Cursor</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>F1</kbd> Cheat Menu</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
+      <span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> 360° Look</span><span><kbd>Ctrl</kbd> Cursor</span><span><kbd>Space</kbd> Jump · Hold to glide</span><span><kbd>X</kbd> Cheat Menu</span><span><kbd>M</kbd> 3D Map</span><span><kbd>Tab</kbd> 2D Map</span>
     </div>
     <div id="cue" hidden></div>
     <div id="joystick"><div></div></div>
@@ -104,6 +104,7 @@
     <div class="aerialHeader">
       <span class="aerialBadge">3D Aerial Map</span>
       <strong>Our Little Universe</strong>
+      <button id="aerialClickTeleport" class="mapTpPill" aria-pressed="false" title="Click anywhere on the 3D map to teleport">Click Map to Teleport · Off</button>
     </div>
     <div id="aerialLabels"></div>
     <div id="aerialPlayer" aria-label="Traveler position"><svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21Z"/></svg></div>
@@ -170,7 +171,7 @@
           </div>
         </div>
         <button id="toLookout" hidden>Visit the lighthouse lookout</button>
-        <button id="openCheats">Explorer &amp; Cheat Menu <kbd>F1</kbd></button>
+        <button id="openCheats">Explorer &amp; Cheat Menu <kbd>X</kbd></button>
         <button id="toHill">Return to Sunward Hill</button>
         <button id="home">Title screen</button>
       </div>
@@ -183,6 +184,13 @@
             <button id="cheatFly" class="cheatToggle" aria-pressed="false">Fly Mode · Off</button>
           </div>
           <p class="cheatNote">When enabled: <kbd>W A S D</kbd> Move · <kbd>Space</kbd> Ascend · <kbd>Shift</kbd> / <kbd>C</kbd> Descend · <kbd>F</kbd> Toggle</p>
+        </div>
+        <div class="cheatSection">
+          <div class="cheatRowBetween">
+            <span class="cheatLabel">Click Map to Teleport</span>
+            <button id="cheatClickTeleport" class="cheatToggle" aria-pressed="false">Click to TP · Off</button>
+          </div>
+          <p class="cheatNote">When enabled, clicking the <kbd>Tab</kbd> 2D Map, <kbd>M</kbd> 3D Map, or Desktop Minimap teleports you there.</p>
         </div>
         <div class="cheatSection">
           <div class="sliderRow">
@@ -236,7 +244,7 @@
               <dt>Look around</dt><dd>Move mouse (auto lock)</dd>
               <dt>Cursor lock / unlock</dt><dd><kbd>Ctrl</kbd></dd>
               <dt>Turn</dt><dd><kbd>Q</kbd> <kbd>E</kbd></dd>
-              <dt>Tilt</dt><dd><kbd>Z</kbd> <kbd>X</kbd></dd>
+              <dt>Tilt</dt><dd><kbd>Z</kbd> / Mouse</dd>
               <dt>Recenter</dt><dd><kbd>R</kbd></dd>
               <dt>Face shard</dt><dd><kbd>G</kbd> or click its name</dd>
               <dt>Zoom</dt><dd>Scroll wheel</dd>
@@ -245,13 +253,17 @@
           </div>
         </div>
         <div class="shortcuts">
-          <span><kbd>Ctrl</kbd> Cursor</span><span><kbd>F1</kbd> Cheat Menu</span><span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
+          <span><kbd>Ctrl</kbd> Cursor</span><span><kbd>X</kbd> Cheat Menu</span><span><kbd>P</kbd> Hide HUD</span><span><kbd>F</kbd> Fullscreen</span><span><kbd>M</kbd> 3D Map</span>
           <span><kbd>H</kbd> Help</span><span><kbd>Esc</kbd> Pause</span>
         </div>
         <button class="primary" id="understood"><span>Got it</span></button>
       </div>
       <div id="atlas" hidden>
         <h2 id="atlasTitle">Our Little Universe</h2>
+        <div class="atlasBar">
+          <button id="atlasClickTeleport" class="mapTpPill" aria-pressed="false">Click Map to Teleport · Off</button>
+          <span id="atlasTpHint" hidden>Click anywhere to teleport</span>
+        </div>
         <canvas id="map" width="720" height="720" aria-label="Island map. Use left and right to select a shard, then Enter to face it."></canvas>
         <div class="legend"><span>▲ &nbsp; You</span><span>♦ &nbsp; Sun shard</span></div>
         <p id="pinHint" role="status">Select a shard to track it on your compass.</p>

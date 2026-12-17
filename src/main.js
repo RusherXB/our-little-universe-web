@@ -2,7 +2,7 @@ import './game.css'
 import * as T from 'three'
 import { createGame } from './game.js'
 import { createSound } from './sound.js'
-import { drawMap, drawMinimap, shardAt } from './map.js'
+import { drawMap, drawMinimap, shardAt, mapToWorld, minimapToWorld } from './map.js'
 import { createHUD } from './hud.js'
 import { bindLook, readLookSettings, createCtrlTap } from './look.js'
 import { REGIONS, MAP_HALF, TELEPORT_SPOTS } from './island.js'
@@ -127,7 +127,7 @@ function readInput() {
     forward: press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown') - stickY,
     side: press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft') + stickX,
     turn: lockCam ? 0 : press('KeyE') - press('KeyQ'),
-    tilt: lockCam ? 0 : press('KeyX') - press('KeyZ'),
+    tilt: lockCam ? 0 : -press('KeyZ'),
     jump,
     glide: heldJump || keys.has('Space'),
     flyDown: press('ShiftLeft', 'ShiftRight', 'KeyC'),
@@ -180,6 +180,11 @@ function faceShard() {
   }
 }
 $('map').addEventListener('click', (event) => {
+  if (clickTeleport) {
+    const { x, z } = mapToWorld(event.clientX, event.clientY, $('map').getBoundingClientRect())
+    teleportAndEnter(x, z)
+    return
+  }
   const pin = shardAt($('map'), event.clientX, event.clientY, game.shards)
   if (!pin) return
   navigation.pin(navigation.pinned === pin ? null : pin)
@@ -451,8 +456,62 @@ function syncCheatUI() {
   for (const chip of document.querySelectorAll('#speedPresets .chip')) {
     chip.classList.toggle('on', Math.abs(Number(chip.dataset.speed) - spd) < 0.05)
   }
+  syncClickTeleportUI()
   syncCursorUI()
 }
+let clickTeleport = false
+try {
+  clickTeleport = storage?.getItem('ourLittleUniverse.clickTeleport') === '1'
+} catch {}
+function syncClickTeleportUI() {
+  document.body.dataset.clickTp = clickTeleport ? '1' : '0'
+  const cBtn = $('cheatClickTeleport')
+  const aBtn = $('atlasClickTeleport')
+  const mBtn = $('aerialClickTeleport')
+  const hint = $('atlasTpHint')
+  if (cBtn) {
+    cBtn.textContent = clickTeleport ? 'Click to TP · On' : 'Click to TP · Off'
+    cBtn.setAttribute('aria-pressed', String(clickTeleport))
+  }
+  for (const btn of [aBtn, mBtn]) {
+    if (!btn) continue
+    btn.textContent = clickTeleport ? 'Click Map to Teleport · On' : 'Click Map to Teleport · Off'
+    btn.setAttribute('aria-pressed', String(clickTeleport))
+  }
+  if (hint) hint.hidden = !clickTeleport
+  const wrap = $('minimapWrap')
+  if (wrap) {
+    wrap.title = clickTeleport
+      ? 'Live Minimap · Click Map to Teleport ON (Ctrl to unlock cursor)'
+      : 'Live Minimap · Tap Ctrl for cursor · Click or Tab for full map'
+  }
+}
+function setClickTeleport(next, save = true) {
+  clickTeleport = Boolean(next)
+  if (save) {
+    try {
+      storage?.setItem('ourLittleUniverse.clickTeleport', clickTeleport ? '1' : '0')
+    } catch {}
+  }
+  syncClickTeleportUI()
+}
+function teleportAndEnter(x, z, yaw) {
+  const tx = clamp(x, -MAP_HALF, MAP_HALF)
+  const tz = clamp(z, -MAP_HALF, MAP_HALF)
+  fadeScene()
+  game.teleportTo(tx, tz, yaw)
+  sound.teleport?.()
+  redraw = true
+  backToPause = false
+  if (aerial) setAerial(false, true)
+  if (panel) openPanel('')
+  tip('Teleported', 1.8)
+}
+syncClickTeleportUI()
+bind('cheatClickTeleport', () => setClickTeleport(!clickTeleport))
+bind('atlasClickTeleport', () => setClickTeleport(!clickTeleport))
+$('aerialClickTeleport').addEventListener('pointerdown', (e) => e.stopPropagation())
+bind('aerialClickTeleport', () => setClickTeleport(!clickTeleport))
 function setSpeedMultiplier(val) {
   game.motor.speedMult = clamp(Number(val) || 1, 1, 5)
   syncCheatUI()
@@ -515,8 +574,16 @@ for (const [cat, list] of groupedSpots) {
 }
 syncCheatUI()
 bind('mapButton', () => openPanel('atlas'))
-bind('minimapWrap', () => {
-  if (mode === 'play' && !panel && !aerial) openPanel('atlas')
+$('minimapWrap').addEventListener('click', (e) => {
+  e.currentTarget.blur()
+  if (mode !== 'play' || panel || aerial) return
+  if (clickTeleport) {
+    const { x, z } = minimapToWorld(e.clientX, e.clientY, $('minimap').getBoundingClientRect(), game.motor.position)
+    teleportAndEnter(x, z)
+    return
+  }
+  sound.select()
+  openPanel('atlas')
 })
 bind('aerialButton', () => setAerial(!aerial))
 bind('unpin', () => {
@@ -552,13 +619,17 @@ $('sheet').addEventListener('click', (e) => {
 })
 let aerialDragId = null,
   aerialDragX = 0,
-  aerialDragY = 0
+  aerialDragY = 0,
+  aerialDownX = 0,
+  aerialDownY = 0,
+  aerialMoved = false
 const aerialOverlay = $('aerialOverlay')
 aerialOverlay.addEventListener('pointerdown', (e) => {
-  if (!aerial || aerialDragId !== null) return
+  if (!aerial || aerialDragId !== null || e.target.closest?.('button')) return
   aerialDragId = e.pointerId
-  aerialDragX = e.clientX
-  aerialDragY = e.clientY
+  aerialDragX = aerialDownX = e.clientX
+  aerialDragY = aerialDownY = e.clientY
+  aerialMoved = false
   aerialOverlay.classList.add('dragging')
   try {
     aerialOverlay.setPointerCapture?.(aerialDragId)
@@ -570,6 +641,7 @@ aerialOverlay.addEventListener('pointermove', (e) => {
   const dy = e.clientY - aerialDragY
   aerialDragX = e.clientX
   aerialDragY = e.clientY
+  if (hypot(e.clientX - aerialDownX, e.clientY - aerialDownY) >= 5) aerialMoved = true
   const spanScale = (view.aerial.zoom * 1.05) / max(400, innerHeight)
   const limit = MAP_HALF - 16
   view.aerial.panX = clamp(view.aerial.panX - dx * spanScale, -limit, limit)
@@ -577,8 +649,15 @@ aerialOverlay.addEventListener('pointermove', (e) => {
 })
 const endAerialDrag = (e) => {
   if (e.pointerId !== aerialDragId) return
+  const clicked = e.type === 'pointerup' && !aerialMoved && e.button === 0 && !e.target.closest?.('button')
   aerialDragId = null
   aerialOverlay.classList.remove('dragging')
+  if (clicked && clickTeleport) {
+    const ndcX = (e.clientX / max(1, innerWidth)) * 2 - 1
+    const ndcY = -(e.clientY / max(1, innerHeight)) * 2 + 1
+    const hit = game.raycastGroundAndWater(ndcX, ndcY)
+    if (hit) teleportAndEnter(hit.x, hit.z)
+  }
 }
 aerialOverlay.addEventListener('pointerup', endAerialDrag)
 aerialOverlay.addEventListener('pointercancel', endAerialDrag)
@@ -599,7 +678,13 @@ window.addEventListener('keydown', (e) => {
   const k = e.code
   ctrlTap.onKeyDown(k, e.repeat)
   if (e.metaKey || e.ctrlKey || e.altKey) return
-  if (!e.repeat && (k === 'F1' || k === 'Backquote') && mode === 'play') {
+  if (
+    !e.repeat &&
+    k === 'KeyX' &&
+    mode === 'play' &&
+    !e.target?.isContentEditable &&
+    !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')
+  ) {
     e.preventDefault()
     if (panel === 'cheatMenu') closePanel()
     else openPanel('cheatMenu')

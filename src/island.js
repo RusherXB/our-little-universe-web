@@ -123,6 +123,39 @@ export const CAMPFIRE_SITES = [
   { name: 'Pinecrest Hearth', x: -68, z: -148, y: 22.8 },
   { name: 'Tidepool Hearth', x: -102, z: 120, y: 3.15 }
 ]
+export const MOORING_POSTS = [
+  { x: 96.4, z: 75.8, angle: 0.25 },
+  { x: 115.6, z: 76.2, angle: -0.35 },
+  { x: 102.2, z: 104.8, angle: 0.85 },
+  { x: 110.2, z: 104.8, angle: -0.85 }
+]
+export const MARKET_STALL_SITES = [
+  { x: 94.5, z: 65.2, angle: 0, tint: 0 },
+  { x: 106, z: 65.2, angle: 0, tint: 1 },
+  { x: 117.5, z: 65.2, angle: 0, tint: 0 }
+]
+export const BISTRO_SITES = [
+  { x: 98.0, z: 69.0, onBoardwalk: true },
+  { x: 113.5, z: 69.0, onBoardwalk: true },
+  { x: 100.8, z: 63.4, onBoardwalk: false },
+  { x: 111.2, z: 63.4, onBoardwalk: false }
+]
+export const HAY_BALE_SITES = [
+  { x: 58.6, z: -117.8, yaw: 0.42 },
+  { x: 60.1, z: -117.1, yaw: -0.28 },
+  { x: 59.3, z: -119.2, yaw: 0.95 }
+]
+export const TENT_SITES = [
+  { x: -72.8, z: -144.2, yaw: 1.15 },
+  { x: -63.4, z: -144.2, yaw: -1.15 }
+]
+export const BENCH_SITES = []
+for (const c of CAMPFIRE_SITES) {
+  for (let b = 0; b < 3; b++) {
+    const ba = (b * PI * 2) / 3 + 0.4
+    BENCH_SITES.push({ x: c.x + cos(ba) * 2.55, z: c.z + sin(ba) * 2.55, yaw: ba + PI * 0.5 })
+  }
+}
 
 export const TELEPORT_SPOTS = [
   { category: 'Core Island', name: 'Sunward Hill', x: 8, z: 49, yaw: 0.04 },
@@ -131,15 +164,15 @@ export const TELEPORT_SPOTS = [
   { category: 'Core Island', name: 'Windmill Ridge', x: -36, z: -50, yaw: 0.8 },
   { category: 'Core Island', name: 'Shell Beach', x: -45, z: 56, yaw: -1.1 },
   { category: 'Core Island', name: 'Dawn Peak', x: 31, z: -48, yaw: 2.3 },
-  { category: 'Starlight Lagoon', name: 'Boardwalk & Market', x: 101.5, z: 68.5, yaw: 2.5 },
-  { category: 'Starlight Lagoon', name: 'Lantern Islet Pavilion', x: 106, z: 98, yaw: 0.0 },
-  { category: 'Starlight Lagoon', name: 'North Wooden Pier', x: 87.2, z: 69.4, yaw: 2.79 },
+  { category: 'Starlight Lagoon', name: 'Boardwalk & Market', x: 96.0, z: 69.2, yaw: 1.05 },
+  { category: 'Starlight Lagoon', name: 'Lantern Islet Pavilion', x: 106, z: 91.2, yaw: 3.14 },
+  { category: 'Starlight Lagoon', name: 'North Wooden Pier', x: 88.0, z: 72.2, yaw: 2.38 },
   { category: 'Highlands & Coves', name: 'Whispering Birch Grove', x: -92, z: -86, yaw: 0.8 },
-  { category: 'Highlands & Coves', name: 'Blossom Terrace Shrine', x: 145, z: -36, yaw: 1.15 },
-  { category: 'Highlands & Coves', name: 'Sunlit Orchard Farm', x: 46, z: -120, yaw: -1.1 },
-  { category: 'Highlands & Coves', name: 'Emerald Tidepool Cove', x: -100, z: 117, yaw: -2.23 },
+  { category: 'Highlands & Coves', name: 'Blossom Terrace Shrine', x: 146, z: -35, yaw: 1.08 },
+  { category: 'Highlands & Coves', name: 'Sunlit Orchard Farm', x: 48, z: -113, yaw: 0.42 },
+  { category: 'Highlands & Coves', name: 'Emerald Tidepool Cove', x: -98.2, z: 121.0, yaw: -2.05 },
   { category: 'Highlands & Coves', name: 'Misty Crag Overlook', x: -122, z: 34, yaw: -1.9 },
-  { category: 'Highlands & Coves', name: 'Pinecrest Observatory', x: -64, z: -150, yaw: 2.6 }
+  { category: 'Highlands & Coves', name: 'Pinecrest Observatory', x: -68.0, z: -140.2, yaw: 0.0 }
 ]
 
 // Smoothly grade height toward an oriented rectangular pad (weight = 1.0 across inner core).
@@ -177,8 +210,9 @@ export function inStructureFootprint(x, z, extraWidth = 1.5, extraLength = 2.8) 
     if (along >= -2.2 && along <= p.length + 1.4 && across <= p.width * 0.5 + extraWidth) return true
   }
   // Northern Lagoon Boardwalk & Lantern Islet central terrace
-  if (x >= 81 && x <= 130 && z >= 64 && z <= 74) return true
-  if (hypot(x - LANTERN_ISLET_SITE.x, z - LANTERN_ISLET_SITE.z) < 9.5) return true
+  if (x >= 81 && x <= 130 && z >= 62 && z <= 73.5) return true
+  if (hypot(x - LANTERN_ISLET_SITE.x, z - LANTERN_ISLET_SITE.z) < 11.2) return true
+  if (hypot(x - ORCHARD_COTTAGE_SITE.x, z - ORCHARD_COTTAGE_SITE.z) < 11.5) return true
   if (hypot(x - BLOSSOM_SHRINE_SITE.x, z - BLOSSOM_SHRINE_SITE.z) < 8.5) return true
   if (hypot(x - BLOSSOM_POND.x, z - BLOSSOM_POND.z) < 12.2) return true
   if (hypot(x - ORCHARD_POND.x, z - ORCHARD_POND.z) < 10.5) return true
@@ -306,9 +340,9 @@ function regionSurface(x, z) {
   const waterCut = min(lagoonRing, sminC2(tideCove, tideChannel, 3.5))
   d = sminC2(d, waterCut, 3.2)
 
-  // Keep central Lantern Islet firmly positive land despite lagoon moat!
-  const isletCore = (1 - hypot((x - LANTERN_ISLET_SITE.x) / 12.4, (z - LANTERN_ISLET_SITE.z) / 11.6)) * 16
-  d = smaxC2(d, isletCore, 2.2)
+  // Keep central Lantern Islet with a smooth coastal apron around the Tea Pavilion
+  const isletCore = (1 - hypot((x - LANTERN_ISLET_SITE.x) / 11.8, (z - LANTERN_ISLET_SITE.z) / 11.2)) * 15
+  d = smaxC2(d, isletCore, 3.0)
 
   // Region target base heights.
   const hNw = 8.8 + 5.2 * hillAt(x, z, -96, -92, 46, 38) + 3.2 * hillAt(x, z, -124, -68, 28, 28) + roll
@@ -352,20 +386,21 @@ function regionSurface(x, z) {
   y = mix(y, 8.85, 0.92 * sstep((13 - hypot(x + 134, z - 102)) / 8.5)) // Tidepool Gliding Deck pad
   y = mix(y, 3.15, 0.95 * sstep((11 - hypot(x + 102, z - 120)) / 5.5)) // Tidepool Lookout/Campfire shelf
 
-  // Elevated pond basins inside Blossom Terrace and Sunlit Orchard
+  // Deeper pond basins inside Blossom Terrace and Sunlit Orchard so fish never poke above water!
   const bPondD = hypot((x - BLOSSOM_POND.x) / BLOSSOM_POND.rx, (z - BLOSSOM_POND.z) / BLOSSOM_POND.rz)
-  y = mix(y, 10.1, sstep((1.05 - bPondD) / 0.4))
+  y = mix(y, 9.6, sstep((1.05 - bPondD) / 0.42))
   const oPondD = hypot((x - ORCHARD_POND.x) / ORCHARD_POND.rx, (z - ORCHARD_POND.z) / ORCHARD_POND.rz)
-  y = mix(y, 6.25, sstep((1.05 - oPondD) / 0.4))
+  y = mix(y, 5.75, sstep((1.05 - oPondD) / 0.42))
 
-  // Lagoon Cottage, Northern Boardwalk terrace & Central Lantern Pavilion Islet (weight = 1.0 flat core pads!)
-  y = gradePad(y, x, z, LAGOON_COTTAGE_SITE.x, LAGOON_COTTAGE_SITE.z, 1, 0, 5.2, 4.4, 2.55, 7.5, 1)
-  y = gradePad(y, x, z, 106, 68.5, 1, 0, 22.5, 3.6, 1.45, 6.5, 1) // Lagoon seaside boardwalk shelf
-  y = gradePad(y, x, z, LANTERN_ISLET_SITE.x, LANTERN_ISLET_SITE.z, 1, 0, 10.2, 10.2, LANTERN_ISLET_SITE.y, 4.2, 1)
+  // Lagoon Cottage gentle terraced back slope (zero excavated cliff pit!) + Seaside boardwalk + Lantern Islet apron
+  y = gradePad(y, x, z, LAGOON_COTTAGE_SITE.x, LAGOON_COTTAGE_SITE.z, 1, 0, 5.0, 4.2, 1.85, 16.5, 0.92)
+  y = gradePad(y, x, z, LAGOON_COTTAGE_SITE.x, LAGOON_COTTAGE_SITE.z, 1, 0, 3.8, 3.2, 1.85, 3.2, 1)
+  y = gradePad(y, x, z, 106, 68.5, 1, 0, 22.5, 3.8, 1.45, 7.2, 1) // Lagoon seaside boardwalk shelf
+  y = gradePad(y, x, z, LANTERN_ISLET_SITE.x, LANTERN_ISLET_SITE.z, 1, 0, 7.5, 7.5, LANTERN_ISLET_SITE.y, 4.8, 1)
 
   // Carve smooth submerged bay bed under bridges & piers BEFORE grading flat endpoint pads.
-  const lagoonFloor = sstep((2.2 - waterCut) / 4.5) * sstep((outerD + 4) / 10)
-  y = mix(y, max(-2.55, -0.45 + d * 0.34), lagoonFloor)
+  const lagoonFloor = sstep((2.2 - waterCut) / 5.5) * sstep((outerD + 4) / 10)
+  y = mix(y, max(-2.45, -0.3 + d * 0.28), lagoonFloor)
 
   // 100% FLAT (weight = 1.0) oriented C2 approach pads for EVERY bridge end and EVERY wooden pier shoreline landing!
   for (const b of BRIDGE_SPECS) {

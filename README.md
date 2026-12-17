@@ -12,8 +12,8 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 
 - **Expanded Living Archipelago (`11` Interconnected Regions):** Sculpted C2-continuous terrain across **Sunward Hill**, **East Haven**, **Windmill Ridge**, **Whispering Birch & Autumn Grove**, **Starlight Lagoon & Lantern Islet** (seaside boardwalk, market stalls, string lights, bobbing rowboats & 3 arched bridges), **Blossom Terrace & Lily Pond Shrine**, **Sunlit Orchard & Farmstead**, **Emerald Tidepool Sea Arch Cove**, **Misty Crag Overlook**, and **Pinecrest Camp & Observatory Summit**, alive with gulls, swimming fish, crabs, butterflies, falling petals, driftwood hearths, and glowing water lanterns.
 - **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and synchronized shoreline depth foam.
-- **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view.
-- **Third-Person Traversal, `Ctrl` Cursor Toggle & Explorer Cheat Menu (`F1`):** Spike-guarded 360° free-look camera with automatic Pointer Lock, standalone **`Ctrl`** tap to toggle OS cursor & camera lock cleanly, solid bridge parapet colliders, plus an interactive **`F1` Cheat Menu** (Teleport destinations, Speed multiplier `1×–5×`, Fly Mode, and Time-of-Day presets).
+- **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view, with an optional **Click Map to Teleport** toggle synced across the 2D Map, 3D Aerial Map, Minimap, and Cheat Menu.
+- **Third-Person Traversal, `Ctrl` Cursor Toggle & Explorer Cheat Menu (`X`):** Spike-guarded 360° free-look camera with automatic Pointer Lock, standalone **`Ctrl`** tap to toggle OS cursor & camera lock cleanly, solid bridge parapet colliders, plus an interactive **`X` Cheat Menu** (Teleport destinations, Click-to-Teleport toggle, Speed multiplier `1×–5×`, Fly Mode, and Time-of-Day presets).
 - **Studio-Grade Procedural Web Audio:** 6-channel pause-menu mixer (`Master`, `Music`, `Ocean Waves`, `Water & Splashes`, `Wind & Ambience`, `SFX & Footsteps`) with asymmetric coastal wave envelopes, resonant bubble water synthesis, anti-masking EQ, and dynamic music ducking.
 - **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Performance** toggle with dynamic resolution scaling.
 
@@ -30,12 +30,12 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 | **Glide** | Hold `Space` through a jump or while falling (release to fold sail) |
 | **Steer in Flight** | Look toward your course, bank with `A` / `D`, brake with `S`, boost with `Shift` |
 | **Look Around (360° Free-Look)** | Move mouse freely (click canvas for Pointer Lock) or `Q` / `E`; tap `Ctrl` to toggle OS cursor & camera lock |
-| **Explorer / Cheat Menu** | `F1` or `` ` `` (Teleport, Speed Multiplier `1×–5×`, Fly Mode `Space`/`Shift`/`C`, Time Presets) |
-| **Tilt & Recenter Camera** | `Z` / `X` to tilt, `R` to face traveler's heading |
+| **Explorer / Cheat Menu** | `X` (Teleport, Click-to-Teleport, Speed Multiplier `1×–5×`, Fly Mode `Space`/`Shift`/`C`, Time Presets) |
+| **Tilt & Recenter Camera** | `Z` / Mouse to tilt, `R` to face traveler's heading |
 | **Zoom** | Mouse scroll wheel |
 | **Face Marked Shard** | `G` or click the compass label |
-| **3D Aerial Map** | `M` to toggle overhead 3D view · Drag to pan · Scroll to zoom · `M` or `Esc` to return |
-| **2D Island Map** | `Tab` to toggle · `←` / `→` or click diamond to select · `Enter` to face · `Backspace` to clear pin |
+| **3D Aerial Map** | `M` to toggle overhead 3D view · Drag to pan · Scroll to zoom · Click to teleport (when enabled) · `M` or `Esc` to return |
+| **2D Island Map** | `Tab` to toggle · `←` / `→` or click diamond to select · Click anywhere to teleport (when enabled) · `Enter` to face · `Backspace` to clear pin |
 | **Cycle Time of Day** | `T` (*Golden hour* → *Moonlight* → *Dawn* → *Midday*) |
 | **Toggle HUD / Fullscreen** | `P` / `F` (audio mute button is in the top-right HUD) |
 | **Help / Pause** | `H` / `Esc` |

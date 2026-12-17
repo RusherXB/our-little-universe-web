@@ -19,6 +19,27 @@ export const scale = half / MAP_HALF
 export const MINIMAP_CROP = 224
 export const pixel = (x) => half + x * scale
 export const worldCoord = (u) => (u - half) / scale
+
+export function mapToWorld(clientX, clientY, rect) {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return { x: 0, z: 0 }
+  const u = ((clientX - rect.left) * size) / rect.width
+  const v = ((clientY - rect.top) * size) / rect.height
+  return {
+    x: clampRange(worldCoord(u), -MAP_HALF, MAP_HALF),
+    z: clampRange(worldCoord(v), -MAP_HALF, MAP_HALF)
+  }
+}
+
+export function minimapToWorld(clientX, clientY, rect, player, cropSize = MINIMAP_CROP) {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return { x: player?.x || 0, z: player?.z || 0 }
+  const { sx, sy } = minimapWindow(player || { x: 0, z: 0 }, cropSize)
+  const u = sx + ((clientX - rect.left) / rect.width) * cropSize
+  const v = sy + ((clientY - rect.top) / rect.height) * cropSize
+  return {
+    x: clampRange(worldCoord(u), -MAP_HALF, MAP_HALF),
+    z: clampRange(worldCoord(v), -MAP_HALF, MAP_HALF)
+  }
+}
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (t) => max(0, min(t, 1))
 const clampRange = (v, lo, hi) => max(lo, min(hi, v))

@@ -629,6 +629,13 @@ export function createSound() {
     if (ctx && !muted) bell(81, ctx.currentTime, 0.065, 0.52)
   }
 
+  function teleport() {
+    if (!ctx || muted) return
+    const t = ctx.currentTime
+    bell(74, t, 0.055, 1.05, -0.18)
+    bell(81, t + 0.065, 0.062, 1.25, 0.18)
+  }
+
   // Gentle crackling ember pops only when near campfire hearths.
   function hearthCrackle(now, position) {
     if (!position || now < nextCrackle) return
@@ -722,6 +729,7 @@ export function createSound() {
     collect,
     win,
     ignite,
-    select
+    select,
+    teleport
   }
 }

@@ -86,8 +86,8 @@ export function installVisibility(scene, traveler) {
           float cover = 1. - smoothstep(.85,1.32,d);
           float inFront = smoothstep(-.06,.43,vToBody.z);
           float fade = max(close,cover * inFront);
-          // Leave wood under the boots solid, but open the view when falling past it.
-          ${floor ? 'fade *= smoothstep(-1.03,-.75,vElevation);' : ''}
+          // Keep planks, stone bridge decks & steps solid around boots, while fading overhead eaves/beams.
+          ${floor ? 'fade *= smoothstep(-0.72,-.36,vElevation);' : ''}
           ${prop ? 'fade = max(fade,vObstruction);' : ''}
           float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
           if (fade * travelerPosition.w > noise) discard;

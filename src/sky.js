@@ -370,6 +370,7 @@ export function createSky(scene, renderer, camera, height) {
   }
   const sky = makeSky(uniforms)
   const sea = makeSea(uniforms, height)
+  sea.name = 'StraitWater'
   const hills = makeArchipelago(uniforms)
   const hemi = new THREE.HemisphereLight()
   const sun = new THREE.DirectionalLight()
