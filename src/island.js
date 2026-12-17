@@ -1,3 +1,4 @@
+import { actorField, bendGLSL } from './quality.js'
 import * as THREE from 'three'
 import { createFoliageMaterials, loadQuaterniusFoliage } from './foliage.js'
 
@@ -263,13 +264,11 @@ export function inStructureFootprint(x, z, extraWidth = 1.5, extraLength = 2.8) 
     const across = Math.abs(dx * p.dz - dz * p.dx)
     if (along >= -2.2 && along <= p.length + 1.4 && across <= p.width * 0.5 + extraWidth) return true
   }
-  if (VILLAGE.some(p => Math.abs(x-p.x) < 5.5 && Math.abs(z-p.z) < 5.5)) return true
-  if (VALLEY_MILLS.some(([a,b]) => (x-a)**2+(z-b)**2 < 26)) return true
+  if (excludesPlanting(x,z)) return true
   if (FIELDS.some(f => ((x-f.x)/f.rx)**2+((z-f.z)/f.rz)**2 < 1.12)) return true
   if (FALLS.some(f => channelDistance(f,x,z) < f.width * 0.76 + extraWidth)) return true
   if (STAIRS.some(b => channelDistance(b,x,z) < b.width * 0.5 + extraWidth)) return true
   if (TENT_SITES.some(t => (x-t.x)**2+(z-t.z)**2 < 15)) return true
-  if (LANDINGS.some(([a,b,r]) => (x-a)**2+(z-b)**2 < (r+1)**2)) return true
   for (const d of DECKS) {
     const dx = x-d.x, dz = z-d.z
     const u = dx * sin(d.yaw) - dz * cos(d.yaw)
@@ -504,12 +503,35 @@ function regionSurface(x, z) {
 export const DECKS = [GLIDE_DECK_SPEC, TIDEPOOL_DECK_SPEC, OBSERVATORY_DECK_SPEC]
 export const STAIRS = [
   { x: 185, z: -48, endX: 201, endZ: -58, base: 12.6, top: 25, width: 2.6 },
-  { x: 99, z: 59, endX: 99, endZ: 43, base: 1.85, top: 6.2, width: 2.2 },
+  { x: 99, z: 59, endX: 99, endZ: 43, base: 1.85, top: 6.2, width: 2.2, shoulder: 4.8 },
   { x: -56, z: -171, endX: -48.55, endZ: -187.5, base: 22.8, top: 28, width: 3 }
 ]
 const LANDINGS = [[-45,-258,12,43],[-57,0,7,3.4],[-108,259,7,8],[0,219,5,3.15],
   [-68,-148,9,22.8],[-102,120,4.2,3.15],[80,74,2.1,2],[131,74.5,2.1,1.75],
   [154,-40,3.6,11.8],[44,-118,2,8.2],[60,-118,3,8.2],[106,56,4,1.85]]
+// Surface grading and planting exclusions read the same pad records.
+export const SITE_PADS = [
+  ...LANDINGS.map(([x,z,r,y])=>({x,z,y,r,margin:r+1,fade:10})),
+  ...VILLAGE.map(p=>({...p,ux:sin(p.yaw),uz:cos(p.yaw),w:3.75,l:4.3,fade:9,square:5.5})),
+  ...VALLEY_MILLS.map(([x,z,y])=>({x,z,y,ux:1,uz:0,w:4,l:4,margin:sqrt(26),fade:10})),
+  {x:-205,z:201,y:3.18,r:1.86,margin:2.55,fade:2.4}
+]
+export function excludesPlanting(x,z) {
+  for (const p of SITE_PADS) {
+    const u=x-p.x,v=z-p.z
+    if(p.square ? abs(u)<p.square && abs(v)<p.square : u*u+v*v < p.margin*p.margin) return true
+  }
+  return false
+}
+export function gradeSites(y,x,z) {
+  for (const p of SITE_PADS) {
+    const outer=(p.r || p.w+p.l)+p.fade
+    if(abs(x-p.x)>=outer||abs(z-p.z)>=outer)continue
+    if(p.r) y=mix(y,p.y,sstep((outer-hypot(x-p.x,z-p.z))/p.fade))
+    else y=gradePad(y,x,z,p.x,p.z,p.ux,p.uz,p.w,p.l,p.y,p.fade)
+  }
+  return y
+}
 const ponds = [BLOSSOM_POND, ORCHARD_POND]
 export function waterLevelAt(x,z) {
   for (const p of ponds) {
@@ -586,11 +608,7 @@ function surface(x, z) {
     const bed = mix(f.top-0.6,f.bottom-1.5,t)
     y = mix(y,bed,sstep((f.width*0.55+11-d)/11))
   }
-  for (const [a,b,r,h] of LANDINGS) {
-    if (abs(x-a)<r+10 && abs(z-b)<r+10) y = mix(y,h,sstep((r+10-hypot(x-a,z-b))/10))
-  }
-  for (const p of VILLAGE) y = gradePad(y,x,z,p.x,p.z,sin(p.yaw),cos(p.yaw),3.75,4.3,p.y,9)
-  for (const [a,b,h] of VALLEY_MILLS) y = gradePad(y,x,z,a,b,1,0,4,4,h,10)
+  y=gradeSites(y,x,z)
   for (const d of DECKS) {
     const ux = sin(d.yaw), uz = -cos(d.yaw)
     if (abs(x-d.x)>24 || abs(z-d.z)>24) continue
@@ -616,7 +634,9 @@ function surface(x, z) {
   for (const s of STAIRS) {
     if (abs(x-s.x)>30 || abs(z-s.z)>32) continue
     const t = progress(s,x,z)
-    y = mix(y,mix(s.base,s.top,t)-.16,sstep((s.width*.5+8-channelDistance(s,x,z,t))/5.9))
+    // Leave the hillside cottage pad outside the garden stair shoulder.
+    const shoulder=s.shoulder??8
+    y = mix(y,mix(s.base,s.top,t)-.16,sstep((s.width*.5+shoulder-channelDistance(s,x,z,t))/(shoulder-2.1)))
   }
   for(const b of spans) {
     if (b.id==='drum') {
@@ -1071,6 +1091,24 @@ function groundMesh(scene) {
   map.repeat.set(48, 48)
   map.needsUpdate = true
   const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, map }))
+  ground.material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 shorePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nshorePoint=position;')
+    shader.fragmentShader='varying vec3 shorePoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p=shorePoint.xz;
+      float level=0.;
+      if(length((p-vec2(170.,-48.))/vec2(10.5,8.2))<1.)level=11.2;
+      if(length((p-vec2(24.,-114.))/vec2(9.2,7.4))<1.)level=7.4;
+      float depth=level-shorePoint.y;
+      if(depth>-.04) {
+        float ripples=sin(p.y*17.+2.6*sin(p.x*1.23)+.75*sin(p.x*3.8+p.y*2.));
+        float sand=.42+.12*sin(p.x*.56+p.y*.62);
+        vec3 silt=mix(vec3(.41,.48,.318),vec3(.93,.727,.46),sand)*(.87+.108*ripples);
+        diffuseColor.rgb=mix(diffuseColor.rgb,silt,smoothstep(-.04,.54,depth)*.79);
+      }
+    `)
+  }
   ground.receiveShadow = true
   ground.name = 'West Inlet'
   scene.add(ground)
@@ -1151,7 +1189,7 @@ const broadStrata = [
   [.48,.96,.91], [.73,.91,.98], [.88,.81,1.04], [.97,.63,1.08], [1,.37,1.04]
 ]
 const riverStone = [[-.62,.69,.58], [.11,1,.78], [.57,.86,.97], [.9,.57,1.05], [1,.23,1.07]]
-const pebble = [[-.66,.68,.72],[.16,1,.97],[.84,.58,1.05]]
+const pebble = [[-.66,.68,.72],[.16,1,.87],[.63,.88,1.01],[.91,.47,1.05]]
 export class RockBatch {
   positions = []
   colors = []
@@ -1161,11 +1199,17 @@ export class RockBatch {
     this.colors.push(c.r * shade, c.g * shade, c.b * shade)
     return this.positions.length / 3 - 1
   }
+  types = new Map()
   stone(x,y,z,r,h,aspect = .86, shelf = false) {
     const profile = r < .29 ? pebble : r < 1.04 && !shelf ? riverStone : broadStrata
-    const n = profile === pebble ? 6 : profile === riverStone ? 9 : 13
-    const random = hash(floor(x*51),floor(z*61)), phase = TAU*random
-    const color = new THREE.Color(0x665e69).lerp(new THREE.Color(0xbba791), .13 + .71 * hash(floor(x*35), floor(z*37)))
+    if(!this.types.has(profile))this.types.set(profile,[])
+    this.types.get(profile).push({x,y,z,r,h,aspect})
+  }
+  prototypeFor(profile) {
+    const x=0,y=0,z=0,r=1,h=1,aspect=1
+    const n = profile === pebble ? 9 : profile === riverStone ? 12 : 15
+    const random=.6, phase=TAU*.34
+    const color=new THREE.Color(0xffffff)
     const slope = (.04 + .1*random) * min(h,r)
     let row = this.positions.length / 3
     for (let k = 0; k < profile.length; k++) {
@@ -1177,7 +1221,7 @@ export class RockBatch {
         const pz = z + r*aspect*(sin(a)*edge*size+.09*level)
         const lift = slope * size * (.76*sin(a+phase)+.42*sin(2*a))
         let py = y + h*level + lift
-        if (!k) py = min(py,height(px,pz)-.12)
+        if(!k) py-=.72
         this.vertex(px,py,pz,color,shade*(.97+.06*cos(3*a+k)))
         if (!k) continue
         const p = row+j, q = row+(j+1)%n
@@ -1187,20 +1231,39 @@ export class RockBatch {
     }
     const center = this.vertex(x+r*.13,y+h,z+r*.09*aspect,color,1.05)
     for (let j=0;j<n;j++) this.triangles.push(center,row-n+(j+1)%n,row-n+j)
-  }
-  mesh(scene, name, shadows = true, water = 0) {
-    if (!this.positions.length) return
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions,3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors,3))
     geo.setIndex(this.triangles)
     geo.computeVertexNormals()
-    const mesh = new THREE.Mesh(geo,weatherStone(new THREE.MeshLambertMaterial({ vertexColors: true }),water))
-    mesh.name = name
-    mesh.castShadow = shadows
-    mesh.receiveShadow = true
-    scene.add(mesh)
-    return mesh
+    return geo
+  }
+  mesh(scene,name,shadows=true,water=0){
+    const obj=new THREE.Object3D(),tint=new THREE.Color(),pale=new THREE.Color(0xbba791)
+    const group=new THREE.Group()
+    group.name=name
+    for (const [profile,stones] of this.types) {
+      const geo=new RockBatch().prototypeFor(profile)
+      const mat=weatherStone(name==='Waterfall ledges'
+        ? new THREE.MeshPhongMaterial({vertexColors:true,shininess:58,specular:0x415d63,color:0xb5c4cf})
+        : new THREE.MeshLambertMaterial({vertexColors:true}),water)
+      const mesh=new THREE.InstancedMesh(geo,mat,stones.length)
+      mesh.name=name+' / '+(profile===pebble?'pebbles':profile===riverStone?'river stones':'strata')
+      mesh.userData.stones=stones
+      mesh.castShadow=shadows
+      mesh.receiveShadow=true
+      for (const [i,{x,y,z,r,h,aspect}] of stones.entries()){
+        obj.position.set(x,y,z)
+        obj.scale.set(r,h,r*aspect)
+        obj.rotation.y=TAU*hash(floor(x*51),floor(z*61))
+        obj.updateMatrix()
+        mesh.setMatrixAt(i,obj.matrix)
+        mesh.setColorAt(i,tint.setHex(0x665e69).lerp(pale,.13+.71*hash(floor(x*35),floor(z*37))))
+      }
+      group.add(mesh)
+    }
+    scene.add(group)
+    return group
   }
 }
 
@@ -1360,8 +1423,29 @@ function absSlope(x, z) {
 }
 
 // Use the same shoreline, painted trail and meadow boundaries for footsteps.
+export const GARDEN_STEPS = Array.from({length:21},(_,i)=>({
+  x:146+i*.66,z:-34-i*.48+.34*sin(.72*i)
+}))
 export function footing({ x, y, z }) {
-  if (y < 0) return 'water'
+  if (y < waterLevelAt(x,z)) return 'water'
+  if (abs(x-106)<=23.2 && abs(z-68.7)<=2.39) return 'wood'
+  for (const b of BRIDGE_SPECS) {
+    const u=b.bx-b.ax,v=b.bz-b.az, a=x-b.ax,c=z-b.az
+    const t=(a*u+c*v)/(u*u+v*v)
+    if(t>=0 && t<=1 && (a-u*t)**2+(c-v*t)**2<=(b.width*.5)**2)
+      return b.timber?'wood':'stone'
+  }
+  for(const d of DECKS) {
+    const u=(x-d.x)*sin(d.yaw)-(z-d.z)*cos(d.yaw)
+    if(u>=0 && u<=d.length && abs((x-d.x)*cos(d.yaw)+(z-d.z)*sin(d.yaw))<=d.width*.5)return 'wood'
+  }
+  for(const p of PIER_SPECS) {
+    const u=(x-p.x)*p.dx+(z-p.z)*p.dz
+    if(u>=0 && u<=p.length && abs((x-p.x)*p.dz-(z-p.z)*p.dx)<=p.width*.5)return 'wood'
+  }
+  for(const stair of STAIRS) if(channelDistance(stair,x,z)<stair.width*.5)return 'wood'
+  if((x+57)**2+z*z<24)return 'stone'
+  for(const p of GARDEN_STEPS)if((x-p.x)**2+(z-p.z)**2<.24)return 'stone'
   if (y - height(x, z) > 0.17) return 'stone'
   if (y < 1.3) return 'sand'
   if (path(x, z) < 1.4) return 'trail'
@@ -1744,11 +1828,11 @@ function makeMeadow(scene, time, player) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCoastTime = time
-    shader.uniforms.uWalker = player
+    shader.uniforms.walkers = scene.userData.contacts?.dry.uniform ?? actorField(4).uniform
     shader.vertexShader =
       `
       uniform float uCoastTime;
-      uniform vec3 uWalker;
+      ${bendGLSL}
       attribute vec4 tuft;
       attribute vec3 tint;
     ` +
@@ -1764,10 +1848,9 @@ function makeMeadow(scene, time, player) {
       float gust = sin(w) * .18 + sin(w*.58 + tuft.z*.52 + sin(w)) * .17;
       float bend = max(0.,transformed.y);
       transformed.xz += vec2(.24+gust,.07+gust*.44) * bend;
-      vec2 delta = tuft.xz-uWalker.xz;
-      float press = max(0.,1. - length(tuft.xyz-uWalker)*1.24);
-      transformed.xz += delta * press * bend * 3.;
-      transformed.y *= 1. - press;
+      vec3 push=bendAt(tuft.xyz);
+      transformed.xz+=push.xz*bend*2.6;
+      transformed.y*=1.+push.y;
       transformed += tuft.xyz;
       vColor.rgb *= tint * (1.35 + gust * .41);
     `

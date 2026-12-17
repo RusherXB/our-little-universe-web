@@ -24,55 +24,6 @@ const output = /* glsl */ `
   }
 `
 
-function pondWater(scene, pond, height, uniforms) {
-  const geometry = new T.CircleGeometry(1.065, 80).rotateX(-PI / 2)
-  const material = new T.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    vertexShader: /* glsl */ `
-      varying vec3 world;
-      varying vec2 local;
-      void main(){
-        world = (modelMatrix * vec4(position,1.)).xyz;
-        local = position.xz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
-      }`,
-    fragmentShader:
-      waterColor +
-      /* glsl */ `
-      varying vec3 world;
-      varying vec2 local;
-      uniform sampler2D weather;
-      void main(){
-        vec2 p = world.xz;
-        vec3 view = normalize(cameraPosition - world);
-        vec3 n = texture2D(weather,p*.056 + vec2(.009,-.012)*seconds).rgb;
-        vec3 r = texture2D(weather,p.yx*.142 + vec2(-.021,.007)*seconds).rgb;
-        vec3 normal = normalize(vec3((r.g+n.b-1.)*.23,1.,(n.g+r.b-1.)*.35));
-        float fresnel = pow(1.-clamp(dot(normal,view),0.,1.),3.);
-        float shore = smoothstep(.50,.91,length(local) + .08*(n.r-.5));
-        vec3 color = mix(vec3(.016,.26,.35),vec3(.081,.56,.46),shore);
-        color += .096 * (n.r + r.r - 1.);
-        color = mix(color, vec3(.49,.76,.92), fresnel*.78);
-        float glint = max(0.,dot(reflect(-view,normal),solar));
-        color += vec3(1.,.79,.49) * pow(glint,195.) * day;
-        float wave = sin(length(local)*55.-seconds*2.+n.r*5.);
-        color += vec3(.22,.29,.25)*shore*smoothstep(.9,1.,wave)*r.r;
-        gl_FragColor = vec4(lightWater(color),.62+.24*fresnel-.16*shore);
-      ` +
-      output
-  })
-  material.forceSinglePass = true
-  const mesh = new T.Mesh(geometry, material)
-  mesh.name = 'Spring-fed pond'
-  mesh.scale.set(pond.rx, 1, pond.rz)
-  mesh.position.set(pond.x, pond.waterY, pond.z)
-  mesh.renderOrder = -1
-  scene.add(mesh)
-}
-
 function cascade(scene, f, height, uniforms) {
   const dx = f.endX - f.x,
     dz = f.endZ - f.z,
@@ -158,10 +109,19 @@ function cascade(scene, f, height, uniforms) {
         float strand = smoothstep(.35,.73,.57*a.r+.43*b.r);
         float edge = smoothstep(.29,.51,abs(x-.5)+.086*(b.r-.5));
         float pool = 1.-smoothstep(.035,.23,min(cascade,1.-cascade));
-        float froth = clamp(pool*.66 + edge*.82 + strand*.7 + .23*b.g,0.,1.);
-        vec3 water = mix(vec3(.028,.40,.46),vec3(.41,.80,.86),.32+.49*a.r);
+        float lip=.34+.083*sin(x*14.2+floor(stream.y))+.043*cos(x*29.);
+        float crest=1.-smoothstep(.0,.105,abs(cascade-lip+.045*(b.r-.5)));
+        float filaments=texture2D(weather, vec2(x*7.4+.051*a.g,stream.y*.17-seconds*.54)).r;
+        float flutes=sin(x*137.+a.r*6.+sin(stream.y*21.-seconds*13.));
+        float lace=smoothstep(.47,.76,filaments*.66+b.r*.34+flutes*.142);
+        float froth=clamp(pool*.87+edge*.78+strand*.33+lace*.61+.55*crest*b.g,0.,1.);
+        vec3 water = mix(vec3(.028,.40,.46),vec3(.41,.80,.86),.17+.41*a.r);
         vec3 col = mix(water,vec3(.91,.99,1.),froth);
-        float alpha = (1.-smoothstep(.87,1.,edge))*(.76+.22*froth);
+        float alpha = (1.-smoothstep(.87,1.,edge))*(.68+.28*froth);
+        #ifdef VEIL
+          alpha*=clamp(lace*(.28+strand)+crest*.34+pool*.46,0.,.8);
+          col=vec3(.94,.995,1.);
+        #endif
         gl_FragColor = vec4(lightWater(col), alpha);
       ` +
       output
@@ -170,6 +130,48 @@ function cascade(scene, f, height, uniforms) {
   const sheet = new T.Mesh(geometry, mat)
   sheet.name = 'Cascading spring'
   scene.add(sheet)
+  const veilMat = mat.clone()
+  veilMat.uniforms = uniforms
+  veilMat.defines = { VEIL: 1 }
+  veilMat.forceSinglePass = true
+  const veil = new T.Mesh(geometry, veilMat)
+  veil.position.set((0.24 * dx) / length, 0.084, (0.24 * dz) / length)
+  veil.renderOrder = 1
+  scene.add(veil)
+
+  // A small spectral arc in the spray, with both ends lost in the mist.
+  const bow = new T.PlaneGeometry(1, 1, 48, 1)
+  const pos = bow.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const theta = 0.27 + (pos.getX(i) + 0.5) * 2.54
+    const r = f.width * (0.56 + pos.getY(i) * 0.097)
+    const q = at(1.055, r * cos(theta) + f.width * 0.19, f.bottom - 0.68 + r * sin(theta))
+    pos.setXYZ(i, q.x, q.y, q.z)
+  }
+  const arc = new T.Mesh(
+    bow,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+      vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:
+        waterColor +
+        `
+    varying vec2 v;
+    void main(){
+      vec3 spectrum=.54+.46*cos(4.55*v.y+vec3(1.81,-2.09,0.));
+      float visibility=smoothstep(.32,.92,day)*pow(sin(3.14159*v.x),2.);
+      gl_FragColor=vec4(spectrum,visibility*(.16+.035*sin(seconds)) * smoothstep(.0,.26,min(v.y,1.-v.y)));
+    ` +
+        output
+    })
+  )
+  arc.material.forceSinglePass = true
+  arc.renderOrder = 3
+  scene.add(arc)
   return impacts
 }
 
@@ -178,12 +180,12 @@ function cascade(scene, f, height, uniforms) {
 function spray(scene, anchors, uniforms, beach = false) {
   const xyz = [],
     seeds = []
-  const count = beach ? 8 : 14
+  const count = beach ? 8 : 26
   for (const p of anchors)
     for (let i = 0; i < count; i++) {
       xyz.push(p.x, p.y, p.z)
       const k = seeds.length + 5
-      seeds.push((k * 0.6397) % 1, sin(k * 5.3), cos(k * 0.607), i % 5 === 0 ? 1 : 0)
+      seeds.push((k * 0.6397) % 1, sin(k * 5.3), cos(k * 0.607), i % 5 === 0 ? 1 : i % 4 === 1 ? 0.55 : 0)
     }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
@@ -204,7 +206,9 @@ function spray(scene, anchors, uniforms, beach = false) {
         vec3 p = position;
         p.xz += seed.yz * (.28 + t*1.02);
         p.y += t*mix((1.-t)*(3.41+seed.y*1.5),1.64,mist);
-        visibility = sin(3.14159*t)*mix(.66,.108,mist);
+        float churn=1.-smoothstep(.04,.18,abs(mist-.55));
+        p.y=mix(p.y,position.y+.33*sin(3.14159*t),churn);
+        visibility = sin(3.14159*t)*mix(.78,.126,mist);
         ${beach ? 'visibility *= smoothstep(.01,.93,sin(seconds*1.51+position.x*.54));' : ''}
         vec4 mv = modelViewMatrix * vec4(p,1.);
         gl_Position = projectionMatrix * mv;
@@ -277,8 +281,39 @@ export function createWaterscape(scene, height) {
   }
   banks(scene, height, uniforms)
   const local = []
+  // Scatter patchy fans of rounded gravel. Keep the water column above
+  // each bed open, especially on the shallow parts of the fish orbits.
+  for (const [cx, cz, r, level] of [
+    [95, 80, 13, 0],
+    [117, 81, 13, 0],
+    [-42, 5, 17, 0],
+    [-55, -15, 15, 0],
+    [-171, 241, 18, 0],
+    [-120, 132, 12, 0],
+    [-192, 218, 13, 0],
+    [95, 108, 14, 0],
+    ...[BLOSSOM_POND, ORCHARD_POND].map((p) => [p.x, p.z, p.rx, p.waterY])
+  ]) {
+    const pebbles = new RockBatch()
+    for (let j = 0; j < 87; j++) {
+      const a = j * 2.4,
+        d = r * Math.sqrt((j + 0.25) / 87)
+      const x = cx + d * sin(a),
+        z = cz + d * cos(a)
+      for (let k = 0; k < 8; k++) {
+        const px = x + 0.135 * k * cos(k * 2.4 + j),
+          pz = z + 0.16 * k * sin(k * 2.4 + j)
+        const bed = height(px, pz),
+          depth = level - bed
+        if (depth < 0.14 || depth > 3.9 || (level && Math.hypot((px - cx) / r, (pz - cz) / (r * 0.77)) > 0.92))
+          continue
+        const radius = Math.min(depth * 0.51, (0.06 + 0.086 * (1 + sin(j * 35 + k * 21))) * (k === 0 ? 2.05 : 1))
+        pebbles.stone(px, bed - 0.03, pz, radius, radius * 0.69, 0.84)
+      }
+    }
+    pebbles.mesh(scene, 'Shoal ' + cx + ' ' + cz, true, level)
+  }
   for (const pond of [BLOSSOM_POND, ORCHARD_POND]) {
-    pondWater(scene, pond, height, uniforms)
     const bank = new RockBatch()
     for (let k = 0; k < 51; k++) {
       const a = k * 2.39996
@@ -296,6 +331,7 @@ export function createWaterscape(scene, height) {
     splashRings(scene, impacts, uniforms)
     local.push([spray(scene, impacts, uniforms), f.x, f.z])
   }
+  local.push([spray(scene, [vec(-170, 17.44, -136)], uniforms), -170, -136])
   const breakers = []
   for (let j = 0; j < 42; j++) {
     const a = j * 2.39996
@@ -307,7 +343,15 @@ export function createWaterscape(scene, height) {
   return (t, day, focus) => {
     uniforms.seconds.value = t
     uniforms.day.value = day
-    if (focus) for (const [mesh, x, z] of local) mesh.visible = (focus.x - x) ** 2 + (focus.z - z) ** 2 < 150 ** 2
+    const contacts = scene.userData.contacts
+    for (const f of FALLS) contacts?.wet.add(f.endX, f.bottom, f.endZ, 1.35)
+    for (const [mesh, x, z] of local) {
+      mesh.visible = !focus || (focus.x - x) ** 2 + (focus.z - z) ** 2 < 150 ** 2
+      mesh.geometry.setDrawRange(
+        0,
+        Math.ceil(mesh.geometry.attributes.position.count * (contacts?.quality.density ?? 1))
+      )
+    }
   }
 }
 
@@ -364,11 +408,36 @@ function banks(scene, height, uniforms) {
       stems.cyl(0xe7c284, 0.018, 0.024, 0.105, x, y + h + 0.12, z, 5)
     }
   }
+  for (const [cx, cz, r, level] of [
+    [95, 80, 13, 0],
+    [119, 82, 12, 0],
+    [-43, 1, 16, 0],
+    [-56, -12, 12, 0],
+    ...[BLOSSOM_POND, ORCHARD_POND].map((p) => [p.x, p.z, p.rx, p.waterY])
+  ]) {
+    for (let j = 0; j < 65; j++) {
+      const a = j * 2.4,
+        d = r * (0.58 + 0.32 * sin(13 * j))
+      const x = cx + cos(a) * d,
+        z = cz + sin(a) * d * (level ? 0.77 : 1),
+        y = height(x, z)
+      if (level - y < 0.24 || level - y > 2.8) continue
+      for (let k = 0; k < 3; k++)
+        leaves(
+          x + 0.16 * k,
+          y - 0.09,
+          z + 0.12 * k,
+          min(0.46, (level - y) * 0.65) * (0.77 + 0.21 * sin(j + k)),
+          k % 2 ? 0x447c47 : 0x2f855e
+        )
+    }
+  }
   function absDistance(x, z) {
     return Math.abs(z + 46 - ((x - 159) * 4) / 22)
   }
   for (const [x, z, r] of [
     [-124, 132, 12],
+    [-166, 239, 4.8],
     [-169, 244, 15],
     [-151, 227, 22],
     [-86, 239, 21],
@@ -376,7 +445,7 @@ function banks(scene, height, uniforms) {
     [108, 102, 17],
     [183, 173, 22]
   ]) {
-    for (let j = 0; j < 170; j++) {
+    for (let j = 0; j < (r < 5 ? 68 : 170); j++) {
       const a = 2.4 * j,
         d = r * (0.35 + (0.61 * (j % 17)) / 16)
       const bx = x + d * sin(a),

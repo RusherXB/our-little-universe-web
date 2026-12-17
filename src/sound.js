@@ -1,6 +1,6 @@
 // Procedural Web Audio synthesizer: physically shaped ocean waves, resonant
 // liquid water bubbles, anti-masking EQ, dynamic music ducking, and 6-bus mixer.
-import { CAMPFIRE_SITES, FALLS, waterLevelAt } from './island.js'
+import { BLOSSOM_POND, ORCHARD_POND, CAMPFIRE_SITES, FALLS, waterLevelAt } from './island.js'
 const { sin, cos, min, max, pow, random, PI } = Math
 const hz = (key) => 440 * 2 ** ((key - 69) / 12)
 const clamp01 = (v) => min(1, max(0, v))
@@ -18,11 +18,19 @@ const BUBBLE_BANDS = [
   [1280, 6.8],
   [1720, 7.4]
 ]
+export const CASCADES = [...FALLS, { x: -170, z: -136, top: 23.36, endX: -170, endZ: -136, bottom: 17.44 }]
+const BROOKS = [...[BLOSSOM_POND, ORCHARD_POND].map((p) => ({ ...p, y: p.waterY })), { x: -161, z: -136, y: 17.3 }]
+const WETLANDS = [...BROOKS, { x: 106, y: 0, z: 88 }]
+const CRYSTAL = [{ x: -57, y: 6.48, z: 0 }]
 const HARBORS = [
-  { x: 104, y: 9, z: 80 }, { x: 138, y: 7, z: 92 },
-  { x: 65, y: 12, z: -17 }, { x: -48, y: 13, z: 52 },
-  { x: -118, y: 8, z: 134 }, { x: -188, y: 12, z: 210 },
-  { x: -107, y: 14, z: 268 }, { x: -1, y: 9, z: 217 }
+  { x: 104, y: 9, z: 80 },
+  { x: 138, y: 7, z: 92 },
+  { x: 65, y: 12, z: -17 },
+  { x: -48, y: 13, z: 52 },
+  { x: -118, y: 8, z: 134 },
+  { x: -188, y: 12, z: 210 },
+  { x: -107, y: 14, z: 268 },
+  { x: -1, y: 9, z: 217 }
 ]
 const CHIMES = [
   { x: 154, y: 14, z: -40, stone: true },
@@ -37,13 +45,17 @@ const CHIMES = [
 // point along the full cascade, from the lip down to the plunge pool.
 export function sourceMix(position, yaw, sources, radius) {
   if (!position) return null
-  let best = radius ** 2, site, side
+  let best = radius ** 2,
+    site,
+    side
   for (const source of sources) {
     let x = source.x - position.x
     let y = (source.y ?? source.top) - position.y
     let z = source.z - position.z
     if (source.endX !== undefined) {
-      const dx = source.endX - source.x, dy = source.bottom - source.top, dz = source.endZ - source.z
+      const dx = source.endX - source.x,
+        dy = source.bottom - source.top,
+        dz = source.endZ - source.z
       const u = clamp01(-(dx * x + dy * y + dz * z) / max(0.01, dx * dx + dy * dy + dz * dz))
       x += u * dx
       y += u * dy
@@ -107,8 +119,7 @@ export function oceanWaveEnvelope(time, shoreFactor) {
   const crestL = pow(max(0, sin(p1)), 3.2)
   const crestR = pow(max(0, sin(p2)), 3.2)
   const body =
-    0.5 * (pow(max(0, sin(p1 - 0.35)), 1.6) + pow(max(0, sin(p2 - 0.35)), 1.6)) * 0.72 +
-    0.28 * max(crestL, crestR)
+    0.5 * (pow(max(0, sin(p1 - 0.35)), 1.6) + pow(max(0, sin(p2 - 0.35)), 1.6)) * 0.72 + 0.28 * max(crestL, crestR)
   const swell = shoreFactor * (0.025 + 0.19 * body)
   const surfL = shoreFactor * 0.125 * crestL
   const surfR = shoreFactor * 0.125 * crestR
@@ -206,7 +217,14 @@ export function createSound() {
     lastLanding = 0,
     stride = 0,
     nextCrackle = 0,
-    nextChime = 0
+    nextChime = 0,
+    nextLapping = 0,
+    nextFrog = 0,
+    nextHum = 0
+  let listener,
+    facing = 0,
+    mist,
+    mistPan
 
   function ramp(param, value, tau, now = ctx?.currentTime ?? 0) {
     param.cancelScheduledValues?.(now)
@@ -268,8 +286,7 @@ export function createSound() {
     const buf = ctx.createBuffer(2, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
     for (let i = 0; i < 2; i++) {
       const ch = buf.getChannelData(i)
-      for (let j = 0; j < ch.length; j++)
-        ch[j] = (2 * random() - 1) * (decay ? (1 - j / ch.length) ** decay : 1)
+      for (let j = 0; j < ch.length; j++) ch[j] = (2 * random() - 1) * (decay ? (1 - j / ch.length) ** decay : 1)
     }
     return decay ? buf : seamlessLoop(buf, 0.08)
   }
@@ -432,10 +449,16 @@ export function createSound() {
     hiss(filter(cascadeFilter, 'bandpass', 195, 0.78), now, 0, brownNoise, 0.73)
     hiss(filter(cascadeFilter, 'bandpass', 890, 0.82), now, 0, pinkNoise, 0.79)
 
-    strings = ctx.createPeriodicWave(
-      new Float32Array(6),
-      new Float32Array([0, 0.85, 0.27, 0.125, 0.025, 0.012])
-    )
+    mistPan = pan(waterFilter, 0)
+    mist = gain(mistPan, 0)
+    hiss(filter(filter(mist, 'lowpass', 1120, 0.64), 'bandpass', 740, 0.8), now, 0, pinkNoise, 0.91)
+    if (ctx.createDelay) {
+      const echo = ctx.createDelay(1)
+      echo.delayTime.value = 0.317
+      orchestra.connect(echo)
+      echo.connect(filter(gain(hall, 0.136), 'lowpass', 2380, 0.61))
+    }
+    strings = ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 0.85, 0.27, 0.125, 0.025, 0.012]))
     nextBar = now + 0.26
     nextCall = now + 3.8 + random() * 2
   }
@@ -510,13 +533,14 @@ export function createSound() {
     tone(envelope(g, time, 0.002, 0.18 * length, 0.14 * volume), time, 0.18 * length, f * 3.015, f * 3.01)
   }
 
-  function music(now, day) {
+  function music(now, day, dusk) {
     if (now + 0.25 < nextBar) return
     const t = max(now + 0.025, nextBar),
-      measure = 5.5
+      measure = 5.5 + 0.72 * (1 - day)
     const [chord, melody] = score[bar % score.length]
     for (let j = 0; j < chord.length; j++) {
-      const f = hz(chord[j])
+      // Keep the same harmony through transitions, changing register at a bar line.
+      const f = hz(chord[j] + (day < 0.35 && j === 3 ? -12 : dusk > 0.5 && j === 0 ? 12 : 0))
       const start = t + j * 0.135
       const g = gain(pan(orchestra, (j - 1.5) * 0.22), 0)
       g.gain.setValueAtTime(0, start)
@@ -534,7 +558,7 @@ export function createSound() {
         bell(
           melody[i] + shift,
           t + (i * measure) / 4,
-          0.035 - 0.003 * i,
+          0.025 + 0.01 * day - 0.003 * i,
           3.65,
           0.42 * sin(i + bar),
           orchestra
@@ -579,12 +603,43 @@ export function createSound() {
     }
   }
 
-  function localAmbience(now, time, position, yaw) {
-    const falls = sourceMix(position, yaw, FALLS, 42)
+  function localAmbience(now, time, position, yaw, daylight) {
+    if (position && now >= nextLapping && channels.water) {
+      const near = sourceMix(position, yaw, BROOKS, 21)
+      nextLapping = now + 0.55 + random() * 1.6
+      if (near) {
+        waterRipples(now, 0.21 * near.gain, 3, near.side)
+        brush(now, 370, 0.49, 0.045 * near.gain, near.side, waterFilter, brownNoise)
+      }
+    }
+    if (position && daylight < 0.42 && now >= nextFrog && channels.wind) {
+      const frog = sourceMix(position, yaw, WETLANDS, 34)
+      nextFrog = now + (frog ? 5 + random() * 7 : 0.7)
+      if (frog) {
+        const bank = pan(natureBus, frog.side)
+        for (let i = 0; i < 3; i++) {
+          const at = now + 0.107 * i
+          tone(envelope(bank, at, 0.022, 0.096, 0.019 * frog.gain), at, 0.096, 314 - i * 17, 185, strings)
+        }
+      }
+    }
+    if (position && channels.sfx && now >= nextHum) {
+      const crystal = sourceMix(position, yaw, CRYSTAL, 9)
+      nextHum = now + (crystal ? 1.93 : 0.35)
+      if (crystal) {
+        const glow = pan(sfxHallBus, crystal.side)
+        for (const pitch of [293.66, 440.2, 587.96]) {
+          tone(envelope(glow, now, 0.83, 2.8, 0.009 * crystal.gain), now, 2.8, pitch, pitch * 1.002)
+        }
+      }
+    }
+    const falls = sourceMix(position, yaw, CASCADES, 42)
     if (falls || cascade.gain.value > 0.0001) {
       const amount = falls?.gain ?? 0
       ramp(cascade.gain, amount * (0.21 + 0.016 * sin(time * 1.33)), 0.22, now)
-      ramp(cascadeFilter.frequency, 420 + 980 * amount, 0.26, now)
+      ramp(cascadeFilter.frequency, 900 + 480 * amount, 0.26, now)
+      ramp(mist.gain, amount * 0.052 * (0.93 + 0.07 * sin(time * 0.86)), 0.3, now)
+      if (mistPan.pan) ramp(mistPan.pan, (falls?.side ?? 0) * 0.57 - 0.13, 0.27, now)
       if (cascadePan.pan) ramp(cascadePan.pan, falls?.side ?? 0, 0.15, now)
     }
     if (now < nextChime || !channels.wind) return
@@ -613,13 +668,13 @@ export function createSound() {
 
   // Resonant liquid bubble & ripple synthesis: 4 parallel high-Q bandpass
   // filters (580, 890, 1280, 1720 Hz, Q 5.6-7.4) with staggered droplet chirps.
-  function waterRipples(t, volume, count = 4) {
+  function waterRipples(t, volume, count = 4, center = 0) {
     for (let j = 0; j < count; j++) {
       const [freq, q] = BUBBLE_BANDS[j % BUBBLE_BANDS.length]
       const at = t + j * 0.042 + random() * 0.025
       const len = 0.055 + random() * 0.045
       const side = (j % 2 === 0 ? -1 : 1) * (0.12 + random() * 0.28)
-      const dest = pan(waterFilter, side)
+      const dest = pan(waterFilter, center + side * (1 - Math.abs(center)))
       const bp = filter(envelope(dest, at, 0.004, len, (0.12 + random() * 0.05) * volume), 'bandpass', freq, q)
       hiss(bp, at, len, pinkNoise, 0.9 + 0.2 * random())
       tone(envelope(dest, at, 0.003, len * 0.9, 0.018 * volume), at, len * 0.9, freq * 0.88, freq * 1.32)
@@ -712,7 +767,10 @@ export function createSound() {
   }
 
   function select() {
-    if (ctx && !muted) bell(81, ctx.currentTime, 0.065, 0.52)
+    if (ctx && !muted) {
+      bell(81, ctx.currentTime, 0.045, 0.54)
+      bell(88, ctx.currentTime + 0.044, 0.014, 0.41, 0.12)
+    }
   }
 
   function teleport() {
@@ -735,18 +793,21 @@ export function createSound() {
     hiss(filter(envelope(dest, now, 0.002, len, 0.085 * hearth.gain), 'bandpass', popFreq, 3.2), now, len, pinkNoise)
   }
 
-  function update(time, daylight, motor, yaw, shard, footing, heightFn) {
+  function update(time, daylight, motor, yaw, shard, footing, heightFn, dusk = 0) {
     if (!ctx || muted || paused) return
     const now = ctx.currentTime
     const { speed, grounded, swimming, gliding, position } = motor || {}
+    listener = position
+    facing = yaw
     if (now > lastUpdate + 0.07) {
       lastUpdate = now
       const shore = shoreProximity(position, heightFn)
       const submerged = Boolean(swimming || (position && position.y < waterLevelAt(position.x, position.z) - 0.25))
-      const wave = oceanWaveEnvelope(time, shore)
+      const sheltered = position ? 1 - smoothstep(Math.hypot(position.x - 106, position.z - 98), 26, 65) : 0
+      const wave = oceanWaveEnvelope(time, shore * (1 - 0.44 * sheltered))
 
       ramp(swellGain.gain, wave.swell, 0.28, now)
-      ramp(surfGainL.gain, wave.surfL, 0.22, now)
+      ramp(surfGainL.gain, wave.surfL * (1 - 0.32 * sheltered), 0.22, now)
       ramp(surfGainR.gain, wave.surfR, 0.22, now)
       ramp(surfFilterL.frequency, wave.freqL, 0.25, now)
       ramp(surfFilterR.frequency, wave.freqR, 0.25, now)
@@ -771,35 +832,73 @@ export function createSound() {
       }
 
       if (motor && speed > 0.8) shimmer(now, position, yaw, shard)
-      localAmbience(now, time, position, yaw)
+      localAmbience(now, time, position, yaw, daylight)
       if (motor && channels.sfx) hearthCrackle(now, position, yaw)
-      if (musicOn && channels.music) music(now, daylight)
+      if (musicOn && channels.music) music(now, daylight, dusk)
       if (motor && channels.wind) birds(now, daylight, position, yaw)
     }
     if (speed > 0.7 && (grounded || swimming) && now > nextStep) {
       const pace = min(1, speed / 8)
       nextStep = now + (swimming ? 0.67 : PI / (6 + speed * 1.6))
-      const side = (++stride % 2 === 0 ? 1 : -1) * 0.14
-      const surface = footing(position)
-      if (swimming || surface === 'water' || position.y < waterLevelAt(position.x, position.z))
-        return splash(now, swimming ? 0.48 : 0.36)
-      const grass = surface === 'grass',
-        stone = surface === 'stone',
-        sand = surface === 'sand'
-      brush(now, (stone ? 650 : 300) + random() * 170, stone ? 0.08 : 0.13, 0.14 + pace * 0.065, side)
-      brush(
-        now + 0.024,
-        (grass ? 2250 : 1400) + random() * 520,
-        grass || sand ? 0.17 : 0.1,
-        grass ? 0.064 : 0.03,
-        side
-      )
-      const volume = (0.049 + pace * 0.027) * (grass ? 0.72 : sand ? 0.54 : 1)
-      tone(envelope(sfxBus, now, 0.004, 0.12, volume), now, 0.12, (stone ? 216 : 127) + random() * 30, 58)
+      playSurfaceStep(swimming ? 'water' : footing(position), position, pace)
+    }
+  }
+  function playFishSplash(pos) {
+    if (!ctx || muted || paused || !channels.water || !listener) return
+    const fish = sourceMix(listener, facing, [pos], 23)
+    if (!fish) return
+    const t = ctx.currentTime
+    const dest = pan(waterFilter, fish.side)
+    tone(envelope(dest, t, 0.005, 0.19, 0.063 * fish.gain), t, 0.19, 486, 161)
+    waterRipples(t + 0.037, 0.46 * fish.gain, 3, fish.side)
+  }
+  function playSurfaceStep(surface, pos, pace = 0.5) {
+    if (!ctx || muted || paused) return
+    const source = sourceMix(listener || pos, facing, [pos], 14)
+    if (!source) return
+    const now = ctx.currentTime
+    const side = source.side + (++stride % 2 === 0 ? 0.12 : -0.12)
+    if (surface === 'water' || pos.y < waterLevelAt(pos.x, pos.z)) {
+      if (channels.water) waterRipples(now, (0.32 + 0.15 * pace) * source.gain, 4, source.side)
+      return
+    }
+    if (!channels.sfx) return
+    const grass = surface === 'grass',
+      stone = surface === 'stone',
+      sand = surface === 'sand',
+      wood = surface === 'wood'
+    const dest = pan(sfxBus, side)
+    const volume = (0.049 + pace * 0.027) * source.gain
+    brush(
+      now,
+      (stone ? 650 : wood ? 420 : 300) + random() * 170,
+      stone ? 0.08 : 0.13,
+      (0.14 + pace * 0.065) * source.gain,
+      side
+    )
+    brush(
+      now + 0.024,
+      (grass ? 1940 : wood ? 840 : 1280) + random() * 370,
+      grass || sand ? 0.17 : 0.1,
+      (grass ? 0.064 : 0.03) * source.gain,
+      side
+    )
+    tone(
+      envelope(dest, now, 0.004, 0.12, volume * (grass ? 0.72 : sand ? 0.54 : 1)),
+      now,
+      0.12,
+      (stone ? 216 : wood ? 164 : 127) + random() * 30,
+      wood ? 133 : 58
+    )
+    if (wood || stone) {
+      const f = (wood ? 319 : 925) + random() * 27
+      tone(envelope(dest, now, 0.002, wood ? 0.17 : 0.067, volume * 0.39), now, 0.18, f, f * 0.94)
     }
   }
   return {
     start,
+    playSurfaceStep,
+    playFishSplash,
     setMuted,
     setPaused,
     setMusic,

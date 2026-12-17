@@ -84,6 +84,13 @@ async function check(browser, url, dev) {
         } while (performance.now() - start < 3000)
         return (frames * 1000) / (performance.now() - start)
       })
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const gl = qa.renderer.getContext()
+          return [gl.drawingBufferWidth, gl.drawingBufferHeight, qa.game.scene.userData.contacts.quality.title]
+        }),
+        [1440, 900, 'Cinematic']
+      )
       console.log(location, fps.toFixed(1), 'FPS')
       assert.ok(fps >= Number(process.env.MIN_FPS || 0))
     }
@@ -99,13 +106,18 @@ async function check(browser, url, dev) {
     for (const id of ['cheat', 'atlas', 'aerial']) {
       assert.equal(await page.getAttribute('#' + id + 'ClickTeleport', 'aria-pressed'), 'true')
     }
-    for (const name of ['Boardwalk & Market', 'Sunlit Windmill Valley']) {
+    for (const name of [
+      'Boardwalk & Market',
+      'Heartstone Sanctuary',
+      'Blossom Terrace Shrine',
+      'Sunlit Windmill Valley'
+    ]) {
       const target = TELEPORT_SPOTS.find((t) => t.name === name)
       await page.getByRole('button', { name, exact: true }).click()
       await near(target)
       await page.waitForTimeout(1300)
       await benchmark(name)
-      if (name === 'Boardwalk & Market') await key('x')
+      if (name !== 'Sunlit Windmill Valley') await key('x')
     }
     const mini = await page.locator('#minimap').boundingBox()
     const x = Math.floor(mini.x + mini.width * 0.67),
@@ -139,10 +151,29 @@ async function check(browser, url, dev) {
       await page.getByRole('button', { name: destination.name, exact: true }).click()
       await page.waitForFunction(() => !document.querySelector('#minimapWrap').hidden)
       await near(destination)
-      const fits = await page.locator('#minimapTitle').evaluate(title =>
-        title.textContent.length > 0 && title.scrollWidth <= title.clientWidth + 1)
+      const fits = await page
+        .locator('#minimapTitle')
+        .evaluate((title) => title.textContent.length > 0 && title.scrollWidth <= title.clientWidth + 1)
       assert.ok(fits, 'Clipped minimap header at ' + destination.name)
     }
+    await key('Escape')
+    for (const [name, pixels, film] of [
+      ['Balanced', 2048, true],
+      ['Performance', 1024, false],
+      ['Cinematic', 4096, true]
+    ]) {
+      await page.click('#quality')
+      assert.equal(await page.textContent('#quality'), 'Graphics · ' + name)
+      await page.waitForFunction(
+        ([resolution, enabled]) => {
+          const game = qa.game
+          const sun = game.scene.children.find((node) => node.isDirectionalLight && node.castShadow)
+          return game.film.enabled === enabled && sun.shadow.map?.width === resolution
+        },
+        [pixels, film]
+      )
+    }
+    await page.click('#resume')
     assert.equal(await page.evaluate(() => audio.state), 'running')
     assert.deepEqual(issues, [])
     console.log(loaded.size, 'models loaded, controls and labels passed, no browser issues')

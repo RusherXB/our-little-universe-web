@@ -53,7 +53,8 @@ export function ripplePool(scene, pool = 12) {
   mesh.frustumCulled = false
   mesh.raycast = () => {}
   scene.add(mesh)
-  let index = 0, last = -2
+  let index = 0,
+    last = -2
   return {
     emit(time, x, y, z, size) {
       ripples.setXYZW(index, x, z, time, size)
@@ -77,36 +78,42 @@ export function ripplePool(scene, pool = 12) {
 
 function footfall(scene) {
   const pool = 52,
-    data = []
+    data = Array.from({ length: pool }, () => ({ start: -Infinity, life: 0 }))
   const geo = new T.IcosahedronGeometry(1, 0)
   const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.66 })
   const mesh = new T.InstancedMesh(geo, material, pool)
   mesh.frustumCulled = false
   mesh.name = 'groundcover dust'
+  mesh.renderOrder = 4
   scene.add(mesh)
   const dummy = new T.Object3D(),
     tint = new T.Color()
   let index = 0,
     last = 0,
     stride = 0
-  function spray(p, wet, n, time, heading, level) {
+  function spray(p, wet, n, time, heading, level, petals = false) {
+    mesh.visible = true
+    n = Math.ceil(n * (scene.parent?.userData.contacts?.quality.density ?? 1))
     for (let j = 0; j < n; j++) {
       const a = heading + j * 2.4,
         spread = 0.24 + Math.random() * 0.93
       const drop = wet ? 2.4 : 0.74
-      data[index] = {
-        wet,
-        start: time,
-        x: p.x + 0.15 * sin(a),
-        z: p.z + 0.15 * cos(a),
-        y: wet ? level + 0.06 : p.y + 0.08,
-        vx: spread * sin(a),
-        vz: spread * cos(a),
-        vy: drop * (0.64 + Math.random() * 0.65),
-        size: 0.026 + 0.044 * Math.random(),
-        life: (wet ? 0.46 : 0.48) + Math.random() * 0.22
-      }
-      mesh.setColorAt(index, tint.set(wet ? 0xc0efff : 0xffd994).multiplyScalar(0.6 + 0.38 * Math.random()))
+      const particle = data[index]
+      particle.wet = wet
+      particle.petals = petals
+      particle.start = time
+      particle.x = p.x + 0.15 * sin(a)
+      particle.z = p.z + 0.15 * cos(a)
+      particle.y = wet ? level + 0.06 : p.y + 0.08
+      particle.vx = spread * sin(a)
+      particle.vz = spread * cos(a)
+      particle.vy = drop * (0.64 + Math.random() * 0.65)
+      particle.size = 0.026 + 0.044 * Math.random()
+      particle.life = (wet ? 0.46 : 0.48) + Math.random() * 0.22
+      mesh.setColorAt(
+        index,
+        tint.set(wet ? 0xc0efff : petals ? 0xffacc6 : 0xffd994).multiplyScalar(0.6 + 0.38 * Math.random())
+      )
       index = (index + 1) % pool
     }
     mesh.instanceColor.needsUpdate = true
@@ -115,7 +122,15 @@ function footfall(scene) {
     const p = motor.position,
       wet = p.y < level - 0.05
     if (landed || (motor.speed > (wet ? 1 : 3.5) && (motor.grounded || motor.swimming) && time > last)) {
-      spray(p, wet, landed ? (wet ? 26 : 14) : wet ? 4 : 3, time, motor.heading + stride * PI, level)
+      spray(
+        p,
+        wet,
+        landed ? (wet ? 26 : 14) : wet ? 4 : 3,
+        time,
+        motor.heading + stride * PI,
+        level,
+        !wet && (p.x - 166) ** 2 + (p.z + 48) ** 2 < 33 ** 2
+      )
       last = time + (wet ? 0.2 : PI / (6 + motor.speed * 1.6))
       stride++
     }
@@ -134,7 +149,7 @@ function footfall(scene) {
         const fall = b.wet ? 5.2 : 1.2
         dummy.position.set(b.x + b.vx * t, b.y + t * (b.vy - fall * t), b.z + b.vz * t)
         dummy.rotation.set(t * 8, i, t * 3)
-        dummy.scale.set(size, size * (b.wet ? 1.52 : 0.86), size)
+        dummy.scale.set(size, size * (b.wet ? 1.52 : b.petals ? 0.18 : 0.86), size)
       }
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
@@ -144,9 +159,11 @@ function footfall(scene) {
   }
   return {
     update,
+    spray,
     reset() {
       mesh.visible = false
-      data.length = index = stride = last = 0
+      for (const p of data) p.start = -Infinity
+      index = stride = last = 0
     }
   }
 }
@@ -312,7 +329,7 @@ function windTrails(group, tips) {
         const u = i / (count - 1)
         const a = (side * count + i) * 2
         const y = q.y + u * (0.07 * sin(u * 6 - time * 6 + side) - 0.11)
-        const width = 0.024 * (1 - u * 0.69)
+        const width = 0.041 * (1 - u * 0.69)
         xyz.setXYZ(a, q.x, y - width, q.z)
         xyz.setXYZ(a + 1, q.x, y + width, q.z)
       }
@@ -354,7 +371,7 @@ function thermalRibbons(scene) {
         float angle = clock*1.27 + spiral.y + position.x*3.4;
         float taper = sin(uv.x*3.14159265) * sin(phase*3.14159265);
         vec2 p = column.xy + vec2(cos(angle),sin(angle))*spiral.x*(.88+.12*phase);
-        float h = mix(column.z,column.w,phase) + position.x*3.8 + position.y*.18*taper;
+        float h = mix(column.z,column.w,phase) + position.x*3.8 + position.y*.42*taper;
         vec3 world = vec3(p.x,h,p.y);
         float dist = distance(cameraPosition,world);
         opacity = taper * smoothstep(2.,7.,dist)*(1.-smoothstep(85.,155.,dist));
@@ -363,7 +380,7 @@ function thermalRibbons(scene) {
     fragmentShader: `
       varying float opacity;
       void main(){
-        gl_FragColor=vec4(.53,.9,1.,opacity*.48);
+        gl_FragColor=vec4(1.,.87,.58,opacity*.68);
         #include <colorspace_fragment>
       }`
   })
@@ -374,8 +391,9 @@ function thermalRibbons(scene) {
   scene.add(mesh)
   return (time, motor) => {
     clock.value = time
-    mesh.visible = Boolean(motor.gliding || motor.flying) && THERMALS.some((s) =>
-      (s.x - motor.position.x) ** 2 + (s.z - motor.position.z) ** 2 < 170 ** 2)
+    mesh.visible =
+      Boolean(motor.gliding || motor.flying) &&
+      THERMALS.some((s) => (s.x - motor.position.x) ** 2 + (s.z - motor.position.z) ** 2 < 170 ** 2)
   }
 }
 
@@ -383,7 +401,15 @@ export function createEffects(scene, tex, hero, reducedMotion) {
   const group = new T.Group()
   scene.add(group)
   const spray = footfall(group)
-  const ripples = ripplePool(group)
+  const ripples = ripplePool(group, 32)
+  let now = 0
+  function spawnRipple(x, z, strength = 1) {
+    ripples.emit(now, x, waterLevelAt(x, z), z, strength)
+  }
+  function spawnBurst(type, pos) {
+    const wet = type === 'water'
+    spray.spray(pos, wet, wet ? 13 : 7, now, 0, waterLevelAt(pos.x, pos.z), type === 'petals')
+  }
   let nextRipple = 0
   const burst = shardBurst(group, tex)
   const trails = reducedMotion ? null : windTrails(group, hero.tips)
@@ -392,6 +418,8 @@ export function createEffects(scene, tex, hero, reducedMotion) {
   lamp.position.set(0, 0.078, 0.207)
   hero.pack.add(lamp)
   return {
+    spawnRipple,
+    spawnBurst,
     collect: burst.collect,
     reset() {
       nextRipple = 0
@@ -400,6 +428,7 @@ export function createEffects(scene, tex, hero, reducedMotion) {
       burst.reset()
     },
     update(time, day, motor, landing, title) {
+      now = time
       group.visible = !title
       const glowAmount = (1 - smoothstep(day, 0.04, 0.68)) * (motor.swimming ? 0.36 : 1)
       lamp.visible = !title && glowAmount > 0
@@ -410,7 +439,7 @@ export function createEffects(scene, tex, hero, reducedMotion) {
       const p = motor.position
       const level = waterLevelAt(p.x, p.z)
       if (p.y < level - 0.04 && (time >= nextRipple || landing)) {
-        ripples.emit(time, p.x, level, p.z, landing ? 1.73 : 1)
+        spawnRipple(p.x, p.z, landing ? 1.73 : 1)
         nextRipple = time + (motor.speed > 0.5 ? 0.235 : 1.05)
       }
       spray.update(time, day, motor, landing, level)

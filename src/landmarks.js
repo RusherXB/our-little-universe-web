@@ -1592,10 +1592,15 @@ export function createLandmarks(scene, height, obstacles) {
   glass.material = new T.MeshBasicMaterial()
   glass.castShadow = false
   scene.add(glass, glow, beaconGlow)
+  const lamps=scene.userData.contacts?.lamps
+  if(lamps) {
+    lamps.push(...centers,...lampCenters,vec(-57,6.4,0),vec(44,10,-118))
+    for (const sp of localSprites) lamps.push(sp.getWorldPosition(vec()))
+  }
   const daylightColor = new T.Color(0x354658),
-    nightColor = new T.Color(0xffbc63),
+    nightColor = new T.Color(0xffbc63).multiplyScalar(2.35),
     lanternDayColor = new T.Color(0xd2bfa0),
-    lanternNightColor = new T.Color(0xffe59b)
+    lanternNightColor = new T.Color(0xffd98e).multiplyScalar(2.7)
   return {
     piers,
     bridges,

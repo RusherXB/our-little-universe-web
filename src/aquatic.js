@@ -124,6 +124,10 @@ function createFish(scene, height, reduced, rings) {
       const jumping = sampleFish(f, time, reduced, pose)
       if (jumping !== f.airborne) {
         rings.emit(time, pose.position.x, f.level, pose.position.z, jumping ? 0.52 : 0.9)
+        if(!jumping){
+          scene.userData.contacts?.spawnBurst?.('water',pose.position)
+          scene.userData.contacts?.fishSplash?.(pose.position)
+        }
         f.airborne = jumping
       }
       mesh.setMatrixAt(n, pose.matrix)
@@ -164,6 +168,8 @@ function createDucks(scene, height, rings) {
         rings.emit(time, x - 0.27 * sin(yaw), b.level, z - 0.27 * cos(yaw), b.size * 0.55)
         b.next = time + 1.13 + 0.16 * cos(b.phase)
       }
+      scene.userData.contacts?.wet.add(x,b.level,z,b.size*.67)
+      scene.userData.contacts?.shade?.(x,b.level,z,.42*b.size,.68*b.size,yaw)
       pose.position.set(x, b.level + 0.014 * sin(time * 2 + b.phase), z)
       pose.rotation.set(0.048 * sin(time * 2 + a), yaw, 0.043 * cos(time * 4 + a), 'YXZ')
       pose.scale.setScalar(b.size)
@@ -195,6 +201,14 @@ function createLanterns(scene, height) {
   ]
     .map((site) => fitOrbit(height, ...site))
     .filter(Boolean)
+  const trail=new T.InstancedMesh(new T.CircleGeometry(1,8).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+    color:new T.Color(2.5,1.15,.25),transparent:true,depthWrite:false,blending:T.AdditiveBlending
+  }),lanterns.length*6)
+  trail.name='groundcover lotus wakes'
+  trail.frustumCulled=false
+  trail.visible=false
+  scene.add(trail)
+  const trace=new T.Matrix4()
   const meshes = []
   const glass = []
   loadPropTemplate('water_lantern').then((parts) => {
@@ -215,16 +229,27 @@ function createLanterns(scene, height) {
       const b = lanterns[i]
       if ((b.x - viewer.x) ** 2 + (b.z - viewer.z) ** 2 > 92 ** 2) continue
       const a = t * 0.14 + i * 1.15
+      if(day<.94)for(let j=0;j<6;j++){
+        const lag=a-.063*(j+1),size=(6-j)*(.012+.006*sin(t*3+j*9))
+        trace.makeScale(1.6*size,1,size)
+        trace.setPosition(b.x+cos(lag)*b.r,b.level+.03,b.z+sin(lag)*b.r*.68)
+        trail.setMatrixAt(n*6+j,trace)
+      }
       pose.position.set(
         b.x + cos(a) * b.r,
         b.level + 0.016 + sin(t * 2.1 + i * 1.7) * 0.018,
         b.z + sin(a) * b.r * 0.68
       )
+      scene.userData.contacts?.wet.add(pose.position.x,b.level,pose.position.z,.19)
       pose.rotation.set(sin(t * 1.6 + i) * 0.04, t * 0.2 + i, cos(t * 1.4 + i) * 0.04)
       pose.updateMatrix()
       for (const mesh of meshes) mesh.setMatrixAt(n, pose.matrix)
       n++
     }
+    trail.count=6*n
+    trail.visible=n>0&&day<.94
+    trail.material.opacity=.34*(1-day)
+    if(trail.visible)trail.instanceMatrix.needsUpdate=true
     for (const mesh of meshes) finishBatch(mesh, n)
   }
 }

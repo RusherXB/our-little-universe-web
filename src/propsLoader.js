@@ -137,7 +137,7 @@ export async function spawnPropGroup(name, onRegister) {
 
 export function updatePropLanternGlass(daylight) {
   const dayCol = new THREE.Color(0xd2bfa0)
-  const nightCol = new THREE.Color(0xffe59b)
+  const nightCol = new THREE.Color(0xffda8a).multiplyScalar(2.6)
   for (const m of sharedGlassMaterials) {
     m.color.copy(nightCol).lerp(dayCol, daylight * 0.85)
   }

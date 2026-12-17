@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { FIELDS, inStructureFootprint } from './island.js'
+import { FIELDS, inStructureFootprint, waterLevelAt } from './island.js'
 import { animalBatch, createSheep, finishBatch } from './animals.js'
 import { createAquatic } from './aquatic.js'
 import { loadPropTemplate } from './propsLoader.js'
@@ -352,6 +352,7 @@ function createCrabs(scene, height, obstacles) {
       const stride = sin(t * 1.25 + c.phase)
       const x = c.x + c.dx * stride, z = c.z + c.dz * stride
       pose.position.set(x, height(x, z) + 0.015, z)
+      scene.userData.contacts?.shade?.(x,pose.position.y,z,.32)
       pose.rotation.set(0, c.yaw + sin(t * 11 + c.phase) * 0.1, sin(t * 14 + c.phase) * 0.05)
       pose.updateMatrix()
       mesh.setMatrixAt(n++, pose.matrix)
@@ -388,8 +389,13 @@ function createBiomePetals(scene, height, reduced) {
         if ((p.x - viewer.x) ** 2 + (p.z - viewer.z) ** 2 + (p.groundY - viewer.y) ** 2 > 35 ** 2) continue
         const cycle = (t * 0.11 * p.speed + p.phase) % 1
         const drift = sin(t * 1.4 + p.phase)
-        dummy.position.set(p.x + 3 * cycle + drift, p.groundY + 0.28 + (1 - cycle) * 8.2, p.z + cos(t * 1.1 + p.phase))
-        dummy.rotation.set(t * p.spin, t * p.spin * 0.7, p.phase)
+        const x=p.x+3*cycle+drift+1.2*sin(.76*t+p.z*.28)
+        const z=p.z+cos(t*1.1+p.phase)+sin(cycle*8+t*.49)
+        const level=waterLevelAt(x,z)
+        const y=Math.max(level+.04,p.groundY+.08+(1-cycle)*8.2)
+        dummy.position.set(x,y,z)
+        if(y<=level+.06) dummy.rotation.set(-PI*.5,0,p.phase)
+        else dummy.rotation.set(t * p.spin, t * p.spin * 0.7, p.phase)
         dummy.scale.setScalar(Math.min(1, 8 * cycle, 6 * (1 - cycle)))
         dummy.updateMatrix()
         mesh.setMatrixAt(n, dummy.matrix)

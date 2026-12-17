@@ -12,11 +12,11 @@ A cozy, stylized 3D open-world exploration game built with Three.js and Web Audi
 
 - **18 mapped regions and 25 destinations** — Follow the waterfalls to Heartstone Lake, cross the Cloudcrest Skybridge, climb Whispering Sakura Falls or follow the harvest road through Sunlit Windmill Valley. The southern causeways connect Coral Haven, Lighthouse Atoll and Driftwood Key. The seven original sun shards still light the beacon.
 - **Wildlife and movement** — Look for grazing sheep, gliding ducks, butterflies, bees, gulls, crabs, koi and reef fish. Open the glider in a spiral of wind to climb. Eleven bridges share crossing geometry with the movement system.
-- **Dynamic Water & Atmosphere:** Custom GLSL sky dome with four time-of-day presets (*Golden hour*, *Moonlight*, *Dawn*, *Midday*), distant mountain mist, starlight, fireflies, camera-reflected ocean water, and synchronized shoreline depth foam.
+- **Water and atmosphere** — Watch koi through the bridge shadows, follow the cascades into Heartstone Lake, and look for the aurora above Cloudcrest. The ocean and raised ponds share depth-aware foam, caustics, refraction and reflected scenery across Golden Hour, Moonlight, Dawn and Midday.
 - **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view, with an optional **Click Map to Teleport** toggle synced across the 2D Map, 3D Aerial Map, Minimap, and Cheat Menu.
 - **Third-Person Traversal, `Ctrl` Cursor Toggle & Explorer Cheat Menu (`X`):** Spike-guarded 360° free-look camera with automatic Pointer Lock, standalone **`Ctrl`** tap to toggle OS cursor & camera lock cleanly, solid bridge parapet colliders, plus an interactive **`X` Cheat Menu** (Teleport destinations, Click-to-Teleport toggle, Speed multiplier `1×–5×`, Fly Mode, and Time-of-Day presets).
 - **Studio-Grade Procedural Web Audio:** 6-channel pause-menu mixer (`Master`, `Music`, `Ocean Waves`, `Water & Splashes`, `Wind & Ambience`, `SFX & Footsteps`) with asymmetric coastal wave envelopes, resonant bubble water synthesis, anti-masking EQ, and dynamic music ducking.
-- **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Performance** toggle with dynamic resolution scaling.
+- **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Balanced / Performance** selector with dynamic resolution scaling.
 
 ---
 
@@ -79,7 +79,11 @@ Open the local URL printed by Vite (typically `http://localhost:5173/`) in any W
 │   ├── main.js         # Renderer, input loop, preferences & UI wiring
 │   ├── game.js         # Core simulation & day/night/collectible loop
 │   ├── island.js       # Procedural terrain, flora, trails & obstacles
-│   ├── sky.js          # Sky dome shader, lighting & reflected ocean water
+│   ├── sky.js          # Sky dome, sun and moon, snapped shadow camera
+│   ├── water.js        # Bathymetry, pond and ocean mirrors, waves and foam
+│   ├── optics.js       # Depth reconstruction, caustics, lamp pools and grading
+│   ├── atmosphere.js   # Contact shadows, light shafts, particles and vista details
+│   ├── quality.js      # Graphics tiers and actor position buffers
 │   ├── beacon.js       # Sun shards, lighthouse tower & lookout deck
 │   ├── traveler.js     # Character mesh, scarf & animation state machine
 │   ├── glider.js       # Sail glider geometry & wingtip trail particles

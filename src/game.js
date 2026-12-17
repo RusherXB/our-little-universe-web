@@ -1,3 +1,5 @@
+import {createAtmosphere} from './atmosphere.js'
+import { qualityFor } from './quality.js'
 import * as T from 'three'
 import { createIsland, height, footing, waterLevelAt } from './island.js'
 import { createSky } from './sky.js'
@@ -56,8 +58,9 @@ const coastToStop = { forward: 0, side: 0, coast: true }
 export function createGame(renderer, aspect, sound, events, reducedMotion = false) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(51, aspect, 0.42, 4800)
-  const film = createFilm(renderer)
   const sky = createSky(scene, renderer, camera, height)
+  const contacts=scene.userData.contacts
+  const film=createFilm(renderer,sky,contacts)
   let revealTraveler
   const island = createIsland(scene, sky.uniforms, (group) => {
     revealTraveler?.register?.(group)
@@ -68,7 +71,11 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   const landmarks = createLandmarks(scene, height, island.obstacles)
   const coast = createCoast(scene, height, island.obstacles, tex)
   const wildlife = createWildlife(scene, height, reducedMotion, island.obstacles)
+  const atmosphere=createAtmosphere(scene,sky,tex,reducedMotion)
   const effects = createEffects(scene, tex, hero, reducedMotion)
+  contacts.spawnRipple=effects.spawnRipple
+  contacts.spawnBurst=effects.spawnBurst
+  contacts.fishSplash=sound.playFishSplash
   const shards = createShards(scene, height, tex)
   const finale = createFinale(scene, shards, reducedMotion)
   const beacon = createBeacon(scene, tex)
@@ -276,12 +283,19 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
       skyPhase = lerp(phase > 0.74 ? phase - 1 : phase, end, smoothstep(wonTime, 0, 2.7))
     }
     const day = sky.update(t, skyPhase, focus, view.aerial.blend)
+    contacts.begin(focus)
+    if (!title) {
+      contacts.dry.add(p.x,p.y,p.z)
+      const level=waterLevelAt(p.x,p.z)
+      if (p.y<level) contacts.wet.add(p.x,level,p.z,.24+Math.min(.74,motor.speed*.14))
+    }
     island.update(t, day, focus)
     wildlife(t, day, focus, motor, lit)
     landmarks.update(t, day, focus)
     coast(t, day)
+    atmosphere(t)
     effects.update(t, day, motor, landing, title)
-    if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing, height)
+    if (!title && dt > 0) sound.update(t, day, playing ? motor : null, view.yaw, navigation.target, footing, height, sky.uniforms.dusk.value)
     if (won) finale.frame(camera, wonTime)
     else view.update(motor, dt, title ? 0 : transition, t, reducedMotion)
     revealTraveler(p, playing ? (1 - view.aerial.blend) * smoothstep(transition, 0.05, 0.45) : 0)
@@ -305,6 +319,10 @@ export function createGame(renderer, aspect, sound, events, reducedMotion = fals
   return {
     render,
     film,
+    setQuality(name){
+      contacts.quality=qualityFor(name)
+      if(film.enabled!==undefined) film.enabled=name!=='performance'
+    },
     cycle,
     visitLookout,
     returnToHill,

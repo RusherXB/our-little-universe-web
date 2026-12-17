@@ -1,3 +1,4 @@
+import { actorField, bendGLSL } from './quality.js'
 import * as T from 'three'
 import { FIELDS, VALLEY_MILLS, pathDistance } from './island.js'
 import { modelKit, glow, radialTexture } from './beacon.js'
@@ -133,9 +134,9 @@ function fields(scene, height, rand) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.fieldWind = wind
-    shader.uniforms.fieldWalker = walker
+    shader.uniforms.walkers = scene.userData.contacts?.dry.uniform ?? actorField(4).uniform
     shader.vertexShader =
-      'uniform float fieldWind; uniform vec3 fieldWalker;\n' +
+      'uniform float fieldWind;\n'+bendGLSL +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -144,10 +145,9 @@ function fields(scene, height, rand) {
       float wave=dot(p,vec2(.81,.46))-fieldWind*1.8;
       float gust=.09+.13*sin(wave)+.11*sin(wave*.58+p.y*.52+sin(wave));
       float bend=max(0.,position.y);
-      vec2 fieldOffset=stalk.xz-fieldWalker.xz;
-      float press=1.-smoothstep(.15,1.,distance(instanceMatrix[3].xyz,fieldWalker));
-      stalk.xz+=bend*bend*(vec2(gust,gust*.45)+fieldOffset*press*1.4);
-      stalk.y-=bend*press*.56;
+      vec3 push=bendAt(instanceMatrix[3].xyz);
+      stalk.xz+=bend*bend*(vec2(gust,gust*.45)+push.xz*1.68);
+      stalk.y+=bend*push.y*.56;
       vec4 mvPosition=modelViewMatrix*stalk;
       gl_Position=projectionMatrix*mvPosition;`
       )
@@ -315,10 +315,11 @@ function aqueduct(scene, height, obstacles, floors) {
   const bed = (u) => -136.1 + 0.37 * sin(u * 0.65)
   for (let i = -0.5; i < 18; i++) {
     const u = i + 0.5
+    plank(kit,stone[(u+2)%5],1.21,.19,1.57,x+u,course(u)-.3,bed(u),0,-.24*cos(u*.65))
     for (const s of [-1, 1]) {
       plank(
         kit,
-        stone[(i + 2) % 5],
+        stone[(u + 2) % 5],
         1.14,
         0.92,
         0.34,
@@ -361,26 +362,36 @@ function aqueduct(scene, height, obstacles, floors) {
   g.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(ind)
-  const water = new T.MeshBasicMaterial({ side: T.DoubleSide })
+  g.computeVertexNormals()
+  const water = new T.MeshLambertMaterial({
+    side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true
+  })
   const flow = { value: 0 }
   water.onBeforeCompile = (shader) => {
     shader.uniforms.flow = flow
+    shader.uniforms.streamNoise=scene.getObjectByName('StraitWater')?.material.uniforms.weather??{value:null}
     shader.vertexShader =
       'varying vec2 streamUV;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nstreamUV=uv;')
     shader.fragmentShader =
-      'uniform float flow; varying vec2 streamUV;\n' +
+      'uniform float flow; uniform sampler2D streamNoise; varying vec2 streamUV;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
       float lane=streamUV.x;
-      float ripple=sin(streamUV.y*5.-flow*4.+sin(13.*lane+flow));
-      float edge=smoothstep(.65,.99,abs(lane))+.55*smoothstep(.83,1.,ripple);
+      vec3 drift=texture2D(streamNoise,vec2(lane*.23,streamUV.y*.22-flow*.24)).rgb;
+      float ripple=sin(streamUV.y*5.-flow*4.+sin(8.*lane+flow)+drift.r*4.);
+      float edge=smoothstep(.65,.99,abs(lane)+.17*(drift.g-.5))*.63+.26*smoothstep(.81,1.,ripple)*drift.g;
       float froth=1.-smoothstep(.0,1.3,abs(streamUV.y-34.));
-      diffuseColor.rgb=mix(vec3(.06,.46,.5),vec3(.72,.99,.94),clamp(.52*edge+froth,.0,1.));`
+      float fall=step(22.,streamUV.y)*step(streamUV.y,34.);
+      float lace=smoothstep(.08,.98,sin(lane*36.+ripple*.74)*.54+.48*sin(2.*streamUV.y-flow*12.));
+      froth+=fall*(.48+.46*lace)+.24*smoothstep(.6,.88,drift.g);
+      diffuseColor.a=clamp(.44+.26*edge+.48*froth+.09*drift.b,.33,.95);
+      diffuseColor.rgb=mix(vec3(.024,.36,.42),vec3(.72,.99,.94),clamp(.52*edge+froth,.0,1.));`
       )
   }
   const brook = new T.Mesh(g, water)
+  brook.receiveShadow=true
   brook.name = 'Mill race'
   brook.userData.walkable = true
   scene.add(brook)

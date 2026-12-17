@@ -1,4 +1,5 @@
 import './game.css'
+import { presets, qualityFor } from './quality.js'
 import * as T from 'three'
 import { createGame } from './game.js'
 import { createSound } from './sound.js'
@@ -369,20 +370,23 @@ bind('music', () => {
   updateMusic()
 })
 $('quality').hidden = game.film.enabled === undefined
-function setQuality(cinematic) {
-  game.film.enabled = cinematic
-  $('quality').textContent = game.film.enabled ? 'Graphics · Cinematic' : 'Graphics · Performance'
-  resolution = game.film.enabled ? 1 : 0.76
+let quality = 'cinematic'
+function setQuality(name) {
+  quality = Object.hasOwn(presets,name) ? name : 'cinematic'
+  const settings = qualityFor(quality)
+  game.setQuality(quality)
+  $('quality').textContent = 'Graphics · ' + settings.title
+  resolution = settings.scale
   resize()
 }
-try {
-  if (!$('quality').hidden && storage?.getItem('ourLittleUniverse.graphics') === 'performance') setQuality(false)
-} catch {}
+if ($('quality').hidden) game.setQuality('performance')
+else {
+  try { setQuality(storage?.getItem('ourLittleUniverse.graphics')) } catch {}
+}
 bind('quality', () => {
-  setQuality(!game.film.enabled)
-  try {
-    storage?.setItem('ourLittleUniverse.graphics', game.film.enabled ? 'cinematic' : 'performance')
-  } catch {}
+  const names=Object.keys(presets)
+  setQuality(names[(names.indexOf(quality)+1)%names.length])
+  try { storage?.setItem('ourLittleUniverse.graphics', quality) } catch {}
 })
 function invertLabel() {
   $('invertY').textContent = `Invert vertical look · ${settings.invertY ? 'On' : 'Off'}`
@@ -864,9 +868,9 @@ function loop(now) {
       if (fps < 38 && resolution > 0.65) {
         resolution = max(0.64, resolution - (fps < 25 ? 0.18 : 0.1))
         resize()
-      } else if (headroom >= 2 && resolution < 0.999 && game.film.enabled !== false) {
+      } else if (headroom >= 2 && resolution < qualityFor(quality).scale && game.film.enabled !== false) {
         headroom = 0
-        resolution = min(1, resolution + 0.06)
+        resolution = min(qualityFor(quality).scale, resolution + 0.06)
         resize()
       }
       frames = period = 0

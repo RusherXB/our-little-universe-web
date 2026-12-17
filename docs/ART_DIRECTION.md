@@ -29,3 +29,19 @@ The 512 × 512 atlas reserves 128 px squares for patterned materials. Aim for ab
 Run `blender --background --python blender/build_props.py` from the repository root. Append `-- market_stall tea_pavilion` to select individual models. Each model is saved in `blender/assets/` and exported to `public/models/props/`. Rebuild the entire set when the atlas changes. The game uses diffuse shading with painted detail, a separate lantern material and world-space weathering on coastal stone.
 
 Run `npm test`, `npm run build` and `npm run test:browser`. Review the seven-shard route, the aerial badges and the minimap at gameplay size. Check each approach from both directions and verify that the visible floor, walk height, waterline and barriers agree.
+
+## Water, lighting and sound
+
+Use the north pier, the underside of the drum bridge and the Heartstone ferry landing as water references. Look down to check fish silhouettes and sand texture, then lower the camera to check the reflected skyline. Test the pond and ocean separately because they have different water levels. The mill race uses its own shallow channel material. Its surface grade in `optics.js` follows the course in `hinterland.js`.
+
+| Setting | Mirror width and height | Shadow map | Caustic projections | Ambient particle budget |
+| --- | --- | --- | --- | --- |
+| Cinematic | 50% | 4096² | 2 | 100% |
+| Balanced | 33% | 2048² | 1 | 62% |
+| Performance | Sky and horizon | 1024² | 0 | 32% |
+
+Reflection updates use the previous frame's projection between refreshes. A camera jump forces a new image. The post pass samples the opaque depth behind the water. It rejects displaced samples across dry edges and depth discontinuities. At night the light atlas estimates amber spill from nearby fixed lamps. Actual shadowing comes from the main directional light.
+
+Register moving contacts each frame with `dry.add(x, y, z, strength)` or `wet.add(x, waterY, z, strength)` on the scene's contact field. Use `spawnRipple(x, z, strength)` and `spawnBurst(type, position)` for brief events. Water, dust and petals share a fixed particle pool. Keep groups of foliage and rock instances independently addressable. Define graded sites and planting clearance together in `SITE_PADS`.
+
+Check sound with each mixer bus soloed. Footfalls on dry surfaces and the shrine shimmer use SFX. Water steps, fish splashes, brook droplets and filtered waterfall layers use Water. Gulls, frogs and chimes follow Wind. The score and its filtered echo follow Music. Compare the sheltered promenade with the open atoll on Ocean.

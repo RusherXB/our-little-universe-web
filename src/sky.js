@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { Water } from 'three/addons/objects/Water.js'
-import { SEA_HALF, SEA_SPAN } from './island.js'
+import { createWater } from './water.js'
+import { createContacts } from './quality.js'
 
 const TAU = 2 * Math.PI
 const { lerp, smoothstep } = THREE.MathUtils
@@ -96,6 +96,10 @@ function makeSky(uniforms) {
           vec3 col = mix(horizon(),mid,smoothstep(.045,.389,h));
           col = mix(col,zenith,smoothstep(.32,.77,h));
           col += day * dusk * vec3(.216,-.021,.069) * exp(-3.55*h);
+          float air=exp(-h*4.6);
+          float mie=.004/pow(max(.056,1.69-1.64*facing),1.35);
+          col+=day*(vec3(.026,.044,.084)*air*(1.+facing*facing)+vec3(.95,.58,.31)*mie);
+          col+=vec3(.113,-.043,.082)*dusk*day*air*smoothstep(.0,.2,solar.z);
           if (day < .97 && h > .015) {
             vec2 uv = vec2(atan(d.x,d.z),asin(min(h,.99999))) * 115.;
             float star = hash(floor(uv));
@@ -105,6 +109,21 @@ function makeSky(uniforms) {
             float dust = texture2D(weather, d.xz*1.1+d.y*.66).r;
             float belt = dot(d,vec3(.766,-.561,-.31))+(dust-.5)*.17;
             col += vec3(.109,.085,.197)*exp(-abs(belt)*7.)*dust*(1.-day)*smoothstep(.025,.53,h);
+          }
+          float highland=smoothstep(16.,44.,cameraPosition.y)*(1.-aerial)*(1.-day);
+          if(highland>.001 && h>.06){
+            float az=atan(d.x,d.z);
+            float lat=h-.52+.14*sin(az*3.+seconds*.09)+.054*sin(az*8.-seconds*.12);
+            float fold=texture2D(weather,vec2(az*2.546479+seconds*.026,h*.45)).r;
+            float curtain=exp(-abs(lat+.059*fold)*11.)*(.19+fold*fold*1.21);
+            col+=mix(vec3(.051,.68,.483),vec3(.317,.141,.62),smoothstep(-.12,.08,lat))*curtain*highland;
+          }
+          float meteor=mod(seconds,24.);
+          if(meteor<1.8 && day<.3 && h>.15){
+            vec3 dir=normalize(vec3(.69-meteor*.56,.94-.33*meteor,mod(floor(seconds/24.),2.)*2.-1.));
+            vec3 tail=normalize(vec3(.56,.33,0.)-dir*dot(dir,vec3(.56,.33,0.)));
+            float u=clamp(dot(d-dir,tail),0.,.17);
+            col+=vec3(.68,.82,1.)*sin(meteor*1.745)*exp(-length(d-normalize(dir+u*tail))*590.)*(1.-u/.17);
           }
           // Project two wind-sheared layers onto the atmosphere.
           vec2 p = d.xz / (h+.076);
@@ -120,6 +139,8 @@ function makeSky(uniforms) {
           vec3 clouds = mix(vec3(.781,.855,.949),vec3(1.,.975,.91),bright);
           clouds = mix(clouds,mix(vec3(.615,.376,.502),vec3(1.,.757,.542),bright),dusk);
           clouds = mix(vec3(.078,.113,.246),clouds,day);
+          float lining=(1.-edge)*pow(facing,3.)*.34;
+          clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
           float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
           col += vec3(1.,.702,.502)*.162*day*smoothstep(.15,.43,h)*smoothstep(.522,.712,wisp);
@@ -128,9 +149,9 @@ function makeSky(uniforms) {
           col += vec3(1.,.235,.036)*exp(-ds*9.)*day;
           col += vec3(1.,.127,.132)*exp(-max(0.,ds-.035)*50.)*day;
           col += vec3(.27,.452,.819)*exp(-dm*7.)*(1.-day);
-          col = mix(col,vec3(1.,1.,.951),1.-smoothstep(.036,.038,ds));
+          col = mix(col,vec3(1.56,1.41,1.17),1.-smoothstep(.036,.038,ds));
           float maria = texture2D(weather,(d.xy-lunar.xy)*6.8+.501).r;
-          vec3 disk = vec3(.913,.958,1.)-vec3(.129,.115,.093)*smoothstep(.404,.646,maria);
+          vec3 disk = vec3(1.13,1.19,1.28)-vec3(.129,.115,.093)*smoothstep(.404,.646,maria);
           col = mix(col,disk,(1.-smoothstep(.029,.0305,dm))*(1.-smoothstep(.37,1.,day)));
           gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),1.));
           #include <colorspace_fragment>
@@ -222,162 +243,6 @@ function makeArchipelago(uniforms) {
   )
 }
 
-function makeSea(uniforms, height) {
-  // Signed bathymetry is sampled from the same surface as the character.
-  // This lets the crests follow every cove, even on steep cliff faces.
-  const n = 864,
-    depth = new Uint8Array(n * n),
-    step = SEA_SPAN / n
-  for (let i = 0; i < depth.length; i++) {
-    const v = height(((i % n) + 0.5) * step - SEA_HALF, (Math.floor(i / n) + 0.5) * step - SEA_HALF)
-    depth[i] = clamp((1 - v) * 0.125) * 255
-  }
-  const map = new THREE.DataTexture(depth, n, n, THREE.RedFormat)
-  map.magFilter = map.minFilter = THREE.LinearFilter
-  map.needsUpdate = true
-  // Use Three's oblique mirror camera but shade the water procedurally.
-  const ocean = new Water(new THREE.PlaneGeometry(5600, 5600), {
-    textureWidth: 512,
-    textureHeight: 320,
-    clipBias: 0.001
-  })
-  ocean.rotation.x = -Math.PI / 2
-  ocean.material.lights = false
-  ocean.material.name = 'Strait'
-  // Draw opaque fish, coral and sand first, then blend the shallow water
-  // ahead of wakes and spray. Deep water remains fully opaque.
-  ocean.material.transparent = true
-  ocean.renderOrder = -2
-  Object.assign(ocean.material.uniforms, uniforms, { coast: { value: map } })
-  ocean.material.vertexShader = /* glsl */ `
-    varying vec4 mirror, world;
-    uniform mat4 textureMatrix;
-    void main() {
-      world = modelMatrix * vec4(position,1.);
-      mirror = textureMatrix * world;
-      gl_Position = projectionMatrix * viewMatrix * world;
-    }
-  `
-  ocean.material.fragmentShader =
-    lighting +
-    /* glsl */ `
-    varying vec4 mirror, world;
-    uniform sampler2D mirrorSampler, coast;
-    uniform float beaconLit;
-    void main() {
-      vec2 p = world.xz;
-      vec3 view = cameraPosition - world.xyz;
-      float range = length(view);
-      view /= range;
-      float depth = texture2D(coast,p/${SEA_SPAN.toFixed(1)}+.5).r*8.-1.;
-      vec2 uv = p*vec2(.008,.017);
-      vec3 a = texture2D(weather,uv+seconds*vec2(.004,.006)).rgb;
-      vec4 b = texture2D(weather,uv.yx*1.8+seconds*vec2(.009,-.004)).rbga;
-      vec3 c = texture2D(weather,uv*4.4+seconds*vec2(-.014,.009)).rgb;
-      vec3 small = texture2D(weather,p*vec2(.162,.337)+seconds*vec2(.041,.049)).rgb;
-      vec2 waves = (a.gb + .72*b.gb + .45*c.gb - 1.085) + (small.gb-.5)*.33;
-      // The grazing view stretches a short wave into a sliver of light.
-      float chops = texture2D(weather,uv*1.057+waves*.006+seconds*vec2(.0003,.0017)).a;
-      waves.y += (chops-.5)*.21;
-      vec3 norm = normalize(vec3(waves.x*.23,1.,waves.y*.38));
-      float facing = clamp(dot(view,norm),0.,1.);
-      float fresnel = pow(1.-facing,3.);
-      float shoal = 1.-smoothstep(.1,5.3,depth+a.r*.68);
-      float ebb = smoothstep(.0,.48,depth);
-      vec3 blue = mix(vec3(.039,.132,.218),mix(vec3(.023,.39,.585),vec3(.036,.361,.535),dusk),day);
-      vec3 turquoise = mix(vec3(.081,.271,.335),vec3(.183,.812,.767),day);
-      vec3 water = mix(blue,turquoise,shoal);
-      water += (a.r+b.r+c.r-1.5)*vec3(.122,.24,.23)*(.35+.65*day);
-      vec2 refl = mirror.xy/max(.01,mirror.w) + waves * vec2(.066,.11) * min(1.,50./range);
-      vec3 reflected = sRGBTransferOETF(texture2D(mirrorSampler,clamp(refl,.003,.997))).rgb;
-      vec3 col = mix(water,reflected, (.24+.592*fresnel)*(.59+.41*ebb));
-      // Warm glitter on the sun track, cool silver in moonlight.
-      vec3 spec = reflect(-view,norm);
-      vec3 key = solar.y>-.034 ? solar : lunar;
-      float direct = max(0.,dot(spec,key));
-      float strip = max(0.,dot(normalize(-view.xz),normalize(key.xz)));
-      float spark = pow(direct,827.)*1.77+pow(direct,64.)*.15;
-      float band = pow(strip,107.)*smoothstep(.83,1.,direct);
-      vec3 gold = mix(vec3(.59,.787,1.),vec3(1.,.713,.359),day*dusk);
-      float flash = smoothstep(.798,.868,chops+.073*(c.r-.42)) * smoothstep(.83,1.,strip);
-      flash *= smoothstep(.3,.89,direct)*(.33+.67*smoothstep(6.,22.,range));
-      float visible = smoothstep(.0,.079,abs(solar.y+.034));
-      col += (spark+.38*band+flash)*gold*mix(.51,1.,day)*visible;
-      // The restored beacon sweeps clockwise from +Z. Break its reflection
-      // into interrupted amber streaks on wave crests in the lake and lagoon.
-      if (beaconLit > .0) {
-        vec2 offset = p-vec2(26.,-19.);
-        vec2 axis = vec2(sin(.65*seconds),cos(.65*seconds));
-        float run = dot(offset,axis);
-        float crosswave = abs(dot(offset,vec2(axis.y,-axis.x))+2.*waves.x);
-        float beam = 1.-smoothstep(.0,1.,crosswave/max(1.,run*.088));
-        beam *= smoothstep(21.,45.,run)*(1.-smoothstep(143.,180.,run));
-        col += vec3(.84,.53,.21)*beam*smoothstep(.36,.79,chops)*(.91-.62*day);
-      }
-      // Bands of foam fracture as they move up the beach.
-      float tide = .108*sin(seconds*1.5+2.*a.r);
-      float shoalNoise = (c.r-.5)*.51 + (small.r-.5)*.32 + (chops-.5)*.19;
-      float ripple = sin((depth+shoalNoise*.61)*13.+seconds*2.35+5.*a.r);
-      float line = smoothstep(.60,.97,ripple) * (1.-smoothstep(.18,1.47,depth));
-      float surf = 1.-smoothstep(.086,.355,depth+tide+shoalNoise);
-      float holes = smoothstep(.29,.58,small.r*.35+b.a*.65);
-      float foam = clamp(line*.8+surf,0.,1.) * (.43+.57*holes);
-      col = mix(col,mix(vec3(.45,.6,.8),vec3(1.,.997,.883),day),foam);
-      vec3 skyline = horizon()+day*dusk*vec3(.216,-.021,.069);
-      col = mix(col,horizon(),.77*smoothstep(290.,980.,range)*(1.-.85*aerial));
-      col = mix(col,skyline,smoothstep(980.,1950.,range)*(1.-.88*aerial));
-      float clear = (1.-smoothstep(1.65,4.85,depth)) * (1.-fresnel) * (1.-foam);
-      float caustic = 1.-smoothstep(.012,.081,abs(small.r-b.b+.07*sin(p.x*3.2+seconds)));
-      col += vec3(.051,.092,.083) * caustic * clear * day;
-      float alpha = 1.-.48*clear*(1.-smoothstep(68.,180.,range));
-      gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),alpha));
-      #include <colorspace_fragment>
-    }
-  `
-  let excluded,
-    excludedVersion = -1,
-    prevTime = -1
-  const lastEye = new THREE.Vector3(),
-    lastRotation = new THREE.Quaternion()
-  const renderReflection = ocean.onBeforeRender
-  ocean.onBeforeRender = (renderer, scene, camera) => {
-    const version = scene.userData.envVersion || 0
-    if (!excluded || excludedVersion !== version) {
-      excluded = []
-      excludedVersion = version
-      scene.traverse((obj) => {
-        if (/grass|flowers|groundcover/i.test(obj.name)) excluded.push(obj)
-      })
-    }
-    // Reproject the previous reflection between updates. Normal animation
-    // and specular highlights still run at full speed.
-    const t = uniforms.seconds.value
-    // Don't stretch an old reflection over a quick mouse turn or a cut.
-    if (
-      t >= prevTime &&
-      t - prevTime < 0.038 &&
-      lastEye.distanceToSquared(camera.position) < 0.81 &&
-      Math.abs(lastRotation.dot(camera.quaternion)) > 0.998
-    )
-      return
-    prevTime = t
-    lastEye.copy(camera.position)
-    lastRotation.copy(camera.quaternion)
-    const hidden = excluded.filter((obj) => obj.visible)
-    hidden.forEach((obj) => {
-      obj.visible = false
-    })
-    try {
-      renderReflection(renderer, scene, camera)
-    } finally {
-      hidden.forEach((obj) => {
-        obj.visible = true
-      })
-    }
-  }
-  return ocean
-}
-
 export function createSky(scene, renderer, camera, height) {
   const uniforms = {
     weather: { value: weatherNoise() },
@@ -390,28 +255,38 @@ export function createSky(scene, renderer, camera, height) {
     aerial: { value: 0 }
   }
   const sky = makeSky(uniforms)
-  const sea = makeSea(uniforms, height)
+  const contacts = scene.userData.contacts ??= createContacts()
+  const sea = createWater(scene, uniforms, height, contacts)
   sea.name = 'StraitWater'
   const hills = makeArchipelago(uniforms)
   const hemi = new THREE.HemisphereLight()
   const sun = new THREE.DirectionalLight()
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.mapSize.setScalar(contacts.quality.shadow)
   Object.assign(sun.shadow.camera, { left: -69, right: 69, top: 69, bottom: -69, near: 1, far: 280 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00028
-  sun.shadow.normalBias = 0.041
+  sun.shadow.bias = -0.00016
+  sun.shadow.normalBias = 0.031
   sun.shadow.radius = 2
   scene.fog = new THREE.FogExp2(0xffd1a9, 0.00118)
-  scene.add(sky, hills, sea, hemi, sun, sun.target)
+  scene.add(sky, hills, hemi, sun, sun.target)
   const sunColor = color(0xffcd81),
     skyColor = color(0xdedcff)
   const fogColor = color(0xffcd9b),
-    groundColor = color(0xeaac99)
+    groundColor = color(0xdbabbb)
+  const axisU=new THREE.Vector3(),axisV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
+  const midnight=color(0x93aefe),bounce=color(0x927fb1),nightFog=color(0x253968)
+  const axes=[axisU,axisV]
   function update(time, phase, playerPosition, aerial = 0) {
+    const resolution=contacts.quality.shadow
+    if(sun.shadow.mapSize.x!==resolution){
+      sun.shadow.map?.dispose()
+      sun.shadow.map=null
+      sun.shadow.mapSize.setScalar(resolution)
+    }
     uniforms.aerial.value = aerial
     hills.visible = aerial < .48
-    scene.fog.density = lerp(0.00118, 0.00018, aerial)
+    scene.fog.density = lerp(0.00134, 0.00018, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value
@@ -426,13 +301,23 @@ export function createSky(scene, renderer, camera, height) {
     uniforms.seconds.value = time
     uniforms.day.value = day
     uniforms.dusk.value = dusk
-    sun.target.position.copy(playerPosition)
+
     const key = solar.y > -0.025 ? solar : lunar
     sun.position.copy(key)
     sun.position.y = Math.max(0.395, sun.position.y)
-    sun.position.normalize().multiplyScalar(135).add(playerPosition)
+    sun.position.normalize()
+    // Quantize translation in the two axes of the light's orthographic view.
+    axisU.crossVectors(up,sun.position).normalize()
+    axisV.crossVectors(sun.position,axisU)
+    const step=138/resolution
+    const target=sun.target.position.copy(playerPosition)
+    for(const axis of axes){
+      const d=target.dot(axis)
+      target.addScaledVector(axis,Math.round(d/step)*step-d)
+    }
+    sun.position.multiplyScalar(135).add(target)
     sun.color.set(0xfff9ed).lerp(sunColor, dusk)
-    sun.intensity = (2.86 + dusk * 0.54) * smoothstep(solar.y, -0.025, 0.107)
+    sun.intensity = (2.72 + dusk * 0.49) * smoothstep(solar.y, -0.025, 0.107)
     if (key === lunar) {
       sun.color.set(0x8ebeff)
       sun.intensity = 1.26 * smoothstep(lunar.y, 0.01, 0.096)
@@ -440,16 +325,16 @@ export function createSky(scene, renderer, camera, height) {
     hemi.color
       .set(0xd8edff)
       .lerp(skyColor, dusk)
-      .lerp(color(0x839eea), 1 - day)
+      .lerp(midnight, 1 - day)
     hemi.groundColor
-      .set(0xc8b7a5)
+      .set(0xc4bbd2)
       .lerp(groundColor, dusk)
-      .lerp(color(0xb1839d), 1 - day)
-    hemi.intensity = lerp(0.81, 1.84, day)
+      .lerp(bounce, 1 - day)
+    hemi.intensity = lerp(0.94, 1.77, day)
     scene.fog.color
       .set(0xd9efff)
       .lerp(fogColor, dusk)
-      .lerp(color(0x233461), 1 - day)
+      .lerp(nightFog, 1 - day)
     return day
   }
   return { update, sun, sky, sea, uniforms }

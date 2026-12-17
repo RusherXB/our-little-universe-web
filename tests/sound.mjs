@@ -87,10 +87,22 @@ function installFakeAudio() {
       return c
     }
     createConvolver() {
-      return { buffer: null, connections: [], connect(t) { this.connections.push(t) } }
+      return {
+        buffer: null,
+        connections: [],
+        connect(t) {
+          this.connections.push(t)
+        }
+      }
     }
     createStereoPanner() {
-      const p = { pan: makeParam(0), connections: [], connect(t) { this.connections.push(t) } }
+      const p = {
+        pan: makeParam(0),
+        connections: [],
+        connect(t) {
+          this.connections.push(t)
+        }
+      }
       nodes.panners.push(p)
       return p
     }
@@ -162,7 +174,10 @@ test('oceanWaveEnvelope produces asymmetric breaking crests with calm troughs an
     if (env.crestL < 0.02) quietCrests++
     if (env.crestL > 0.65) activeCrests++
   }
-  assert.ok(quietCrests > activeCrests * 2, `expected long calm troughs between wave crests (${quietCrests} vs ${activeCrests})`)
+  assert.ok(
+    quietCrests > activeCrests * 2,
+    `expected long calm troughs between wave crests (${quietCrests} vs ${activeCrests})`
+  )
   assert.deepEqual(oceanWaveEnvelope(4, 0), {
     crestL: oceanWaveEnvelope(4, 0).crestL,
     crestR: oceanWaveEnvelope(4, 0).crestR,
@@ -257,9 +272,7 @@ test('createSound builds 6 separate GainNode channels, anti-masking EQ, resonant
     // Master high-shelf (-2.5 dB @ 5500 Hz) feeds soft limiter -> destination.
     assert.equal(nodes.compressors[0].connections[0].kind, 'destination')
     assert.ok(
-      nodes.filters.some(
-        (f) => f.type === 'highshelf' && f.frequency.value === 5500 && f.gain.value === -2.5
-      )
+      nodes.filters.some((f) => f.type === 'highshelf' && f.frequency.value === 5500 && f.gain.value === -2.5)
     )
 
     // Anti-masking -4 dB @ 380 Hz notches on Ocean and Wind buses + 220 Hz ocean swell + 2600 Hz surf cap + <1200 Hz wind cap.
@@ -372,5 +385,42 @@ test('createSound builds 6 separate GainNode channels, anti-masking EQ, resonant
   } finally {
     if (prev === undefined) delete globalThis.window
     else globalThis.window = prev
+  }
+})
+test('position foley pans toward its source and keeps wood, fish and pond calls on their own buses', () => {
+  const { nodes, FakeAudioContext } = installFakeAudio()
+  const previous = globalThis.window
+  globalThis.window = { AudioContext: FakeAudioContext }
+  try {
+    const sound = createSound()
+    sound.setMusic(false)
+    sound.start()
+    const listener = { position: { x: 92, y: 1.58, z: 68 }, grounded: true, speed: 0 }
+    sound.update(1, 1, listener, 0, null, () => 'wood', height)
+    const count = nodes.panners.length
+    sound.playSurfaceStep('wood', { x: 97, y: 1.58, z: 68 })
+    const knocks = nodes.panners.slice(count)
+    assert.ok(knocks.length >= 3 && knocks.every((p) => p.pan.value > 0 && p.connections[0] === nodes.gains[5]))
+    const from = nodes.panners.length
+    sound.playSurfaceStep('water', { x: 90, y: -0.4, z: 76 })
+    sound.playFishSplash({ x: 90, y: -0.3, z: 76 })
+    const wet = nodes.panners.slice(from)
+    assert.ok(wet.length >= 8 && wet.every((p) => p.connections[0].connections[0] === nodes.gains[12]))
+    const voices = nodes.oscillators.length
+    sound.playFishSplash({ x: 200, y: 0, z: 68 })
+    sound.setPaused(true)
+    sound.playSurfaceStep('stone', listener.position)
+    assert.equal(nodes.oscillators.length, voices)
+    sound.setPaused(false)
+    nodes.ctx.currentTime += 2
+    const start = nodes.panners.length
+    listener.position = { x: 24, y: 8, z: -114 }
+    sound.update(3, 0, listener, 0, null, () => 'grass', height)
+    const ambient = nodes.panners.slice(start)
+    assert.ok(ambient.some((p) => p.connections[0] === nodes.gains[16]))
+    assert.ok(ambient.some((p) => p.connections[0].connections[0] === nodes.gains[12]))
+  } finally {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
   }
 })

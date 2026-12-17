@@ -12,6 +12,7 @@ const sides = [-1, 1]
 export function animalBatch(scene, name, geometry, material, capacity) {
   const mesh = new T.InstancedMesh(geometry, material, capacity)
   mesh.name = name
+  if (!name.startsWith("groundcover")) mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.count = 0
@@ -145,6 +146,8 @@ export function createSheep(scene, height, obstacles) {
       const walk = smoothstep(u, 0, 0.12) * (1 - smoothstep(u, 0.34, 0.46))
       const stride = step * 3 * TAU
       const y = height(x, z) + s * (0.61 + walk * 0.024 * sin(2 * stride))
+      scene.userData.contacts?.dry.add(x,y-s*.61,z,.67*s)
+      scene.userData.contacts?.shade?.(x,y-s*.61,z,1.04*s,.72*s,-a)
       const slope = atan2(height(x - dx * 0.4, z - dz * 0.4) - height(x + dx * 0.4, z + dz * 0.4), 0.8)
       pose.scale.setScalar(s)
       pose.position.set(x, y, z)

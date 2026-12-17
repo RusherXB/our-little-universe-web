@@ -2,7 +2,7 @@ import * as T from 'three'
 import { modelKit, glow } from './beacon.js'
 import { plank, finishTimber, cord, rail } from './joinery.js'
 import { spawnPropInstances } from './propsLoader.js'
-import { OBSERVATORY_DECK_SPEC as deck, RockBatch, TENT_SITES } from './island.js'
+import { OBSERVATORY_DECK_SPEC as deck, RockBatch, TENT_SITES, GARDEN_STEPS } from './island.js'
 
 const { PI, sin, cos, abs, hypot, atan2, max, min } = Math
 const TAU = 2 * PI
@@ -130,6 +130,7 @@ function sunCourt(scene, height, obstacles, floors, texture) {
   return (t) => {
     gem.position.set(x, level + 2.6 + 0.095 * sin(t * 1.65), z)
     gem.rotation.y = t * 0.62
+    gem.material.color.setRGB(3.25+.39*cos(1.65*t),1.84+.31*sin(1.65*t),.45)
     light.position.copy(gem.position)
     light.material.opacity = 0.55 + 0.18 * cos(1.65 * t)
   }
@@ -255,9 +256,7 @@ function hillGarden(scene, height, obstacles) {
     const y = height(x, z)
     bank.stone(x, y - 0.35, z, 0.63, 0.56 + 0.18 * sin(i * 11), 1)
   }
-  for (let i = 0; i < 21; i++) {
-    const x = 146 + i * 0.66,
-      z = -34 - i * 0.48 + 0.34 * sin(0.72 * i)
+  for (const [i,{x,z}] of GARDEN_STEPS.entries()) {
     kit.cyl(stone[i % 5], 0.39, 0.47, 0.19, x, height(x, z) - 0.056, z, 9)
   }
   const x = 160,

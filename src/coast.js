@@ -428,6 +428,11 @@ export function createCoast(scene, height, obstacles, texture) {
         o.x=boat.position.x+o.offset*cos(yaw)
         o.z=boat.position.z-o.offset*sin(yaw)
       }
+      scene.userData.contacts?.wet.add(boat.position.x,0,boat.position.z,route?.92:.58)
+      if(time>=(boat.userData.nextWake??0)){
+        scene.userData.contacts?.spawnRipple?.(boat.position.x,boat.position.z,route?1.45:1.1)
+        boat.userData.nextWake=time+1.25+.31*sin(t)
+      }
       boat.position.y=baseY + (hull ? .061 : .026)*sin(t*1.74)
       boat.rotation.set(.047*sin(t*1.24),yaw,.034*cos(t*1.53),'YXZ')
     }
