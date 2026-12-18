@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {ISLANDS,ZONES} from './rpg/config.js'
+import {permitted} from './rpg/travel.js'
 import {discoveryPercent,isAccessible} from './rpg/discovery.js'
 import {project,unproject} from './rpg/travel.js'
 
@@ -17,7 +18,9 @@ export function clouds(group,chart,state){
   g.fillStyle=grad
   g.fillRect(0,0,128,128)
   const map=new T.CanvasTexture(c)
-  for(const {x,z,id,length=17} of chart.clouds){
+  for(const bank of chart.clouds){
+    const {left,right,z,depth,id}=bank
+    const width=right-left,length=2*width+4*depth
     const mat=new T.ShaderMaterial({
       uniforms:{mist:{value:map},light:{value:1},opacity:{value:1},time:{value:0}},
       transparent:true,depthWrite:false,
@@ -41,14 +44,14 @@ export function clouds(group,chart,state){
           #include <colorspace_fragment>
         }`
     })
-    const count=Math.floor(length*.83)
+    const count=Math.ceil(length/4)
     const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
     for(let i=0;i<count;i++){
-      const offset=(i/count-.5)*length
-      const px=x+(length<20?offset:Math.sin(i*9)*2)
-      const pz=z+(length<20?Math.cos(i)*2:offset)
-      const y=Math.max(0,chart.height(px,pz))+1+3*Math.sin(i*21)**2
-      mesh.setMatrixAt(i,new T.Matrix4().makeScale(12+i%4,6+i%8,1).setPosition(px,y,pz))
+      const d=length*i/count
+      const px=left+T.MathUtils.clamp(Math.min(d,2*width+2*depth-d),0,width)+2*Math.sin(i*9)
+      const pz=z-depth+T.MathUtils.clamp(Math.min(d-width,length-d),0,2*depth)+2*Math.cos(i)
+      const y=Math.max(0,chart.height(px,pz))+3+4*Math.sin(i*21)**2
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(22+i%6,16+i%10,1).setPosition(px,y,pz))
     }
     group.add(mesh)
     banks.push({bank:chart.clouds[banks.length],mesh,zone:ZONES.find(v=>v.id===id),opacity:1})
@@ -68,7 +71,7 @@ export function clouds(group,chart,state){
 const atlas=new Map()
 function illustration(chart){
   if(atlas.has(chart.id))return atlas.get(chart.id)
-  const n=440,c=canvas(n),g=c.getContext('2d')
+  const n=chart.parts?1040:440,c=canvas(n),g=c.getContext('2d')
   if(!chart.bed){
     const gradient=g.createRadialGradient(220,220,0,220,220,208)
     gradient.addColorStop(0,'#4a6776');gradient.addColorStop(1,'#1d3444')
@@ -83,7 +86,7 @@ function illustration(chart){
   }
   const {data,width}=chart.bed,offset=(width-1)/2
   function height(x,z){
-    x+=offset;z+=offset
+    x=T.MathUtils.clamp(x+offset,0,width-1.001);z=T.MathUtils.clamp(z+offset,0,width-1.001)
     const i=Math.floor(z)*width+Math.floor(x),a=x%1,b=z%1
     return (data[i]*(1-a)+data[i+1]*a)*(1-b)+(data[i+width]*(1-a)+data[i+width+1]*a)*b
   }
@@ -107,23 +110,38 @@ function illustration(chart){
   atlas.set(chart.id,c)
   return c
 }
-export function mapView(root,state,chart,aerial,travel,close,settings){
+export function mapFocus(chart,id){
+  const part=chart.parts?.[id]
+  return part?{x:part.originX,z:part.originZ,half:part.half+21}:{x:0,z:0,half:chart.half}
+}
+export function mapPoint(frame,u,v){
+  return {x:frame.x+unproject(u,frame.half),z:frame.z+unproject(v,frame.half)}
+}
+export function mapView(root,state,chart,aerial,close,settings){
   root.innerHTML=`<section id="atlas" style="background:${aerial?'transparent':'radial-gradient(ellipse,#234d55ed,#071722fa)'};pointer-events:auto;position:fixed;inset:0;display:grid;place-items:center;color:var(--cream)">
-    <nav style="position:absolute;top:2vh;display:flex;gap:7px"></nav>
-    <canvas id="chart" width="1200" height="1200" style="height:76vh;width:76vh;border-radius:18px;box-shadow:0 0 0 1px #efd38866"></canvas>
+    <nav style="position:absolute;top:2vh;display:flex;gap:7px;max-width:98vw;overflow:auto"></nav>
+    <canvas id="chart" width="1200" height="1200" style="height:min(76vh,96vw);width:min(76vh,96vw);border-radius:18px;box-shadow:0 0 0 1px #efd38866"></canvas>
     <footer style="position:absolute;bottom:2vh;display:flex;align-items:center;gap:22px;background:#102934e8;border-radius:16px;padding:9px 16px">◆ Waystone　✧ Portal　⌂ Plot　▴ You
     <label><input type="checkbox" style="accent-color:#e8ba65"> Click Map to Teleport</label><button>Close ×</button></footer>
   </section>`
   const nav=root.querySelector('nav'),box=root.querySelector('input')
   box.checked=settings.teleport
   box.onchange=()=>settings.teleport=box.checked
-  for(const i of ISLANDS){
+  const c=root.querySelector('canvas')
+  c.frame=mapFocus(chart)
+  let target=c.frame
+  c.pan=dt=>{
+    for(const k of ['x','z','half'])c.frame[k]=T.MathUtils.damp(c.frame[k],target[k],7,dt)
+  }
+  if(chart.parts)for(const i of [{id:-1,short:'All Islands'},...ISLANDS]){
     const b=document.createElement('button')
-    const access=isAccessible(state,i.id,ZONES.find(z=>z.island===i.id).id)
-    b.innerHTML=(access?'':'🔒 ')+i.short+' · '+discoveryPercent(state,i.id)+'%<br><small>'+(i.id?'Lv '+i.level+'–'+i.maxLevel:'Sanctuary')+'</small>'
-    b.disabled=!access
-    b.style.cssText='background:#102934ed;color:'+(access?'#ffe3a1':'#87a5ad')+';border:1px solid '+(chart.id===i.id?'#f4c97d':'#45616a')+';border-radius:14px;padding:9px 20px;cursor:pointer'
-    b.onclick=()=>travel(i.id)
+    const access=i.id<0||isAccessible(state,i.id,chart.parts[i.id].zones[0].id)
+    b.textContent=(access?'':'🔒 ')+i.short+(i.id<0?'':' · '+discoveryPercent(state,i.id)+'%')
+    b.style.cssText='white-space:nowrap;background:#102934ed;color:#ffe3a1;border:1px solid #45616a;border-radius:14px;padding:10px;cursor:pointer'
+    b.onclick=()=>{
+      target=mapFocus(chart,i.id)
+      for(const button of nav.children)button.style.borderColor=button===b?'#ffe3a1':'#45616a'
+    }
     nav.append(b)
   }
   root.querySelector('footer button').onclick=close
@@ -131,47 +149,52 @@ export function mapView(root,state,chart,aerial,travel,close,settings){
 }
 
 export function plot(c,chart,state,p,yaw,t,aerial=false){
-  const g=c.getContext('2d'),n=c.width,at=x=>project(x,chart.half)*n
-  const big=n>500
+  const g=c.getContext('2d'),n=c.width,big=n>500
+  const frame=c.frame||mapFocus(chart),scale=n/(2*frame.half)
+  const X=x=>n/2+(x-frame.x)*scale,Y=z=>n/2+(z-frame.z)*scale
   g.clearRect(0,0,n,n)
-  if(!aerial) g.drawImage(illustration(chart),0,0,n,n)
+  if(!aerial){
+    g.fillStyle='#16425a'
+    g.fillRect(0,0,n,n)
+    const size=2*chart.half*scale
+    g.drawImage(illustration(chart),X(-chart.half),Y(-chart.half),size,size)
+  }
   g.save()
   g.textAlign='center'
   g.textBaseline='middle'
   for(const bank of chart.clouds){
-    const zone=ZONES.find(z=>z.id===bank.id)
-    const alpha=bank.alpha??(isAccessible(state,zone.island,zone.id)?0:1)
-    if(!alpha)continue
-    const gate=!bank.length
-    g.globalAlpha=alpha
-    const u=at(bank.x),v=at(bank.z)-(gate?n*.045:0),r=gate?n*.11:n*.105
-    if(!gate){
-      g.fillStyle='#87aec7ed'
-      g.fillRect(u,0,at(chart.edges.find(x=>x>bank.x)??chart.half)-u,n)
-    }
-    for(let i=0;i<(gate?7:48);i++){
-      const x=u+(gate?r*.4*Math.cos(i*5):n*(.075+.094*Math.sin(i*5.07+bank.x)))+.017*n*Math.sin(t+i)
-      const y=gate?v+.018*n*Math.sin(i):n*((i*7)%47)/47
-      const grad=g.createRadialGradient(x,y,0,x,y,r*(.8+.18*Math.cos(i*1.08)))
-      grad.addColorStop(0,'#f0f5f9cd')
-      grad.addColorStop(.54,'#c4d8e796')
-      grad.addColorStop(1,'#93b6db00')
+    const {left,right,z,depth,alpha,zone}=bank
+    if(alpha<.02||X(left)>n||X(right)<0||Y(z-depth)>n||Y(z+depth)<0)continue
+    g.globalAlpha=alpha??1
+    const w=(right-left)*scale,h=depth*2*scale,u=X((left+right)/2),v=Y(z)
+    g.fillStyle='#acc8dfed'
+    g.beginPath()
+    g.roundRect(u-w/2,v-h/2,w,h,12*scale)
+    g.fill()
+    for(let i=0;i<26;i++){
+      const a=i*2.4
+      const x=u+.44*w*Math.cos(a)+3*scale*Math.sin(t+i)
+      const y=v+.43*h*Math.sin(a)+4*scale*Math.cos(t*.6+i)
+      const r=scale*(32+6*Math.cos(i))
+      const grad=g.createRadialGradient(x,y,0,x,y,r)
+      grad.addColorStop(0,'#f0f5f9ef')
+      grad.addColorStop(1,'#c4d8e700')
       g.fillStyle=grad
-      g.fillRect(x-r,y-r,r*2,r*2)
+      g.fillRect(x-r,y-r,2*r,2*r)
     }
     g.fillStyle='#25425d'
-    g.font='bold '+(big?26:16)+'px Georgia'
-    g.fillText('🔒'+(big?' Lv '+zone.level:''),u+(gate?0:n*.07),v)
+    g.font='bold '+(big?20:12)+'px Georgia'
+    g.fillText('🔒'+(big?' '+zone.level:''),u,v)
   }
   g.globalAlpha=1
   g.strokeStyle='#132e39'
   g.lineWidth=big?8:5
   for(const pin of chart.pins){
-    if(!big && !pin.zone && chart.edges.some(x=>x<pin.x&&!isAccessible(state,chart.id,chart.zones[chart.edges.indexOf(x)+1].id)))continue
-    if(pin.zone&&!isAccessible(state,chart.id,pin.zone))continue
-    g.font='bold '+(big?40:21)+'px Georgia'
+    if(chart.parts&&!permitted(state,chart,pin.x,pin.z))continue
+    if(chart.parts&&!big&&pin.icon!=='✧'&&pin.icon!=='⚑'&&pin.icon!=='⛵')continue
+    g.font='bold '+(big?(frame.half>230?20:34):11)+'px Georgia'
     g.fillStyle=pin.color||'#ffe19e'
-    const x=at(pin.x),y=at(pin.z)
+    const x=X(pin.x),y=Y(pin.z)
     g.strokeText(pin.icon,x,y)
     g.fillText(pin.icon,x,y)
   }
@@ -181,7 +204,7 @@ export function plot(c,chart,state,p,yaw,t,aerial=false){
     g.strokeText('N',n-27,28);g.fillText('N',n-27,28)
     g.fillText('♦',n-27,51)
   }
-  g.translate(at(p.x),at(p.z))
+  g.translate(X(p.x),Y(p.z))
   g.rotate(yaw)
   g.fillStyle='#88ffff55'
   g.beginPath();g.moveTo(0,0);g.arc(0,0,n*.084,-2.13,-1.01);g.fill()

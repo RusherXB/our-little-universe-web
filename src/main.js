@@ -25,8 +25,8 @@ import {createHaven,havenHeight,HOME_PLOTS,gate,waystone,training} from './world
 import {DUNGEONS,ZONES,makeGear,SLOTS} from './rpg/config.js'
 import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem} from './rpg/progression.js'
 import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
-import {confine,zoneAt,unproject,harvest,permitted} from './rpg/travel.js'
-import {clouds,mapView,plot} from './chart.js'
+import {harvest,permitted} from './rpg/travel.js'
+import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
 
 const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -148,7 +148,11 @@ function dockBoats(){
   for(const c of chart.parts){
     const start=c.point(c.ferries[0])
     const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,58)
-    if(b)boats.push({...b,island:c.id,mesh:prop(land,'wooden_rowboat',b.x,0,b.z)})
+    if(b){
+      const boat={...b,island:c.id,icon:'⛵',mesh:prop(land,'wooden_rowboat',b.x,0,b.z)}
+      boats.push(boat)
+      chart.pins.push(boat)
+    }
   }
 }
 function release(){
@@ -190,7 +194,11 @@ function sail(dt,has){
   if(!ok&&t>barrier){
     const dir=has('KeyS')?-3:3
     const zone=chart.blocked(state,b.x+dir*Math.sin(b.heading),b.z-dir*Math.cos(b.heading))
-    if(zone){ui.toast('Discover '+zone.name+' first');barrier=t+2}
+    if(zone){
+      ui.toast(warning(zone));barrier=t+2
+      const x=b.x-dir*.18*Math.sin(b.heading),z=b.z+dir*.18*Math.cos(b.heading)
+      if(navigable(chart,state,world.obstacles,x,z)){b.x=x;b.z=z}
+    }
   }
   view.yaw+=turn*dt*1.65
   motor.position.set(b.x,.1,b.z)
@@ -229,7 +237,7 @@ function boatFrame(){
   }
 }
 function loadIsland(id=0,rebuild=false){
-  if(!land||rebuild)buildWorld()
+  if(!land||rebuild&&(state.felled.length||world.trees.some(tree=>tree.felled)))buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
   motor.setFlyMode(settings.fly)
@@ -259,8 +267,9 @@ function buildWorld(){
       wet:{...contacts.wet,add:(u,y,v,s)=>contacts.wet.add(u+x,y,v+z,s)}}
     const localSky={...sky,uniforms:{...sky.uniforms,biome:{value:c.id}}}
     const grove=c.id?createAdventure(group,localSky,local,state,c):createHaven(group,localSky,local,state)
+    c.ready=grove.ready
     c.walk=grove.surface||c.height
-    for(const m of [...group.children])if(['Herb banks and shoals','Continental shelf','ferry','waystone'].includes(m.name))far.add(m)
+    for(const m of [...group.children])if(['Herb banks and shoals','Continental shelf','ferry','waystone','lighthouse','obelisk'].includes(m.name))far.add(m)
     c.updates=c.portals.map(point=>{
       const y=point.y=c.height(point.x,point.z)
       for(const s of [-1,1])local.push({x:point.x+2.03*s,z:point.z,r:.53,top:y+4.6})
@@ -283,7 +292,7 @@ function buildWorld(){
     }
   }
   sky.uniforms.icePool.value.add(new T.Vector2(parts[4].originX,parts[4].originZ))
-  world={foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+  world={ready:Promise.all(parts.map(c=>c.ready)),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
     for(const c of parts)c.tick(time,dt,day,p)
   }}
   dockBoats()
@@ -307,6 +316,10 @@ function buildWorld(){
   film.refreshLights?.()
 
 }
+function warning(zone){
+  const previous=ZONES.find(z=>!isAccessible(state,z.island,z.id))
+  return 'Discover '+(previous??zone)?.name+' first'
+}
 function teleport(x,z,yaw=0){
   if(room){
     if(Math.hypot(x,z)>16)return false
@@ -315,7 +328,7 @@ function teleport(x,z,yaw=0){
     view.reset(motor.position,yaw,.39,7)
     return true
   }
-  if(!permitted(state,chart,x,z)){ui.toast('Discover the preceding waystone first');return false}
+  if(!permitted(state,chart,x,z)){ui.toast(chart.blocked(state,x,z)?warning(chart.blocked(state,x,z)):'Beyond chart bounds');return false}
   release()
   callSpot=null
   state.island=chart.cell(x,z)?.zone.island??0
@@ -398,7 +411,7 @@ function show(next){
   ui.show(mode,state,{...settings,dungeon:selected,channels:sound.getChannels(),saved:!!readGame(),fromTitle:!started})
   const slot=root.querySelector('#turntable')
   if(slot)attachPreview(slot)
-  map=mode==='map'?mapView(root.querySelector("#screen"),state,room?.chart??chart,aerial,selectIsland,()=>show('play'),settings):null
+  map=mode==='map'?mapView(root.querySelector("#screen"),state,room?.chart??chart,aerial,()=>show('play'),settings):null
   mini=root.querySelector('#minimap')
   if(mini)mini.width=mini.height=372
   const c=map||mini
@@ -408,23 +421,14 @@ function show(next){
       return
     }
     const rect=c.getBoundingClientRect()
-    const half=room?.chart.half??chart.half
-    if(teleport(unproject((e.clientX-rect.left)/rect.width,half),unproject((e.clientY-rect.top)/rect.height,half))){
+    const frame=c.frame??mapFocus(room?.chart??chart)
+    const point=mapPoint(frame,(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
+    if(teleport(point.x,point.z)){
       sound.teleport()
       if(map)show('play')
     }
   }
   stamp=-1
-}
-function selectIsland(id){
-  if(room)exitRoom()
-  if(id===state.island)return
-  const z=ZONES.find(v=>v.island===id)
-  if(!z||!isAccessible(state,id,z.id))return ui.toast('Activate the preceding waystone')
-  loadIsland(id)
-  persist()
-  show(mode)
-  sound.teleport()
 }
 function persist(){
   if(started&&!saveGame(state))ui.toast('Unable to save locally')
@@ -492,9 +496,10 @@ function nearest(){
   }
   for(const portal of chart.portals)consider(portal,'Enter Dungeon','portal')
   for(const tree of world.trees)if(!tree.felled)consider(tree,'Chop','tree')
-  if(best)return best
+  if(best&& (best.action!=='sail'||dist<2.2))return best
   for(const b of boats)if(canBoard(p,b)&&navigable(chart,state,world.obstacles,b.x,b.z))
     return {target:b,label:'Board boat',action:'board'}
+  if(best)return best
   if(t>nextCall){
     nextCall=t+.34
     callSpot=p.y>=0&&p.y<2.6?berth(chart,state,world.obstacles,p):null
@@ -597,20 +602,21 @@ function move(dt){
   if(landed)sound.land(motor.position.y<0)
   if(room){contain(motor.position);return}
   const locked=chart.blocked(state,motor.position.x,motor.position.z)
-  if(locked){motor.position.x=oldX;motor.position.z=oldZ}
-  state.island=chart.cell(motor.position.x,motor.position.z)?.zone.island??0
-  for(const gate of chart.ferries)if(!state.unlockAllOverride&&!state.discovered.includes(gate.zone)&&
-    Math.abs(motor.position.x-gate.x)<3 && Math.abs(motor.position.z-gate.z)<.55){
-    motor.position.z=gate.z+Math.sign(motor.position.z-gate.z||1)*.55
-    if(t>barrier){barrier=t+3;ui.toast('Activate the ferry waystone first')}
+  if(locked){
+    const p=motor.position
+    const x=oldX+1.2*(oldX-p.x),z=oldZ+1.2*(oldZ-p.z)
+    if(permitted(state,chart,x,z)){p.x=x;p.z=z}
+    else {p.x=oldX;p.z=oldZ}
+    if(t>barrier){barrier=t+3;ui.toast(warning(locked))}
   }
-  if(locked&&t>barrier){barrier=t+3;ui.toast('Activate the waystone to '+locked.name)}
+  state.island=chart.cell(motor.position.x,motor.position.z)?.zone.island??0
 }
 
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000)||.016
   last=now;t+=dt
   const playing=mode==='play',p=motor.position,top=!!map&&aerial
+  map?.pan(dt)
   if(playing){
     if(!combat.paused)move(dt)
     combat.update(dt,motor)
@@ -646,8 +652,10 @@ function loop(now){
     camera.lookAt(-1,2,-4)
   }else if(top){
     camera.fov=35
-    camera.position.set(0,(room?.chart.half??chart.half)/.76/Math.tan(camera.fov*Math.PI/360),.001)
-    camera.lookAt(0,0,0)
+    const {x,z,half}=map.frame
+    const fit=Math.min(.76,.96*camera.aspect)
+    camera.position.set(x,half/fit/Math.tan(camera.fov*Math.PI/360),z+.001)
+    camera.lookAt(x,0,z)
     camera.updateProjectionMatrix()
   }else view.update(motor,dt,1,t,false)
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
@@ -663,7 +671,7 @@ function loop(now){
     }
     ui.prompt(prompt&&screenPoint.z<1?prompt.label:'',(screenPoint.x+1)*innerWidth/2,(1-screenPoint.y)*innerHeight/2)
   }
-  if(t-stamp>.055){
+  if(map||t-stamp>.055){
     stamp=t
     if(playing||mode==='tools'){
       const zone=room?.run.dungeon??chart.cell(p.x,p.z)?.zone??{name:'Open Sea'}

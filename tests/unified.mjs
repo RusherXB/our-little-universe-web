@@ -66,3 +66,32 @@ test('Boost and reverse stay bounded, hull rejects shore, supports and undiscove
  s.unlockAllOverride=true
  assert.ok(navigable(sea,s,[],-305,160))
 })
+
+import {mapFocus,mapPoint} from '../src/chart.js'
+import {permitted,project} from '../src/rpg/travel.js'
+import {discoverZone} from '../src/rpg/discovery.js'
+test('All chart frames round trip world pins through pan, zoom and click',()=>{
+ for(const p of sea.portals){
+  const focus=mapFocus(sea,p.island)
+  for(const f of [mapFocus(sea),focus,{x:focus.x*.5,z:focus.z*.5,half:320}]){
+   const q=mapPoint(f,project(p.x-f.x,f.half),project(p.z-f.z,f.half))
+   assert.ok(Math.hypot(q.x-p.x,q.z-p.z)<1e-9)
+  }
+ }
+})
+test('Sixteen sea masks match the discovery graph, teleport locks and approach stones',()=>{
+ const s=createState()
+ assert.equal(sea.clouds.length,16)
+ for(const b of sea.clouds){
+  const p=sea.portals.find(p=>p.zone===b.id)
+  const key=sea.stones.find(p=>p.zone===b.id)
+  if(b.id!=='sunlit-1')assert.ok(permitted(s,sea,key.x,key.z))
+  assert.equal(permitted(s,sea,p.x,p.z),false)
+  assert.equal(permitted({...s,unlockAllOverride:true},sea,p.x,p.z),true)
+  const x=(b.left+b.right)/2,z=b.z+b.depth-1
+  assert.equal(sea.blocked(s,x,z).id,b.id)
+  assert.ok(discoverZone(s,b.id))
+  assert.ok(permitted(s,sea,p.x,p.z)&&permitted(s,sea,x,z))
+ }
+ assert.equal(permitted(s,sea,HALF+1,0),false)
+})

@@ -97,7 +97,7 @@ function gardenMesh(scene, sky, points, bloom, palette) {
     s.uniforms.seconds=sky.uniforms.seconds
     s.vertexShader = bendGLSL+'uniform float seconds;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
-    vec3 anchor = instanceMatrix[3].xyz;
+    vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
     float flex = max(position.y,0.);
     transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));

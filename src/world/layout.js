@@ -47,5 +47,5 @@ export function layout(parts){
   }
   return {id:'ocean',half:HALF,parts,closest,cell,blocked,height,surface,sites,bridges,cells,
     centers:all('centers'),stones:all('stones'),pins:all('pins'),portals:all('portals'),
-    ferries:all('ferries'),thermals:all('thermals'),clouds:all('clouds'),edges:[]}
+    ferries:all('ferries'),thermals:all('thermals'),clouds:cells.filter(b=>b.zone.island),edges:[]}
 }
