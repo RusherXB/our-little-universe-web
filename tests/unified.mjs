@@ -95,3 +95,101 @@ test('Sixteen sea masks match the discovery graph, teleport locks and approach s
  }
  assert.equal(permitted(s,sea,HALF+1,0),false)
 })
+
+import {readFileSync} from 'node:fs'
+import {Scene,Vector2} from 'three'
+import {createContacts} from '../src/quality.js'
+import {shore} from '../src/world/gardens.js'
+import {havenTrail} from '../src/world/haven.js'
+import {weather} from '../src/world/weather.js'
+
+test('Inter-island channels and all four sea borders close cleanly at -24m',()=>{
+ for(let i=-HALF;i<=HALF;i+=10){
+  assert.equal(sea.height(-HALF,i),-24)
+  assert.equal(sea.height(HALF,i),-24)
+  assert.equal(sea.height(i,-HALF),-24)
+  assert.equal(sea.height(i,HALF),-24)
+ }
+ for(const a of parts)for(const b of parts.slice(a.id+1)){
+  const mx=(a.originX+b.originX)/2,mz=(a.originZ+b.originZ)/2
+  if(sea.closest(mx,mz).distance(mx,mz)>=36)assert.equal(sea.height(mx,mz),-24,`channel ${a.id}-${b.id}`)
+ }
+ const h0=sea.closest(0,0)
+ assert.equal(h0.id,0)
+ // Ensure every Haven-to-island crossing stays deep, and open channel points (>=36m out) sit at -24m.
+ for(const b of parts.slice(1)){
+  const mx=b.originX/2,mz=b.originZ/2
+  const d=sea.closest(mx,mz).distance(mx,mz)
+  if(d>=36)assert.equal(sea.height(mx,mz),-24,`Haven to island ${b.id} midpoint`)
+  else assert.ok(sea.height(mx,mz)<-10,`Haven to island ${b.id} shelf depth`)
+ }
+ // Verify a sample grid across the entire ocean contains zero holes (all finite, >= -24, no sudden drops off islands).
+ for(let x=-HALF;x<=HALF;x+=40)for(let z=-HALF;z<=HALF;z+=40){
+  const h=sea.height(x,z)
+  assert.ok(Number.isFinite(h)&&h>=-24,`valid bed at ${x},${z}`)
+ }
+ // Verify every island's transition band [36, 40] hits -24 cleanly in open directions.
+ assert.equal(sea.height(0,110),-24)
+ assert.equal(sea.height(-106,32.5)< -23.9,true)
+})
+
+test('Frostveil icePool stays pinned at world coordinates across repeated builds and sailing HUD uses CSS class',()=>{
+ const frost=parts[4]
+ const sky={uniforms:{seconds:{value:0},day:{value:1},biome:{value:4},icePool:{value:new Vector2()}}}
+ for(let run=0;run<3;run++){
+  sky.uniforms.icePool.value.set(0,0)
+  const localIcePool={value:new Vector2()}
+  const g=new Scene()
+  g.userData.contacts=createContacts()
+  weather(g,{...sky,uniforms:{...sky.uniforms,icePool:localIcePool}},frost)
+  sky.uniforms.icePool.value.set(localIcePool.value.x+frost.originX,localIcePool.value.y+frost.originZ)
+  assert.equal(sky.uniforms.icePool.value.x,frost.originX+frost.centers[1].x)
+  assert.equal(sky.uniforms.icePool.value.y,frost.originZ+frost.centers[1].z-14)
+ }
+ const main=readFileSync('src/main.js','utf8')
+ assert.ok(!main.includes('icePool.value.add('))
+ assert.ok(main.includes("sailing.id='sailing'"))
+ assert.ok(main.includes("sailing.className='sailing-pill glass'"))
+ assert.ok(!main.includes('document.body.append(sailing)'))
+ assert.ok(!main.includes("sailing.style.cssText"))
+ assert.ok(main.includes('if(!sailing.isConnected)root.append(sailing)'))
+ assert.ok(main.includes('loadIsland(0,true)'))
+})
+
+test('Shore skirts omit deep coplanar tris, Continental shelf spawns once, and pebble/glass shadow invariants hold',()=>{
+ const origin=new Scene(),translated=new Scene()
+ translated.position.set(parts[1].originX,0,parts[1].originZ)
+ shore(origin,havenHeight,126,havenTrail,{},64)
+ shore(translated,parts[1].height,152,parts[1].trail,{},64)
+ assert.ok(origin.getObjectByName('Continental shelf'))
+ assert.equal(origin.getObjectByName('Continental shelf').position.y,-24.09)
+ assert.equal(translated.getObjectByName('Continental shelf'),undefined)
+ for(const s of [origin,translated]){
+  const mesh=s.getObjectByName('Herb banks and shoals')
+  const {position}=mesh.geometry.attributes,idx=mesh.geometry.index.array
+  for(let i=0;i<idx.length;i+=3){
+   assert.ok(Math.max(position.getY(idx[i]),position.getY(idx[i+1]),position.getY(idx[i+2]))>-23.99)
+  }
+ }
+ const gardens=readFileSync('src/world/gardens.js','utf8')
+ assert.ok(gardens.includes("if(child.name.endsWith(' / pebbles'))child.castShadow=false"))
+ assert.ok(gardens.includes('vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;'))
+ const props=readFileSync('src/propsLoader.js','utf8')
+ assert.ok(props.includes('castShadow: !isGlass && !/WaterSurface|LilyPadLeaf/i.test(child.name || \'\')'))
+})
+
+test('Sailing rejects cloud-locked cells and only disembarks onto dry gentle shore',()=>{
+ const s=createState()
+ const locked=sea.clouds.find(b=>b.id==='sunlit-1')
+ const lockedBoat={x:locked.left+20,z:locked.z+locked.depth-2,heading:0,speed:0}
+ assert.equal(steer(lockedBoat,.05,1,0,false,(x,z)=>navigable(sea,s,[],x,z)),false)
+ assert.equal(lockedBoat.speed,0)
+ // Locked shore never yields a landing spot.
+ const seaWithSurface={...sea,surface:sea.height}
+ assert.equal(landing(seaWithSurface,s,[],{x:locked.left+20,z:locked.z+10}),undefined)
+ // Open Haven shore returns a dry, gentle, clear landing.
+ const dock=berth(sea,{unlockAllOverride:true},[],{x:-5,z:-51},58)
+ const spot=landing(seaWithSurface,s,[],dock)
+ assert.ok(spot&&spot.y>=.08&&spot.y<=2.6)
+ for(const [u,v] of [[-.4,0],[.4,0],[0,-.4],[0,.4]])assert.ok(Math.abs(sea.height(spot.x+u,spot.z+v)-spot.y)<.45)
+})

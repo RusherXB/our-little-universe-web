@@ -188,7 +188,7 @@ export function createUI(root,emit){
       create:()=>creator(s,o.saved),play:()=>hud(s),gear:()=>folio,tools:()=>tools(s,o),pause:()=>settings(o),dungeon:()=>dungeon(s,o.dungeon)
     }
     if(!view){
-      root.innerHTML=mistFilter+'<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>'
+      root.insertAdjacentHTML('afterbegin',mistFilter+'<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>')
       view=$('#screen');tip=$('#tip');feedEl=$('#feed');toastEl=$('#toast')
     }
     tip.hidden=true

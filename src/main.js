@@ -133,13 +133,12 @@ function havenChart(){
   return {id:0,height:havenHeight,spawn:{x:0,z:8},half:90,zones:[ZONES[0]],edges:[],
     centers:[{x:0,z:8,zone:'haven'}],stones:[{...waystone,zone:'sunlit-1'}],ferries:[{...gate,zone:'sunlit-1'}],portals:[],
     sites:{BROOKS:[{x:-9,z:-4}],WETLANDS:[{x:-9,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],CAMPFIRE_SITES:[{x:4,z:1}]},
-    pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}],
-    clouds:[{...gate,z:gate.z-4,id:'sunlit-1'}]}
+    pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}]}
 }
 const sailing=document.createElement('aside')
-sailing.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#102934e8;color:#ffe3a1;padding:9px 18px;border-radius:30px;pointer-events:none'
+sailing.id='sailing'
+sailing.className='sailing-pill glass'
 sailing.hidden=true
-document.body.append(sailing)
 let boats=[],aboard,wakes,nextWake=0,nextSlap=0,nextCall=0,callSpot,oldZoom
 function dockBoats(){
   boats=[]
@@ -185,6 +184,7 @@ function board(hit){
   motor.position.y=.1
   motor.swimming=false
   motor.grounded=false
+  stamp=-1
   sound.playSurfaceStep('wood',motor.position,.2)
 }
 function sail(dt,has){
@@ -237,7 +237,7 @@ function boatFrame(){
   }
 }
 function loadIsland(id=0,rebuild=false){
-  if(!land||rebuild&&(state.felled.length||world.trees.some(tree=>tree.felled)))buildWorld()
+  if(!land||rebuild&&(state.felled.length||world.trees.some(tree=>tree.source?.felled||tree.felled)))buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
   motor.setFlyMode(settings.fly)
@@ -257,6 +257,7 @@ function buildWorld(){
   const obstacles=[],trees=[],parts=[havenChart(),...[1,2,3,4,5].map(adventureChart)].map(place)
   chart=layout(parts)
   const foes=practice(land,training,obstacles)
+  sky.uniforms.icePool.value.set(0,0)
   for(const c of parts){
     const group=new T.Group(),far=new T.Group(),local=[],lamps=[]
     const {originX:x,originZ:z}=c
@@ -265,8 +266,10 @@ function buildWorld(){
     land.add(group,far)
     group.userData.contacts={...contacts,lamps,get quality(){return contacts.quality},
       wet:{...contacts.wet,add:(u,y,v,s)=>contacts.wet.add(u+x,y,v+z,s)}}
-    const localSky={...sky,uniforms:{...sky.uniforms,biome:{value:c.id}}}
+    const localIcePool={value:new T.Vector2()}
+    const localSky={...sky,uniforms:{...sky.uniforms,biome:{value:c.id},icePool:localIcePool}}
     const grove=c.id?createAdventure(group,localSky,local,state,c):createHaven(group,localSky,local,state)
+    if(c.id===4)sky.uniforms.icePool.value.set(localIcePool.value.x+x,localIcePool.value.y+z)
     c.ready=grove.ready
     c.walk=grove.surface||c.height
     for(const m of [...group.children])if(['Herb banks and shoals','Continental shelf','ferry','waystone','lighthouse','obelisk'].includes(m.name))far.add(m)
@@ -279,7 +282,7 @@ function buildWorld(){
     for(const o of local){
       if(Number.isFinite(o.x)){o.x+=x;o.z+=z}
       const b=o.rail||o.bridgeSpec
-      if(b){b.ax+=x;b.az+=z}
+      if(b){b.ax+=x;b.az+=z;if(Number.isFinite(b.bx)){b.bx+=x;b.bz+=z}}
       obstacles.push(o)
     }
     for(const tree of grove.trees)trees.push({...c.point(tree),source:tree,grove})
@@ -291,7 +294,6 @@ function buildWorld(){
       for(const update of c.updates)update(time)
     }
   }
-  sky.uniforms.icePool.value.add(new T.Vector2(parts[4].originX,parts[4].originZ))
   world={ready:Promise.all(parts.map(c=>c.ready)),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
     for(const c of parts)c.tick(time,dt,day,p)
   }}
@@ -354,6 +356,7 @@ async function enter(){
     const make=await monsterAssets
     if(mode!=='dungeon'||selected!==run.dungeon)return
     passage()
+    release()
     returnView={view,motor}
     room=createRoom(run,make,{
       state,hero,combat,ui,sound,camera,quality:contacts.quality,
@@ -409,6 +412,7 @@ function show(next){
   cursor=next!=='play'
   sound.setPaused(next==='pause')
   ui.show(mode,state,{...settings,dungeon:selected,channels:sound.getChannels(),saved:!!readGame(),fromTitle:!started})
+  if(!sailing.isConnected)root.append(sailing)
   const slot=root.querySelector('#turntable')
   if(slot)attachPreview(slot)
   map=mode==='map'?mapView(root.querySelector("#screen"),state,room?.chart??chart,aerial,()=>show('play'),settings):null
@@ -456,7 +460,7 @@ function emit(action,value){
       started=true;dress();loadIsland(state.island,true);show('play');persist();sound.collect();break
     case 'title':
       persist();started=false;settings.fly=false;settings.speed=1
-      Object.assign(state,createState(),{unlockAllOverride:false});loadIsland();show('title');break
+      Object.assign(state,createState(),{unlockAllOverride:false});loadIsland(0,true);show('title');break
     case 'change':dress();persist();break
     case 'pause':case 'play':case 'gear':show(action==='play'&&!started?'title':action);break
     case 'fullscreen':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});break

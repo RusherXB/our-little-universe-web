@@ -44,14 +44,17 @@ export function clouds(group,chart,state){
           #include <colorspace_fragment>
         }`
     })
-    const count=Math.ceil(length/4)
+    const cols=Math.max(3,Math.round(width/26)),rows=Math.max(3,Math.round((depth*2)/28))
+    const count=cols*rows
     const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
-    for(let i=0;i<count;i++){
-      const d=length*i/count
-      const px=left+T.MathUtils.clamp(Math.min(d,2*width+2*depth-d),0,width)+Math.sin(i*1.9)*4.6+Math.cos(i*7.3)*2.0
-      const pz=z-depth+T.MathUtils.clamp(Math.min(d-width,length-d),0,2*depth)+Math.cos(i*1.7)*3.4+Math.sin(i*3.1)*1.4
-      const y=Math.max(0,chart.height(px,pz))+3+4*Math.sin(i*21)**2
-      mesh.setMatrixAt(i,new T.Matrix4().makeScale(22+i%6,16+i%10,1).setPosition(px,y,pz))
+    for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
+      const i=r*cols+col
+      const u=(col+.5)/cols,v=(r+.5)/rows
+      const px=left+u*width+Math.sin(i*2.17+z*.05)*10.5
+      const pz=z-depth+v*depth*2+Math.cos(i*1.83+left*.05)*11.5
+      const y=Math.max(0,chart.height(px,pz))+5+6*Math.sin(i*2.7)**2
+      const sx=44+(i%5)*8,sy=38+(i%4)*7
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(sx,sy,1).setPosition(px,y,pz))
     }
     group.add(mesh)
     banks.push({bank:chart.clouds[banks.length],mesh,zone:ZONES.find(v=>v.id===id),opacity:1})
@@ -62,7 +65,7 @@ export function clouds(group,chart,state){
       b.bank.alpha=b.opacity
       b.mesh.visible=b.opacity>.02
       const u=b.mesh.material.uniforms
-      u.opacity.value=b.opacity*.74
+      u.opacity.value=b.opacity*.88
       u.light.value=day
       u.time.value=t
     }
@@ -99,13 +102,17 @@ function illustration(chart){
     g.fillStyle=shade>.1?'#092c3b26':shade<-.15?'#fef2c525':'#072c3510'
     g.fillRect(x,y,1,1)
   }
-  g.strokeStyle='#ffe999c9'
-  g.lineWidth=3
+  g.lineCap='round'
+  g.lineJoin='round'
   for(const b of chart.bridges||[]){
-    g.beginPath()
-    g.moveTo(n*project(b.ax,chart.half),n*project(b.az,chart.half))
-    g.lineTo(n*project(b.bx,chart.half),n*project(b.bz,chart.half))
-    g.stroke()
+    const ax=n*project(b.ax,chart.half),az=n*project(b.az,chart.half)
+    const bx=n*project(b.bx,chart.half),bz=n*project(b.bz,chart.half)
+    g.strokeStyle='#13313d99'
+    g.lineWidth=chart.parts?5.5:5
+    g.beginPath();g.moveTo(ax,az);g.lineTo(bx,bz);g.stroke()
+    g.strokeStyle='#ffe999e0'
+    g.lineWidth=chart.parts?3.2:3
+    g.beginPath();g.moveTo(ax,az);g.lineTo(bx,bz);g.stroke()
   }
   atlas.set(chart.id,c)
   return c
@@ -122,7 +129,7 @@ export function mapView(root,state,chart,aerial,close,settings){
   root.innerHTML=`<section id="atlas" style="background:${aerial?'transparent':'radial-gradient(ellipse,#234d55ed,#071722fa)'};pointer-events:auto;position:fixed;inset:0;display:grid;place-items:center;color:var(--cream)">
     <nav style="position:absolute;top:2vh;display:flex;gap:7px;max-width:98vw;overflow:auto"></nav>
     <canvas id="chart" width="1200" height="1200" style="height:min(76vh,96vw);width:min(76vh,96vw);border-radius:18px;box-shadow:0 0 0 1px #efd38866"></canvas>
-    <footer style="position:absolute;bottom:2vh;display:flex;align-items:center;gap:18px;background:#102934e8;border-radius:16px;padding:9px 16px"><span>◆ Waystone　✧ Portal　⌂ Plot　⛵ Boat　▴ You</span>
+    <footer style="position:absolute;bottom:2vh;display:flex;align-items:center;gap:18px;background:#102934e8;border-radius:16px;padding:9px 16px"><span>◆ Waystone　✧ Portal　⌂ Plot　⚓ Ferry　⛵ Boat　▴ You</span>
     <label><input type="checkbox"> Click Map to Teleport</label><button>Close ×</button></footer>
   </section>`
   const nav=root.querySelector('nav'),box=root.querySelector('input')
@@ -142,13 +149,11 @@ export function mapView(root,state,chart,aerial,close,settings){
     b.innerHTML=`<span>${access?'':lockSvg}${label}</span><small>${sub}</small>`
     b.setAttribute('aria-pressed',i.id===-1?'true':'false')
     b.classList.toggle('locked',!access)
-    b.style.cssText='border:2px solid '+(i.id===-1?'#f4c97d':'#5b7c8588')+';border-radius:18px;padding:8px 14px;cursor:pointer'
+    b.style.cursor='pointer'
     b.onclick=()=>{
       target=mapFocus(chart,i.id)
       for(const button of nav.children){
-        const active=button===b
-        button.setAttribute('aria-pressed',active?'true':'false')
-        button.style.borderColor=active?'#f4c97d':'#5b7c8588'
+        button.setAttribute('aria-pressed',button===b?'true':'false')
       }
     }
     nav.append(b)
@@ -189,32 +194,36 @@ function drawPadlock(g,cx,cy,s,color,keyhole){
   g.beginPath();g.arc(cx,cy+s*.18,s*.13,0,Math.PI*2);g.fill()
   g.restore()
 }
-function drawLockBadge(g,cx,cy,level,big,night){
+function drawLockBadge(g,cx,cy,level,big,night,compact=false){
   g.save()
-  const h=big?38:24,padX=big?14:0,iconS=big?14:10
+  const showText=big
+  const h=big?(compact?28:38):24
+  const padX=big?(compact?7:14):0
+  const iconS=big?(compact?9.5:14):10
+  const gap=compact?4:8
   const text='Lv '+level
-  g.font=(big?'700 20px':'700 12px')+" 'Segoe UI Variable','Segoe UI',sans-serif"
-  const tw=big?g.measureText(text).width:0
-  const w=big?padX*2+iconS*1.12+8+tw:h
+  g.font=(big?(compact?'700 12px':'700 20px'):'700 12px')+" 'Segoe UI Variable','Segoe UI',sans-serif"
+  const tw=showText?g.measureText(text).width:0
+  const w=showText?padX*2+iconS*1.12+gap+tw:h
   const x=cx-w/2,y=cy-h/2
   g.shadowColor=night?'rgba(10,16,38,.45)':'rgba(18,46,62,.32)'
-  g.shadowBlur=big?12:6
-  g.shadowOffsetY=big?4:2
+  g.shadowBlur=big?(compact?8:12):6
+  g.shadowOffsetY=big?(compact?2:4):2
   g.fillStyle=night?'rgba(24,38,70,.92)':'rgba(25,62,76,.9)'
   g.beginPath()
   if(g.roundRect)g.roundRect(x,y,w,h,h/2)
   else g.arc(cx,cy,h/2,0,Math.PI*2)
   g.fill()
   g.shadowColor='transparent'
-  g.lineWidth=big?2.2:1.6
+  g.lineWidth=big?(compact?1.8:2.2):1.6
   g.strokeStyle='rgba(247,202,114,.84)'
   g.stroke()
-  if(big){
-    drawPadlock(g,x+padX+iconS*.56,cy+1,iconS,'#f7ca72','#3a2414')
+  if(showText){
+    drawPadlock(g,x+padX+iconS*.56,cy+.5,iconS,'#f7ca72','#3a2414')
     g.fillStyle='#fff3da'
     g.textAlign='left'
     g.textBaseline='middle'
-    g.fillText(text,x+padX+iconS*1.12+8,cy+1)
+    g.fillText(text,x+padX+iconS*1.12+gap,cy+.5)
   }else{
     drawPadlock(g,cx,cy+.5,iconS,'#f7ca72','#2d1e12')
   }
@@ -224,20 +233,21 @@ function drawLockBadge(g,cx,cy,level,big,night){
 export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   const g=c.getContext('2d'),n=c.width,big=n>500
   const frame=c.frame||mapFocus(chart),scale=n/(2*frame.half)
+  const worldOut=frame.half>250
   const X=x=>n/2+(x-frame.x)*scale,Y=z=>n/2+(z-frame.z)*scale
   const night=day!==undefined?day<=.5:!!(c.closest?.('.mini.night')||(typeof document!=='undefined'&&document.getElementById('ui')?.dataset?.sky==='night'))
   const pal=night
     ?{
+      wash:['rgba(56,74,120,.82)','rgba(52,70,114,.52)','rgba(48,66,110,.16)'],
       shade:['rgba(54,70,114,.55)','rgba(50,66,108,.36)','rgba(46,62,102,.12)'],
       body:['rgba(116,134,186,.9)','rgba(96,114,166,.68)','rgba(78,96,148,.18)'],
-      hi:['rgba(182,198,238,.68)','rgba(148,166,214,.38)','rgba(124,142,194,.08)'],
-      wash:'rgba(56,74,120,.88)'
+      hi:['rgba(182,198,238,.68)','rgba(148,166,214,.38)','rgba(124,142,194,.08)']
     }
     :{
+      wash:['rgba(228,236,246,.82)','rgba(224,234,244,.52)','rgba(220,232,244,.16)'],
       shade:['rgba(206,220,238,.48)','rgba(202,216,236,.3)','rgba(198,214,234,.1)'],
       body:['rgba(248,240,244,.92)','rgba(238,232,246,.7)','rgba(226,230,244,.18)'],
-      hi:['rgba(255,248,236,.72)','rgba(252,238,228,.38)','rgba(244,236,242,.08)'],
-      wash:'rgba(226,234,244,.86)'
+      hi:['rgba(255,248,236,.72)','rgba(252,238,228,.38)','rgba(244,236,242,.08)']
     }
   g.clearRect(0,0,n,n)
   if(!aerial){
@@ -249,45 +259,60 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   g.save()
   g.textAlign='center'
   g.textBaseline='middle'
+  const cloudPad=40*scale
   for(const bank of chart.clouds){
     const {left,right,z,depth,zone}=bank
     const alpha=bank.alpha??(isAccessible(state,zone.island,zone.id)?0:1)
-    if(alpha<.02||X(left)>n||X(right)<0||Y(z-depth)>n||Y(z+depth)<0)continue
+    if(alpha<.02||X(left)-cloudPad>n||X(right)+cloudPad<0||Y(z-depth)-cloudPad>n||Y(z+depth)+cloudPad<0)continue
     g.globalAlpha=alpha
     const w=(right-left)*scale,h=depth*2*scale,u=X((left+right)/2),v=Y(z)
-    const r=Math.max(12,Math.min(w,h)*.34)
-    g.fillStyle=pal.wash
-    g.beginPath()
-    if(g.roundRect)g.roundRect(u-w/2,v-h/2,w,h,Math.min(w,h)*.24)
-    else g.rect(u-w/2,v-h/2,w,h)
-    g.fill()
-    for(let i=0;i<14;i++){
-      const a=i*2.4+bank.z*.03
-      const x=u+.42*w*Math.cos(a)+2.5*scale*Math.sin(t*.6+i)
-      const y=v+.4*h*Math.sin(a)+2.5*scale*Math.cos(t*.5+i)
-      const pr=r*(.88+.28*Math.abs(Math.sin(i*1.7)))
-      drawPuff(g,x,y+pr*.1,pr*1.12,pr*.86,pal.shade[0],pal.shade[1],pal.shade[2])
+    const r=Math.max(12,Math.min(w,h)*.38)
+    if(!aerial){
+      drawPuff(g,u,v,w*.78,h*.76,pal.wash[0],pal.wash[1],pal.wash[2])
+      for(let i=0;i<12;i++){
+        const a=i*2.39996+bank.z*.03
+        const rad=.18+.28*((i%4)/3)
+        const x=u+rad*w*Math.cos(a)+2.2*scale*Math.sin(t*.55+i)
+        const y=v+rad*h*Math.sin(a)+2.2*scale*Math.cos(t*.48+i)
+        const pr=r*(.94+.24*Math.abs(Math.sin(i*1.7)))
+        drawPuff(g,x,y+pr*.1,pr*1.18,pr*.96,pal.shade[0],pal.shade[1],pal.shade[2])
+      }
+      for(let i=0;i<16;i++){
+        const a=i*2.39996+bank.left*.02
+        const rad=.08+.4*Math.sqrt((i+.5)/16)
+        const x=u+rad*w*Math.cos(a)+2*scale*Math.sin(t*.65+i)
+        const y=v+rad*h*Math.sin(a)+1.8*scale*Math.cos(t*.52+i)
+        const pr=r*(.88+.28*Math.abs(Math.cos(i*1.3)))
+        const col=i%3===0?pal.hi:pal.body
+        drawPuff(g,x,y,pr*1.12,pr*.94,col[0],col[1],col[2])
+      }
     }
-    for(let i=0;i<18;i++){
-      const a=i*2.39996+bank.left*.02
-      const rad=.22+.26*((i%5)/4)
-      const x=u+rad*w*1.65*Math.cos(a)+2.2*scale*Math.sin(t*.7+i)
-      const y=v+rad*h*1.6*Math.sin(a)+2*scale*Math.cos(t*.55+i)
-      const pr=r*(.82+.32*Math.abs(Math.cos(i*1.3)))
-      const col=i%3===0?pal.hi:pal.body
-      drawPuff(g,x,y,pr,pr*.82,col[0],col[1],col[2].replace(/[\d.]+\)$/,'0.02)'))
-    }
-    drawLockBadge(g,u,v,zone.level,big,night)
+    drawLockBadge(g,u,v,zone.level,big,night,worldOut)
   }
   g.globalAlpha=1
+  g.lineJoin='round'
+  g.miterLimit=2
+  const pinSize=big?(worldOut?22:34):20
+  g.font='bold '+pinSize+"px 'Segoe UI Emoji','Segoe UI Symbol',Georgia,sans-serif"
   g.strokeStyle='#132e39'
-  g.lineWidth=big?8:5
+  g.lineWidth=big?(worldOut?4:6):3
   for(const pin of chart.pins){
     if(chart.parts&&!permitted(state,chart,pin.x,pin.z))continue
     if(chart.parts&&!big&&pin.icon!=='✧'&&pin.icon!=='⚑'&&pin.icon!=='⛵')continue
-    g.font='bold '+(big?(frame.half>230?20:34):11)+'px Georgia'
-    g.fillStyle=pin.color||'#ffe19e'
     const x=X(pin.x),y=Y(pin.z)
+    if(x<-36||x>n+36||y<-36||y>n+36)continue
+    if(pin.icon==='⛵'){
+      g.fillStyle='rgba(19,46,57,.58)'
+      g.beginPath();g.arc(x,y,pinSize*.64,0,Math.PI*2);g.fill()
+      g.strokeStyle='#f0c980b8'
+      g.lineWidth=big?2:1.6
+      g.stroke()
+      g.strokeStyle='#132e39'
+      g.lineWidth=big?(worldOut?4:6):3
+      g.fillText(pin.icon,x,y+1)
+      continue
+    }
+    g.fillStyle=pin.color||'#ffe19e'
     g.strokeText(pin.icon,x,y)
     g.fillText(pin.icon,x,y)
   }
@@ -296,7 +321,9 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   g.fillStyle='#88ffff55'
   g.beginPath();g.moveTo(0,0);g.arc(0,0,n*.084,-2.13,-1.01);g.fill()
   g.fillStyle='#8df6ff'
-  const a=big?20:10
+  g.strokeStyle='#132e39'
+  g.lineWidth=big?4:3
+  const a=big?(worldOut?18:22):13
   g.beginPath();g.moveTo(0,-a);g.lineTo(a,a);g.lineTo(0,a*.6);g.lineTo(-a,a);g.closePath();g.stroke();g.fill()
   g.restore()
 }
