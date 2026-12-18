@@ -18,16 +18,21 @@ export function loadMonsters(){
   return factory
 }
 
+const THROTTLE_DIST_SQ=18*18
+const THROTTLE_STEP=.1
+const cullSphere=new T.Sphere(new T.Vector3(),1.6)
+
 function instantiate(asset,island,guardian){
   const root=clone(asset.scene)
   const mixer=new T.AnimationMixer(root)
   const clips=new Map(asset.animations.map(c=>[c.name,mixer.clipAction(c)]))
-  const surfaces=[]
+  const surfaces=[],meshes=[]
   const fade={value:0}
   root.scale.setScalar(sizes[island]*(guardian?1.58:1))
   root.traverse(mesh=>{
     if(!mesh.isMesh)return
     mesh.castShadow=mesh.receiveShadow=true
+    meshes.push(mesh)
     const m=mesh.material=mesh.material.clone()
     if(m.name==='Petals')m.color.set(dyes[island])
     if(m.name==='Heartstone'){
@@ -47,9 +52,10 @@ function instantiate(asset,island,guardian){
     }
     surfaces.push(m)
   })
-  let active,name,age=0
+  let active,name,age=0,animAccum=0,shadowDropped=false,disposed=false
+  let lastFlash=-1,lastCharge=-1
   function play(next){
-    if(name==='Defeat'||(name===next&&next!=='Hurt'))return
+    if(disposed||name==='Defeat'||(name===next&&next!=='Hurt'))return
     if((name==='Hurt'&&age<.21||name==='Attack'&&age<.36)&&(next==='Idle'||next==='Chase'))return
     const action=clips.get(next)
     if(!action)throw new RangeError('Unknown monster action '+next)
@@ -65,26 +71,57 @@ function instantiate(asset,island,guardian){
     name=next
     active=action
     age=0
+    animAccum=0
   }
-  function update(dt){
+  function update(dt,focus,frustum){
+    if(disposed||!root.visible)return
     age+=dt
-    mixer.update(dt)
     const dead=name==='Defeat'
+    if(focus&&!guardian&&(name==='Idle'||name==='Chase')){
+      cullSphere.center.set(root.position.x,root.position.y+.8,root.position.z)
+      const outside=frustum?!frustum.intersectsSphere(cullSphere):false
+      if(outside||root.position.distanceToSquared(focus)>THROTTLE_DIST_SQ){
+        animAccum+=dt
+        if(animAccum>=THROTTLE_STEP){
+          mixer.update(animAccum)
+          animAccum=0
+        }
+      }else{
+        mixer.update(dt+animAccum)
+        animAccum=0
+      }
+    }else{
+      mixer.update(dt+animAccum)
+      animAccum=0
+    }
     const flash=name==='Hurt'?Math.max(0,1-age*5):dead?Math.max(0,1-age*2):0
     const charge=name==='Telegraph'?Math.min(1,age*1.4):0
-    for(const m of surfaces){
-      if(m.name==='Heartstone'){
-        m.emissiveIntensity=1.15+charge*1.8+flash
-      }else{
-        m.emissive.setRGB(flash+.32*charge,.65*flash+.045*charge,.4*flash+.023*charge)
+    if(flash!==lastFlash||charge!==lastCharge){
+      lastFlash=flash
+      lastCharge=charge
+      for(const m of surfaces){
+        if(m.name==='Heartstone'){
+          m.emissiveIntensity=1.15+charge*1.8+flash
+        }else{
+          m.emissive.setRGB(flash+.32*charge,.65*flash+.045*charge,.4*flash+.023*charge)
+        }
       }
     }
     if(dead){
       fade.value=T.MathUtils.smoothstep(age,.22,.75)
-      if(age>.44)root.traverse(m=>{m.castShadow=false})
+      if(!shadowDropped&&age>.44){
+        shadowDropped=true
+        for(const m of meshes)m.castShadow=false
+      }
       if(age>=.75)root.visible=false
     }
   }
+  function dispose(){
+    if(disposed)return
+    disposed=true
+    mixer.stopAllAction()
+    mixer.uncacheRoot(root)
+  }
   play('Idle')
-  return {root,play,update}
+  return {root,play,update,dispose}
 }

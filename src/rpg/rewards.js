@@ -4,15 +4,26 @@ import {collectLoot} from './expedition.js'
 import {rollLoot} from './loot.js'
 import {radialTexture} from '../beacon.js'
 
+const sparkColor=new T.Color(0x81faff)
+const coinColor=new T.Color(0xffcc44)
+const haloGold=new T.Color(0xffc463)
+const shaftGold=new T.Color(0xffb24b)
+const sparkGold=new T.Color(0xffe490)
+
 // Pools are bounded by one full room plus the chest. All pickups in a
 // bundle have one owner and commit their inventory transaction together.
 export function rewards(group,dungeon,state,actor,ui,sound,onChange){
-  const pickups=[],spark=radialTexture()
+  const pickups=[],pickupPool=[],spark=radialTexture()
   const dot=new T.Object3D(),color=new T.Color(),target=new T.Vector3()
   const pool=(geo,mat,count)=>{
     const batch=new T.InstancedMesh(geo,mat,count)
     batch.frustumCulled=false
+    batch.visible=false
     batch.count=0
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    const colors=new T.InstancedBufferAttribute(new Float32Array(count*3),3)
+    colors.setUsage(T.DynamicDrawUsage)
+    batch.instanceColor=colors
     group.add(batch)
     return batch
   }
@@ -37,16 +48,26 @@ export function rewards(group,dungeon,state,actor,ui,sound,onChange){
     dot.rotation.set(batch===coins?1.4:0,spin,0,'YXZ')
     dot.scale.set(w,h,d)
     dot.updateMatrix()
-    batch.setMatrixAt(batch.count,dot.matrix)
-    batch.setColorAt(batch.count++,color.set(hue))
+    const k=batch.count++
+    batch.setMatrixAt(k,dot.matrix)
+    const c=hue.isColor?hue:color.set(hue),ci=k*3,ca=batch.instanceColor.array
+    ca[ci]=c.r;ca[ci+1]=c.g;ca[ci+2]=c.b
   }
   function drop(position,tier){
     const loot=rollLoot(dungeon.level,tier)
-    pickups.push({position:position.clone(),loot,age:0,hue:RARITIES[loot.items[0]?.rarity]||0xf6be61})
+    const pick=pickupPool.pop()||{position:new T.Vector3(),loot:null,age:0,hue:0}
+    pick.position.copy(position)
+    pick.loot=loot
+    pick.age=0
+    pick.hue=RARITIES[loot.items[0]?.rarity]||0xf6be61
+    pickups.push(pick)
     sound.select()
   }
   function grant(i){
-    const {loot}=pickups.splice(i,1)[0]
+    const pick=pickups.splice(i,1)[0]
+    const loot=pick.loot
+    pick.loot=null
+    pickupPool.push(pick)
     const levels=collectLoot(state,loot)
     ui.feed('+'+loot.exp+' EXP   ·   +'+loot.gold+' gold')
     for(const [key,n] of Object.entries(loot.materials))ui.feed('+'+n+' '+MATERIALS[key])
@@ -77,26 +98,29 @@ export function rewards(group,dungeon,state,actor,ui,sound,onChange){
       if(pick.loot.items.length)token(shafts,x,y+1.34,z,.15,3.3,.15,t,pick.hue)
       for(let j=0;j<6;j++){
         const phi=t*2+j*2.4,u=Math.sin(phi)*.39,v=Math.cos(phi)*.39
-        token(sparks,x+u,y+.41+Math.sin(phi*3)*.27,z+v,.071,.096,.071,t,0x81faff)
-        token(coins,x-u,y+Math.sin(phi*2)*.16,z-v,.127,.127,.127,phi,0xffcc44)
+        token(sparks,x+u,y+.41+Math.sin(phi*3)*.27,z+v,.071,.096,.071,t,sparkColor)
+        token(coins,x-u,y+Math.sin(phi*2)*.16,z-v,.127,.127,.127,phi,coinColor)
       }
     }
     if(celebration>0){
       celebration=Math.max(0,celebration-dt)
       const {x,y,z}=actor.position
       const k=Math.sin(Math.PI*celebration/2.2)
-      token(halos,x,y+.03,z,5*k,1,5*k,0,0xffc463)
-      token(shafts,x,y+3,z,k*.94,6,.94*k,t,0xffb24b)
+      token(halos,x,y+.03,z,5*k,1,5*k,0,haloGold)
+      token(shafts,x,y+3,z,k*.94,6,.94*k,t,shaftGold)
       for(let j=0;j<92;j++){
         const a=t*2.1+j*2.4,r=.49+.83*Math.sin(j)**2
-        token(sparks,x+r*Math.sin(a),y+((t+j*.74)%1.5)*2.65,z+r*Math.cos(a),.033*k,.096*k,.033*k,t,0xffe490)
+        token(sparks,x+r*Math.sin(a),y+((t+j*.74)%1.5)*2.65,z+r*Math.cos(a),.033*k,.096*k,.033*k,t,sparkGold)
       }
     }
     for(const b of batches){
       b.visible=b.count>0
-      if(b.count)b.instanceMatrix.needsUpdate=b.instanceColor.needsUpdate=true
+      if(b.count){
+        b.instanceMatrix.needsUpdate=true
+        if(b.instanceColor)b.instanceColor.needsUpdate=true
+      }
     }
   }
   return {drop,update,nearby,grab(){const p=nearby();if(p)grant(pickups.indexOf(p))},
-    settle(){while(pickups.length)grant(0)}}
+    settle(){while(pickups.length)grant(0);for(const b of batches){b.count=0;b.visible=false}}}
 }

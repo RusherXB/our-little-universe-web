@@ -20,7 +20,10 @@ const paths = {
   secondary:'M20 3 6 14 11 30 20 37 29 30 34 14z M7 14h26M11 30h18M20 17l4 5-4 5-4-5z',
   audio:'M9 31V9m11 22V9M31 31V9 M4 16h10M15 23h10M26 15h10',
   fullscreen:'M6 15V6h9M25 6h9v9M34 25v9h-9M15 34H6v-9',
-  pause:'M14 9v22M26 9v22'
+  pause:'M14 9v22M26 9v22',
+  chevron:'M11 16l9 9 9-9',
+  sun:'M20 12a8 8 0 1 1 0 16 8 8 0 1 1 0-16M20 4v3M20 33v3M4 20h3M33 20h3M8.7 8.7l2.2 2.2M29.1 29.1l2.2 2.2M31.3 8.7l-2.2 2.2M10.9 29.1l-2.2 2.2',
+  moon:'M25 6a14 14 0 1 0 9 23 11 11 0 1 1-9-23z'
 }
 const enamel={
   VoltArc:['#ffcd52','M21 7 13 20h10l-4 11 8-14h-8z','#fff4ac'],
@@ -42,7 +45,9 @@ const enamel={
   touch:['#ffd98b','M16 25h10v6H16z','#f59b77'],
   drop:['#54c5ff','M11 22Q12 32 20 30Q14 28 14 21Z','#d2f4ff'],
   leaf:['#80e499','M8 33 24 15 12 32z'],
-  coin:['#ffbf4e','M20 10 26 20 20 30 14 20z','#fff1a1']
+  coin:['#ffbf4e','M20 10 26 20 20 30 14 20z','#fff1a1'],
+  sun:['#ffd56b','M20 13a7 7 0 1 1 0 14 7 7 0 1 1 0-14','#fff4be'],
+  moon:['#dbe6ff','M24 8a12 12 0 1 0 8 20 10 10 0 1 1-8-20z','#fff6d6']
 }
 Object.assign(paths,{
   dash:'M3 11h8l9 9-9 9H3l9-9z',
@@ -53,17 +58,18 @@ Object.assign(paths,{
 })
 function icon(id){
   const [fill,trim,accent='#ffdc88']=enamel[id]||[]
+  const simple=id==='sun'||id==='moon'
   return `<svg class="charm" viewBox="0 0 40 40" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-    <path d="${paths[id]??paths.secondary}" fill="${fill||'none'}" stroke="${fill?'#18374a':'currentColor'}" stroke-width="${fill?2:4}"/>
-    ${trim?`<path d="${trim}" fill="${accent}" fill-rule="evenodd"/><path d="M5 8h4M7 6v4" stroke="#fff1c6" stroke-width="2"/>`:''}</svg>`
+    <path d="${paths[id]??paths.secondary}" fill="${fill||'none'}" stroke="${fill?(simple?fill:'#18374a'):'currentColor'}" stroke-width="${fill?(simple?3:2):4}"/>
+    ${trim?`<path d="${trim}" fill="${accent}" fill-rule="evenodd"/>${simple?'':`<path d="M5 8h4M7 6v4" stroke="#fff1c6" stroke-width="2"/>`}`:''}</svg>`
 }
 const symbols={maxHp:'MendingPulse',maxMp:'drop',electricAtk:'VoltArc',healPower:'leaf',defense:'StormAegis',critRate:'Ultimate',critMult:'StaticSurge',moveSpeed:'shoes'}
 // Feather only bright, cool cloud banks, keeping the terrain and symbols sharp.
 const mistFilter=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <filter id="seaMist" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
-  <feColorMatrix values="0 0 0 0 .99  0 0 0 0 .94  0 0 0 0 .83  4 2 3 0 -6.5" result="ivory"/>
-  <feGaussianBlur stdDeviation="3" result="soft"/>
-  <feComponentTransfer><feFuncA type="linear" slope=".53"/></feComponentTransfer>
+  <feColorMatrix values="0 0 0 0 .99  0 0 0 0 .95  0 0 0 0 .88  4 2 3 0 -7" result="ivory"/>
+  <feGaussianBlur stdDeviation="2.6" result="soft"/>
+  <feComponentTransfer><feFuncA type="linear" slope=".36"/></feComponentTransfer>
   <feComposite in2="SourceGraphic" operator="over"/>
 </filter></defs></svg>`
 const portrait=({hair,skin,scarf,coat})=>`<svg viewBox="0 0 60 60">
@@ -94,7 +100,7 @@ function hud(state){
   return `<aside class="crest glass">${btn('gear',portrait(state.appearance)+'<b></b>','avatar')}<div><strong>${esc(state.name)}</strong>
   ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
   <div class="bearing"><div id="compass"></div><i class="navpip" hidden></i><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
-  <div class="corner row"><span class="glass" id="region">${icon("leaf")}<span></span></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}"`)).join('')}${btn('collapse','⌄','round glass','','title="Loot feed"')}</div>
+  <div class="corner row"><span class="glass" id="region">${icon("leaf")}<span class="sky" aria-hidden="true"></span><span class="label"></span></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}" aria-label="${k}"`)).join('')}${btn('collapse',icon('chevron'),'round glass','','title="Loot feed" aria-label="Loot feed" aria-expanded="true"')}</div>
   <div class="mini glass"><div></div><canvas id="minimap" width="372" height="372"></canvas></div>
   <div class="dock glass row">${btn('dash',icon('dash')+'<kbd>Shift</kbd>','buddy','','aria-label="Dash"')}${skillButtons}${btn('interact',icon('touch')+'<kbd>E</kbd>','buddy','','aria-label="Interact"')}</div>
   <div class="hints">${['Ctrl Cursor','C Gear','Tab Map','M View','X Tools'].map(p=>'<span><kbd>'+p.replace(' ','</kbd> ')+'</span>').join(' ')}</div>
@@ -147,7 +153,7 @@ function settings({quality,channels,fromTitle}){
   <small>Graphics</small>
   <div class="segments">${['performance','balanced','cinematic'].map((q,i)=>btn('preset',['Perf','Balanced','Cinematic'][i],'',q,`aria-pressed="${quality===q}"`)).join('')}</div>
   <select hidden id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select>
-  </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row">${k}<input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
+  </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
   ${btn('defaults','Reset Defaults')}</div></div>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
 }
@@ -157,9 +163,9 @@ function tools(state,{speed,fly}){
   <select aria-label="Travel" id="travel"><option value="">Travel to…</option>${ZONES.map(z=>`<option value="${z.id}" ${isAccessible(state,z.island,z.id)?'':'disabled'}>${z.name}</option>`).join('')}</select>
   <small>Time of day</small><div class="row">${['Dawn','Day','Golden','Night'].map((name,i)=>btn('time',name,'',[.023,.25,.46,.75][i])).join('')}</div>
   <small>Movement</small><label class="row">Speed<input type="range" id="speed" style="--progress:${(speed-1)*25}%" value="${speed}" min="1" max="5" step=".5"><output>${speed}×</output></label>
-  <label>Fly Mode <input type="checkbox" id="fly" ${fly?'checked':''}></label>
+  <label class="toggle"><span>Fly Mode</span><input type="checkbox" id="fly" ${fly?'checked':''}></label>
   <small>Progress</small><div class="row">${btn('exp','+ EXP')+btn('level','+ Level')+btn('sample','Sample Gear')}</div>
-  <label>Unlock All Regions <input type="checkbox" id="unlock" ${state.unlockAllOverride?'checked':''}></label>
+  <label class="toggle"><span>Unlock All Regions</span><input type="checkbox" id="unlock" ${state.unlockAllOverride?'checked':''}></label>
   ${btn('reset','Reset Discovery')}</section>`
 }
 function dungeon(s,d){
@@ -195,6 +201,8 @@ export function createUI(root,emit){
       cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('.sweep circle'),num:el.querySelector('b')}))
       cache.compass=$('#compass')
       cache.pip=$('.navpip')
+      const collapseBtn=view.querySelector('[data-do=collapse]')
+      if(collapseBtn)collapseBtn.setAttribute('aria-expanded',String(!collapsed))
       for(let i=-3;i<12;i++){
         const tick=document.createElement('b');tick.style.left=(i*84)+'px'
         tick.textContent=['N','E','S','W'][(i+4)%4];cache.compass.append(tick)
@@ -202,11 +210,14 @@ export function createUI(root,emit){
     }
   }
   root.addEventListener('click',e=>{
+    const openTiers=root.querySelector('details.tiers[open]')
+    if(openTiers&&!e.target.closest('details.tiers'))openTiers.open=false
     const b=e.target.closest('button[data-do]')
     if(!b)return
     const {do:a,value:v}=b.dataset
     tip.hidden=true
     if(a==='preset'||a==='tier'){
+      if(a==='tier'&&openTiers)openTiers.open=false
       const control=$(a==='preset'?'#quality':'#rarity')
       control.value=v
       control.dispatchEvent(new Event('change',{bubbles:true}))
@@ -219,7 +230,12 @@ export function createUI(root,emit){
       $('.archetype.active svg').outerHTML=portrait(state.appearance)
       return emit('change')
     }
-    if(a==='collapse'){collapsed=!collapsed;feedEl.hidden=collapsed;return}
+    if(a==='collapse'){
+      collapsed=!collapsed
+      feedEl.hidden=collapsed
+      b.setAttribute('aria-expanded',String(!collapsed))
+      return
+    }
     if(a==='begin'){
       const name=$('#heroName').value.trim()
       if(name.length<2||name.length>16)return
@@ -293,8 +309,18 @@ export function createUI(root,emit){
     }
     bar('hp',s.hp,cache.stats.maxHp);bar('mp',s.mp,cache.stats.maxMp)
     bar('xp',s.level===100?1:s.exp,s.level===100?1:expForLevel(s.level))
-    const label=(day>.5?'☀ ':'☽ ')+region
-    if(label!==cache.label){$('#region span').textContent=cache.label=label;$('.mini').classList.toggle('night',day<=.5);$('.mini div').textContent=region.split(' ·')[0]}
+    const isDay=day>.5
+    if(isDay!==cache.isDay){
+      cache.isDay=isDay
+      root.dataset.sky=isDay?'day':'night'
+      $('#region .sky').innerHTML=icon(isDay?'sun':'moon')
+      $('.mini').classList.toggle('night',!isDay)
+    }
+    if(region!==cache.label){
+      cache.label=region
+      $('#region .label').textContent=region
+      $('.mini div').textContent=region.split(' ·')[0]
+    }
     if(cache.yaw!==yaw){cache.yaw=yaw;cache.compass.style.setProperty("--scroll",`${-((yaw/(2*Math.PI)%1+1)%1)*336}px`)}
     cache.pip.hidden=!waypoint
     if(waypoint){
