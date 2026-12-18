@@ -243,7 +243,7 @@ function makeArchipelago(uniforms) {
   )
 }
 
-export function createSky(scene, renderer, camera, height) {
+export function createSky(scene, renderer, camera, height, ponds) {
   const uniforms = {
     weather: { value: weatherNoise() },
     seconds: { value: 0 },
@@ -256,7 +256,7 @@ export function createSky(scene, renderer, camera, height) {
   }
   const sky = makeSky(uniforms)
   const contacts = scene.userData.contacts ??= createContacts()
-  const sea = createWater(scene, uniforms, height, contacts)
+  const sea = createWater(scene, uniforms, height, contacts, ponds)
   sea.name = 'StraitWater'
   const hills = makeArchipelago(uniforms)
   const hemi = new THREE.HemisphereLight()
@@ -337,5 +337,5 @@ export function createSky(scene, renderer, camera, height) {
       .lerp(nightFog, 1 - day)
     return day
   }
-  return { update, sun, sky, sea, uniforms }
+  return { update, sun, sky, sea, uniforms, seaLevelOnly: ponds?.length === 0 }
 }

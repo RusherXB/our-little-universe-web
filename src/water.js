@@ -150,7 +150,7 @@ const fragment = /*glsl*/ `
     #include <colorspace_fragment>
   }`
 
-export function createWater(scene, uniforms, height, contacts) {
+export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_POND, ORCHARD_POND]) {
   const bed = { value: bathymetry(height) }
   const surfaces = []
   const hidden = []
@@ -236,7 +236,6 @@ export function createWater(scene, uniforms, height, contacts) {
     return mesh
   }
   const ocean = plane()
-  plane(BLOSSOM_POND)
-  plane(ORCHARD_POND)
+  for (const pond of ponds) plane(pond)
   return ocean
 }

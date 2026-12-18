@@ -1,881 +1,352 @@
-import './game.css'
-import { presets, qualityFor } from './quality.js'
 import * as T from 'three'
-import { createGame } from './game.js'
-import { createSound } from './sound.js'
-import { AERIAL_ZOOM } from './motion.js'
-import { placeLabel, regionAt, drawMap, drawMinimap, shardAt, mapToWorld, minimapToWorld } from './map.js'
-import { createHUD } from './hud.js'
-import { bindLook, readLookSettings, createCtrlTap } from './look.js'
-import { REGIONS, MAP_HALF, TELEPORT_SPOTS } from './island.js'
+import {createUI} from './ui/index.js'
+import {createSky} from './sky.js'
+import {createFilm} from './film.js'
+import {createSound} from './sound.js'
+import {qualityFor} from './quality.js'
+import {createMotor,createView} from './motion.js'
+import {createCtrlTap} from './look.js'
+import {createTraveler} from './traveler.js'
+import {bathymetry} from './water.js'
+import {createHaven,havenHeight,HOME_PLOTS,gate,waystone,training} from './world/haven.js'
+import {ZONES,makeGear,SLOTS} from './rpg/config.js'
+import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem} from './rpg/progression.js'
+import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
+import {confine,zoneAt,unproject,harvest,permitted} from './rpg/travel.js'
+import {clouds,mapView,plot} from './chart.js'
 
-const $ = (id) => document.getElementById(id)
-const { sin, cos, PI, max, min, hypot } = Math
-const clamp = T.MathUtils.clamp
-const canvas = $('world')
-const sound = createSound()
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-const desktopPointer = matchMedia('(hover: hover) and (pointer: fine)')
-let renderer
-try {
-  renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-} catch (error) {
-  $('loading').textContent =
-    'Our Little Universe needs WebGL 2. Open this file in a browser with graphics acceleration enabled.'
-  $('loading').classList.add('error')
-  throw error
+const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
+const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,4800)
+const sky=createSky(scene,renderer,camera,havenHeight,[])
+const contacts=scene.userData.contacts
+const film=createFilm(renderer,sky,contacts)
+const sound=createSound()
+const ui=createUI(root,emit)
+const state=createState()
+const settings={teleport:false,speed:1,fly:false,quality:localStorage.getItem('olu.quality')||'cinematic'}
+const keys=new Set(),ctrl=createCtrlTap()
+let mode='title',started=false,cursor=true,t=0,last=0,phase=.18,day=1,chart,land,world,motor,view
+let fog,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,aerial=false,prompt,jump=false,stamp=-1
+const screenPoint=new T.Vector3()
+const cooldowns=new Array(6).fill(0)
+
+function resize(){
+  contacts.quality=qualityFor(settings.quality)
+  film.enabled=settings.quality!=='performance'
+  renderer.setPixelRatio(Math.min(1.25,devicePixelRatio)*contacts.quality.scale)
+  renderer.setSize(innerWidth,innerHeight)
+  camera.aspect=innerWidth/innerHeight
+  camera.updateProjectionMatrix()
 }
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = T.PCFSoftShadowMap
-const game = createGame(
-  renderer,
-  innerWidth / innerHeight,
-  sound,
-  {
-    found(count, shard) {
-      hud.found(count, shard)
-    },
-    won({ elapsed, travelled, flown }) {
-      fadeScene()
-      mode = 'won'
-      document.body.classList.remove('clean')
-      document.body.dataset.mode = mode
-      const seconds = Math.floor(elapsed)
-      $('journeyTime').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-      $('journeyDistance').textContent = Math.round(travelled) + ' m'
-      $('journeyFlight').textContent = Math.round(flown) + ' m'
-      $('flightStat').hidden = flown < 1
-      setFinaleReady(reduced)
-      openPanel('win')
-    }
-  },
-  reduced
-)
-const { view, navigation } = game
-const hud = createHUD(game, reduced)
-const { tip } = hud
-let mode = 'title',
-  panel = '',
-  muted = false,
-  aerial = false,
-  cursorUnlocked = false,
-  savedCursor = false
-const aerialVec = new T.Vector3()
-const aerialLabelNodes = REGIONS.map((region) => {
-  const el = document.createElement('div')
-  el.className = 'aerialRegion'
-  el.textContent = region.name
-  if (region.water) el.dataset.water = '1'
-  if (region.kind === 'new') el.dataset.new = '1'
-  $('aerialLabels').append(el)
-  return { region, el }
-})
-let resolution = 1,
-  redraw = true,
-  backToPause = false,
-  canContinue = false
-function resize() {
-  redraw = true
-  const ratio = min(devicePixelRatio, 1.7, Math.sqrt(2950000 / (innerWidth * innerHeight)))
-  renderer.setPixelRatio(ratio * resolution)
-  renderer.setSize(innerWidth, innerHeight)
-  game.resize(innerWidth / innerHeight)
+function disposeObject(o){
+  o.removeFromParent()
+  o.traverse(m=>{
+    m.geometry?.dispose()
+    if(Array.isArray(m.material))m.material.forEach(v=>v.dispose())
+    else m.material?.dispose()
+    if(m.isInstancedMesh)m.dispose()
+  })
 }
-resize()
-window.addEventListener('resize', resize)
-const keys = new Set()
-let jump = false,
-  heldJump = false,
-  stickX = 0,
-  stickY = 0,
-  stickId = null
-let storage
-try {
-  storage = window.localStorage
-} catch {}
-const settings = readLookSettings(storage)
-const canOrbit = () => mode === 'play' && !panel && !aerial && !cursorUnlocked
-const endLook = bindLook(canvas, view, settings, canOrbit)
-const ctrlTap = createCtrlTap()
-function syncCursorUI() {
-  const playingClean = mode === 'play' && !panel && !aerial
-  document.body.dataset.cursor = playingClean ? (cursorUnlocked ? 'free' : 'locked') : 'free'
-  $('cursorHint').hidden = !(playingClean && cursorUnlocked)
-  $('flyHint').hidden = !(playingClean && game.motor.flyMode)
+function dress(){
+  attributes=stats(state)
+  if(hero)disposeObject(hero.root)
+  if(preview)disposeObject(preview.root)
+  hero=createTraveler(state.appearance)
+  scene.add(hero.root)
+  preview=createTraveler(state.appearance)
+  turn?.scene.add(preview.root)
 }
-function setCursorUnlocked(unlocked, tryLock = true) {
-  cursorUnlocked = Boolean(unlocked)
-  syncCursorUI()
-  if (cursorUnlocked) {
-    endLook()
-  } else {
-    endLook.arm(2)
-    if (tryLock && canOrbit()) endLook.lock()
+function attachPreview(slot){
+  if(!turn){
+    const render=new T.WebGLRenderer({antialias:true,alpha:true})
+    const stage=new T.Scene(),eye=new T.PerspectiveCamera(31,1,.08,20)
+    const key=new T.DirectionalLight(0xffe3ac,2.25)
+    key.position.set(-2,4,3)
+    const rim=new T.DirectionalLight(0x87dbff,2.2)
+    rim.position.set(1,2,-3)
+    stage.add(preview.root,key,rim,new T.HemisphereLight(0xf0fbff,0xd4ae99,1.8))
+    const c=render.domElement
+    c.style.cssText='width:100%;height:100%;display:block;cursor:grab'
+    c.onpointerdown=e=>c.setPointerCapture(e.pointerId)
+    c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))spin+=e.movementX*.012}
+    turn={scene:stage,eye,render,c}
   }
+  slot.append(turn.c)
+  spin=Math.PI+.22
 }
-function release() {
+function showcase(dt){
+  const {c,render,eye}=turn
+  const a=c.clientWidth,b=c.clientHeight
+  if(!a||!b)return
+  if(c.width!==a*2||c.height!==b*2){
+    render.setSize(a*2,b*2,false)
+    eye.aspect=a/b
+    eye.updateProjectionMatrix()
+  }
+  eye.position.set(0,1.08,4.15)
+  eye.lookAt(0,.95,0)
+  preview.root.rotation.y=spin+.14*Math.sin(t*.68)
+  preview.update(t,dt,0,true,0,false)
+  render.render(turn.scene,eye)
+}
+
+function havenChart(){
+  return {id:0,height:havenHeight,spawn:{x:0,z:8},half:90,zones:[ZONES[0]],edges:[],
+    sites:{BROOKS:[{x:-9,z:-4}],WETLANDS:[{x:-9,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],CAMPFIRE_SITES:[{x:4,z:1}]},
+    pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}],
+    clouds:[{...gate,z:gate.z-4,id:'sunlit-1'}]}
+}
+function loadIsland(id=0){
+  if(land)disposeObject(land)
+  land=new T.Group()
+  land.userData.contacts=contacts
+  contacts.lamps.length=0
+  scene.add(land)
+  state.island=id
+  chart=havenChart()
+  const obstacles=[]
+  world=createHaven(land,sky,obstacles,state)
+  const surface=world.surface||chart.height
+  motor=createMotor(surface,obstacles,()=>0,()=>0)
+  motor.setFlyMode(settings.fly)
+  view=createView(camera,surface,obstacles)
+  fog=clouds(land,chart,state)
+  sound.setSites(chart.sites)
+  const bed=sky.sea.material.uniforms.bed
+  bed.value.dispose()
+  bed.value=bathymetry(chart.height)
+  scene.userData.envVersion=(scene.userData.envVersion||0)+1
+  film.refreshLights?.()
+  teleport(chart.spawn.x,chart.spawn.z)
+}
+function teleport(x,z,yaw=0){
+  if(!permitted(state,chart,x,z)){ui.toast('Discover the preceding waystone first');return false}
+  motor.reset(x,z,999)
+  motor.heading=yaw
+  view.reset(motor.position,yaw,.21,5.3)
+  hero.reset(t,yaw)
+  return true
+}
+function show(next){
+  mode=next
   keys.clear()
-  ctrlTap.reset()
-  jump = heldJump = false
-  stickX = stickY = 0
-  endLook()
-  stickId = null
-  $('joystick').firstElementChild.style.transform = ''
-}
-function readInput() {
-  const press = (...codes) => Number(codes.some((c) => keys.has(c)))
-  const lockCam = cursorUnlocked || aerial || Boolean(panel) || mode !== 'play'
-  const input = {
-    forward: press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown') - stickY,
-    side: press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft') + stickX,
-    turn: lockCam ? 0 : press('KeyE') - press('KeyQ'),
-    tilt: lockCam ? 0 : -press('KeyZ'),
-    jump,
-    glide: heldJump || keys.has('Space'),
-    flyDown: press('ShiftLeft', 'ShiftRight', 'KeyC'),
-    fast: !game.motor.flyMode && (press('ShiftLeft', 'ShiftRight') || hypot(stickX, stickY) > 0.91)
-  }
-  jump = false
-  return input
-}
-
-function bind(id, fn) {
-  $(id).addEventListener('click', (e) => {
-    e.currentTarget.blur()
-    sound.select()
-    fn()
-  })
-}
-const rays = []
-for (let i = 1; i < 20; i++) {
-  if (i === 10 || i === 16 || i === 17) continue
-  const a = (PI * i) / 20,
-    len = i % 2 ? 37 : 43
-  rays.push(
-    'M' +
-      (86 + cos(a) * 32) +
-      ' ' +
-      (58 - sin(a) * 32) +
-      'L' +
-      (86 + cos(a) * len) +
-      ' ' +
-      (58 - sin(a) * len)
-  )
-}
-$('rays').setAttribute('d', rays.join(''))
-function refreshMap() {
-  const { pinned, target } = navigation
-  drawMap($('map'), game.height, game.shards, game.motor.position, view.yaw, pinned, target)
-  $('pinHint').textContent = pinned
-    ? 'Tracking ' + pinned.name
-    : !target
-      ? 'The beacon shines again.'
-      : 'Next stop · ' + target.name + '   /   Select a diamond to change course'
-  $('unpin').hidden = !pinned
-  $('mapKeys').hidden = !target
-}
-function faceShard() {
-  if (navigation.face()) {
-    sound.select()
-    if (!reduced)
-      $('sighting').animate?.([{ filter: 'brightness(2)' }, { filter: 'brightness(1)' }], { duration: 760 })
-  }
-}
-$('map').addEventListener('click', (event) => {
-  if (clickTeleport) {
-    const { x, z } = mapToWorld(event.clientX, event.clientY, $('map').getBoundingClientRect())
-    teleportAndEnter(x, z)
-    return
-  }
-  const pin = shardAt($('map'), event.clientX, event.clientY, game.shards)
-  if (!pin) return
-  navigation.pin(navigation.pinned === pin ? null : pin)
-  sound.select()
-  refreshMap()
-})
-$('faceShard').addEventListener('click', (e) => {
-  e.currentTarget.blur()
-  faceShard()
-})
-function fadeScene() {
-  if (!reduced && $('transition').animate)
-    $('transition').animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 560, easing: 'ease-out' })
-}
-function setFinaleReady(ready) {
-  $('sheet').classList.toggle('waiting', !ready)
-  $('win').inert = !ready
-  $('lookout').disabled = $('restart').disabled = $('wander').disabled = !ready
-}
-function updateAerialOverlay() {
-  if (!aerial && view.aerial.blend < 0.02) return
-  const p = game.motor.position
-  aerialVec.set(p.x, p.y + 1.5, p.z).project(game.camera)
-  const playerPin = $('aerialPlayer')
-  const showPin = aerial && aerialVec.z > 0 && aerialVec.z < 1
-  playerPin.hidden = !showPin
-  if (showPin) {
-    const px = Math.round((aerialVec.x * 0.5 + 0.5) * innerWidth)
-    const py = Math.round((-aerialVec.y * 0.5 + 0.5) * innerHeight)
-    playerPin.style.transform = `translate3d(${px}px, ${py}px, 0) rotate(${game.motor.heading}rad)`
-  }
-  const used = ['.aerialHeader','.aerialHint','#aerialPlayer'].map(q=>document.querySelector(q).getBoundingClientRect())
-  for (const badge of aerialLabelNodes) {
-    const { region, el } = badge
-    aerialVec.set(region.x, region.y+3, region.z).project(game.camera)
-    const x = Math.round((aerialVec.x*.5+.5)*innerWidth)
-    const y = Math.round((.5-aerialVec.y*.5)*innerHeight)
-    if (badge.viewport !== innerWidth) {
-      el.hidden = false
-      badge.w = el.offsetWidth
-      badge.h = el.offsetHeight
-      badge.viewport = innerWidth
+  jump=false
+  if(next!=='play')document.exitPointerLock?.()
+  cursor=next!=='play'
+  sound.setPaused(next==='pause')
+  ui.show(mode,state,{...settings,channels:sound.getChannels(),saved:!!readGame(),fromTitle:!started})
+  const slot=root.querySelector('#turntable')
+  if(slot)attachPreview(slot)
+  map=mode==='map'?mapView(root.querySelector("#screen"),state,chart,aerial,selectIsland,()=>show('play'),settings):null
+  mini=root.querySelector('#minimap')
+  if(mini)mini.width=mini.height=372
+  const c=map||mini
+  if(c)c.onclick=e=>{
+    if(!settings.teleport){
+      if(mini){aerial=false;show('map')}
+      return
     }
-    const slot = aerial && view.aerial.blend>.85 && aerialVec.z>0 && aerialVec.z<1 &&
-      placeLabel(used,x,y,badge.w,badge.h,innerWidth,innerHeight)
-    el.hidden = !slot
-    if (slot) el.style.transform = `translate3d(${slot[0]}px,${slot[1]}px,0) translate(-50%,-50%)`
+    const rect=c.getBoundingClientRect()
+    if(teleport(unproject((e.clientX-rect.left)/rect.width,chart.half),unproject((e.clientY-rect.top)/rect.height,chart.half))){
+      sound.teleport()
+      if(map)show('play')
+    }
   }
+  stamp=-1
 }
-function setAerial(open, relock = true) {
-  const next = Boolean(open)
-  if (next && mode !== 'play') return
-  if (next === aerial) return
-  if (next) {
-    if (!panel) savedCursor = cursorUnlocked
-    release()
-    aerial = true
-    document.body.dataset.aerial = '1'
-    $('aerialOverlay').hidden = false
-    game.setAerial(true, true)
-    syncCursorUI()
-    updateAerialOverlay()
-  } else {
-    aerial = false
-    delete document.body.dataset.aerial
-    $('aerialOverlay').hidden = true
-    game.setAerial(false)
-    cursorUnlocked = savedCursor
-    syncCursorUI()
-    endLook.arm(2)
-    if (relock && canOrbit()) endLook.lock()
-  }
+function selectIsland(id){
+  if(id===state.island)return
+  ui.toast('Reach the ferry arch to sail')
 }
-function openPanel(next) {
-  if (next && !panel && !aerial && mode === 'play') savedCursor = cursorUnlocked
-  if (next && aerial) setAerial(false, false)
-  release()
-  sound.setPaused(mode === 'title' || (next !== '' && next !== 'win'))
-  backToPause = panel === 'pauseMenu' && (next === 'instructions' || next === 'cheatMenu')
-  if (next) document.body.classList.remove('clean')
-  panel = next
-  $('sheet').hidden = !panel
-  for (const name of ['instructions', 'pauseMenu', 'cheatMenu', 'atlas', 'win']) $(name).hidden = name !== panel
-  if (panel === 'atlas') refreshMap()
-  if (panel === 'pauseMenu') $('toLookout').hidden = !game.restored || game.onLookout
-  if (panel === 'cheatMenu') syncCheatUI()
-  if (panel !== 'win') $('sheet').classList.remove('waiting')
-  for (const node of [$('tools'), $('title'), $('how'), $('hud')]) node.inert = !!panel
-  if (panel) {
-    syncCursorUI()
-    $('sheet').setAttribute('aria-labelledby', panel + 'Title')
-    document.querySelector('.panel').scrollTop = 0
-    $('sheet').focus?.({ preventScroll: true })
-  } else {
-    if (mode === 'play' && !aerial) cursorUnlocked = savedCursor
-    syncCursorUI()
-    endLook.arm(2)
-    if (canOrbit()) endLook.lock()
-  }
+function persist(){
+  if(started&&!saveGame(state))ui.toast('Unable to save locally')
 }
-function closePanel() {
-  if (mode === 'won' && !game.finaleReady) return game.revealFinale()
-  if (mode === 'won') return enter(false)
-  openPanel(backToPause ? 'pauseMenu' : '')
+function travel(id){
+  if(!id)return
+  const z=ZONES.find(v=>v.id===id)
+  if(!z||!isAccessible(state,z.island,z.id))return ui.toast('Discover this waystone first')
+  if(z.island!==state.island)return selectIsland(z.island)
+  teleport(chart.spawn.x,chart.spawn.z)
+  sound.teleport()
 }
-function enter(fresh, resuming = false) {
+function emit(action,value){
   sound.start()
-  if (aerial) setAerial(false, false)
-  savedCursor = false
-  cursorUnlocked = false
-  if (fresh) game.reset()
-  if (mode === 'won' || resuming) fadeScene()
-  mode = 'play'
-  document.body.dataset.mode = mode
-  openPanel('')
-  setCursorUnlocked(false, true)
-  hud.start(fresh)
-  if (fresh) return
-  if (resuming) tip('Journey resumed', 1.7)
-  else tip('The light of Our Little Universe is restored')
-}
-function home() {
-  if (aerial) setAerial(false, false)
-  savedCursor = false
-  cursorUnlocked = false
-  fadeScene()
-  canContinue = true
-  $('begin').querySelector('span').textContent = 'Continue journey'
-  $('new').hidden = false
-  mode = 'title'
-  document.body.dataset.mode = mode
-  openPanel('')
-  syncCursorUI()
-}
-function toggleMute() {
-  muted = !muted
-  sound.setMuted(muted)
-  if (!muted) sound.start()
-  $('mute')
-    .querySelector('use')
-    .setAttribute('href', muted ? '#silent' : '#volume')
-  $('mute').title = muted ? 'Unmute sound' : 'Mute sound'
-  $('mute').setAttribute('aria-label', $('mute').title)
-}
-async function fullscreen() {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await document.documentElement.requestFullscreen()
-  } catch {
-    if (mode === 'play') tip('Fullscreen is unavailable in this window')
+  switch(action){
+    case 'new': Object.assign(state,createState(),{unlockAllOverride:false});dress();show('create');break
+    case 'continue':
+    case 'begin':
+      if(action==='continue')Object.assign(state,readGame(),{unlockAllOverride:false})
+      started=true;dress();loadIsland(state.island);show('play');persist();sound.collect();break
+    case 'title':
+      persist();started=false;settings.fly=false;settings.speed=1
+      Object.assign(state,createState(),{unlockAllOverride:false});loadIsland();show('title');break
+    case 'change':dress();persist();break
+    case 'pause':case 'play':case 'gear':show(action==='play'&&!started?'title':action);break
+    case 'fullscreen':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});break
+    case 'quality':settings.quality=value;localStorage.setItem('olu.quality',value);resize();break
+    case 'audio':sound.setChannel(...value);break
+    case 'defaults':sound.resetChannels();show('pause');break
+    case 'speed':settings.speed=Number(value);break
+    case 'fly':settings.fly=!!value;motor.setFlyMode(settings.fly);break
+    case 'time':phase=Number(value);break
+    case 'unlock':state.unlockAllOverride=!!value
+      if(!permitted(state,chart,motor.position.x,motor.position.z))loadIsland()
+      show('tools');break
+    case 'reset':resetDiscovery(state);loadIsland();show('tools');persist();break
+    case 'exp':case 'level':
+      addExp(state,action==='level'?expForLevel(state.level):100)
+      attributes=stats(state);persist();show('tools');ui.toast('Level '+state.level);break
+    case 'sample':addItem(state,makeGear(SLOTS[Math.floor(Math.random()*8)],state.level,'epic'));persist();ui.toast('Epic gear added');break
+    case 'travel':travel(value);break
+    case 'interact':interact();break
+    case 'dash':dash();break
   }
 }
-function cycle() {
-  tip(game.cycle(), 2.2)
-}
-function begin() {
-  enter(!canContinue, canContinue)
-}
-bind('begin', begin)
-bind('new', () => enter(true))
-bind('mute', toggleMute)
-bind('fullscreen', fullscreen)
-bind('how', () => openPanel('instructions'))
-bind('help', () => openPanel('instructions'))
-bind('pauseHelp', () => openPanel('instructions'))
-let musicOn = true
-try {
-  musicOn = storage?.getItem('ourLittleUniverse.music') !== '0'
-} catch {}
-function updateMusic() {
-  $('music').textContent = musicOn ? 'Music · On' : 'Music · Off'
-  $('music').setAttribute('aria-pressed', String(musicOn))
-  sound.setMusic(musicOn)
-}
-updateMusic()
-bind('music', () => {
-  musicOn = !musicOn
-  try {
-    storage?.setItem('ourLittleUniverse.music', musicOn ? '1' : '0')
-  } catch {}
-  updateMusic()
-})
-$('quality').hidden = game.film.enabled === undefined
-let quality = 'cinematic'
-function setQuality(name) {
-  quality = Object.hasOwn(presets,name) ? name : 'cinematic'
-  const settings = qualityFor(quality)
-  game.setQuality(quality)
-  $('quality').textContent = 'Graphics · ' + settings.title
-  resolution = settings.scale
-  resize()
-}
-if ($('quality').hidden) game.setQuality('performance')
-else {
-  try { setQuality(storage?.getItem('ourLittleUniverse.graphics')) } catch {}
-}
-bind('quality', () => {
-  const names=Object.keys(presets)
-  setQuality(names[(names.indexOf(quality)+1)%names.length])
-  try { storage?.setItem('ourLittleUniverse.graphics', quality) } catch {}
-})
-function invertLabel() {
-  $('invertY').textContent = `Invert vertical look · ${settings.invertY ? 'On' : 'Off'}`
-  $('invertY').setAttribute('aria-pressed', String(settings.invertY))
-}
-invertLabel()
-bind('invertY', () => {
-  settings.invertY = !settings.invertY
-  try {
-    storage?.setItem('ourLittleUniverse.invertY', settings.invertY ? '1' : '0')
-  } catch {}
-  invertLabel()
-})
-function setSensitivity(value, save) {
-  settings.sensitivity = clamp(Number(value), 25, 250)
-  $('sensitivity').value = String(settings.sensitivity)
-  $('sensitivityValue').textContent = settings.sensitivity + '%'
-  $('sensitivity').setAttribute('aria-valuetext', settings.sensitivity + ' percent')
-  if (save) {
-    try {
-      storage?.setItem('ourLittleUniverse.lookSensitivity', String(settings.sensitivity))
-    } catch {}
+function nearest(){
+  const p=motor.position
+  let best=null,dist=3.3
+  function consider(target,label,action){
+    const d=Math.hypot(p.x-target.x,p.z-target.z,p.y-chart.height(target.x,target.z))
+    if(d<dist){best={target,label,action};dist=d}
   }
+  consider(waystone,'Activate Waystone','stone')
+  if(isAccessible(state,1,'sunlit-1'))consider(gate,'Discovery Ferry','sail')
+  for(const tree of world.trees)if(!tree.felled)consider(tree,'Chop','tree')
+  return best
 }
-setSensitivity(settings.sensitivity, false)
-$('sensitivity').addEventListener('input', (event) => setSensitivity(event.target.value, true))
-bind('resetSensitivity', () => setSensitivity(100, true))
-
-const audioChannels = [
-  ['master', 'audioMaster', 'audioMasterValue', 80],
-  ['music', 'audioMusic', 'audioMusicValue', 80],
-  ['ocean', 'audioOcean', 'audioOceanValue', 35],
-  ['water', 'audioWater', 'audioWaterValue', 65],
-  ['wind', 'audioWind', 'audioWindValue', 40],
-  ['sfx', 'audioSfx', 'audioSfxValue', 75]
-]
-function setAudioChannel(name, sliderId, outputId, value, save) {
-  const pct = Math.round(clamp(Number(value), 0, 100))
-  $(sliderId).value = String(pct)
-  $(outputId).textContent = pct + '%'
-  $(sliderId).setAttribute('aria-valuetext', pct + ' percent')
-  sound.setChannel(name, pct / 100)
-  if (save) {
-    try {
-      storage?.setItem(`ourLittleUniverse.audio.${name}`, String(pct))
-    } catch {}
-  }
+function interact(){
+  const hit=nearest()
+  if(!hit)return
+  if(hit.action==='tree'&&harvest(state,hit.target)){
+    world.chop(hit.target)
+    sound.playSurfaceStep('wood',hit.target,1)
+    ui.feed('+1 Wood log')
+  }else if(hit.action==='stone'){
+    if(discoverZone(state,'sunlit-1')){ui.toast('Sunward Meadow discovered');sound.collect(2)}
+    else ui.toast('Waystone attuned')
+  }else if(hit.action==='sail')travel('sunlit-1')
+  persist()
 }
-for (const [name, sliderId, outputId, fallback] of audioChannels) {
-  let initial = fallback
-  try {
-    const raw = storage?.getItem(`ourLittleUniverse.audio.${name}`)
-    if (raw !== null && raw !== undefined && raw !== '') {
-      const parsed = Number(raw)
-      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) initial = parsed
-    }
-  } catch {}
-  setAudioChannel(name, sliderId, outputId, initial, false)
-  $(sliderId).addEventListener('input', (event) =>
-    setAudioChannel(name, sliderId, outputId, event.target.value, true)
-  )
-}
-bind('resetAudio', () => {
-  const defaults = sound.resetChannels()
-  for (const [name, sliderId, outputId] of audioChannels) {
-    setAudioChannel(name, sliderId, outputId, Math.round(defaults[name] * 100), true)
-  }
-})
-bind('pause', () => openPanel('pauseMenu'))
-bind('openCheats', () => openPanel('cheatMenu'))
-bind('closeCheats', closePanel)
-function syncCheatUI() {
-  const flyOn = Boolean(game.motor.flyMode)
-  $('cheatFly').textContent = flyOn ? 'Fly Mode · On' : 'Fly Mode · Off'
-  $('cheatFly').setAttribute('aria-pressed', String(flyOn))
-  const spd = Number(game.motor.speedMult || 1)
-  $('cheatSpeed').value = String(spd)
-  $('cheatSpeedValue').textContent = spd.toFixed(spd % 1 ? 2 : 1) + '×'
-  for (const chip of document.querySelectorAll('#speedPresets .chip')) {
-    chip.classList.toggle('on', Math.abs(Number(chip.dataset.speed) - spd) < 0.05)
-  }
-  syncClickTeleportUI()
-  syncCursorUI()
-}
-let clickTeleport = false
-try {
-  clickTeleport = storage?.getItem('ourLittleUniverse.clickTeleport') === '1'
-} catch {}
-function syncClickTeleportUI() {
-  document.body.dataset.clickTp = clickTeleport ? '1' : '0'
-  const cBtn = $('cheatClickTeleport')
-  const aBtn = $('atlasClickTeleport')
-  const mBtn = $('aerialClickTeleport')
-  const hint = $('atlasTpHint')
-  if (cBtn) {
-    cBtn.textContent = clickTeleport ? 'Click to TP · On' : 'Click to TP · Off'
-    cBtn.setAttribute('aria-pressed', String(clickTeleport))
-  }
-  for (const btn of [aBtn, mBtn]) {
-    if (!btn) continue
-    btn.textContent = clickTeleport ? 'Click Map to Teleport · On' : 'Click Map to Teleport · Off'
-    btn.setAttribute('aria-pressed', String(clickTeleport))
-  }
-  if (hint) hint.hidden = !clickTeleport
-  const wrap = $('minimapWrap')
-  if (wrap) {
-    wrap.title = clickTeleport
-      ? 'Live Minimap · Click Map to Teleport ON (Ctrl to unlock cursor)'
-      : 'Live Minimap · Tap Ctrl for cursor · Click or Tab for full map'
-  }
-}
-function setClickTeleport(next, save = true) {
-  clickTeleport = Boolean(next)
-  if (save) {
-    try {
-      storage?.setItem('ourLittleUniverse.clickTeleport', clickTeleport ? '1' : '0')
-    } catch {}
-  }
-  syncClickTeleportUI()
-}
-function teleportAndEnter(x, z, yaw) {
-  const tx = clamp(x, -MAP_HALF, MAP_HALF)
-  const tz = clamp(z, -MAP_HALF, MAP_HALF)
-  fadeScene()
-  game.teleportTo(tx, tz, yaw)
-  sound.teleport?.()
-  redraw = true
-  backToPause = false
-  if (aerial) setAerial(false, true)
-  if (panel) openPanel('')
-  tip('Teleported', 1.8)
-}
-syncClickTeleportUI()
-bind('cheatClickTeleport', () => setClickTeleport(!clickTeleport))
-bind('atlasClickTeleport', () => setClickTeleport(!clickTeleport))
-$('aerialClickTeleport').addEventListener('pointerdown', (e) => e.stopPropagation())
-bind('aerialClickTeleport', () => setClickTeleport(!clickTeleport))
-function setSpeedMultiplier(val) {
-  game.motor.speedMult = clamp(Number(val) || 1, 1, 5)
-  syncCheatUI()
-}
-function toggleFlyMode() {
-  const next = game.motor.setFlyMode(!game.motor.flyMode)
-  syncCheatUI()
-  if (mode === 'play' && !panel) tip(next ? 'Fly Mode enabled' : 'Fly Mode disabled', 1.8)
-}
-bind('cheatFly', toggleFlyMode)
-$('cheatSpeed').addEventListener('input', (e) => setSpeedMultiplier(e.target.value))
-for (const chip of document.querySelectorAll('#speedPresets .chip')) {
-  chip.addEventListener('click', (e) => {
-    e.currentTarget.blur()
-    sound.select()
-    setSpeedMultiplier(chip.dataset.speed)
-  })
-}
-for (const tBtn of document.querySelectorAll('#cheatMenu [data-time]')) {
-  tBtn.addEventListener('click', (e) => {
-    e.currentTarget.blur()
-    sound.select()
-    const label = game.setTimePreset(Number(tBtn.dataset.time))
-    tip(label, 1.8)
-  })
-}
-// Build categorized teleport destination grid once
-const tpContainer = $('teleportList')
-const groupedSpots = new Map()
-for (const spot of TELEPORT_SPOTS) {
-  if (!groupedSpots.has(spot.category)) groupedSpots.set(spot.category, [])
-  groupedSpots.get(spot.category).push(spot)
-}
-for (const [cat, list] of groupedSpots) {
-  const block = document.createElement('div')
-  block.className = 'tpCategory'
-  const h = document.createElement('h4')
-  h.textContent = cat
-  const grid = document.createElement('div')
-  grid.className = 'tpGrid'
-  for (const spot of list) {
-    const btn = document.createElement('button')
-    btn.className = 'tpBtn'
-    btn.textContent = spot.name
-    btn.title = `Teleport to ${spot.name}`
-    btn.addEventListener('click', (e) => {
-      e.currentTarget.blur()
-      sound.select()
-      fadeScene()
-      game.teleportTo(spot.x, spot.z, spot.yaw)
-      redraw = true
-      backToPause = false
-      openPanel('')
-      tip(spot.name, 2.2)
-    })
-    grid.append(btn)
-  }
-  block.append(h, grid)
-  tpContainer.append(block)
-}
-syncCheatUI()
-bind('mapButton', () => openPanel('atlas'))
-$('minimapWrap').addEventListener('click', (e) => {
-  e.currentTarget.blur()
-  if (mode !== 'play' || panel || aerial) return
-  if (clickTeleport && e.target === $('minimap')) {
-    const { x, z } = minimapToWorld(e.clientX, e.clientY, $('minimap').getBoundingClientRect(), game.motor.position)
-    teleportAndEnter(x, z)
+let dashUntil=0
+function dash(){if(t>dashUntil+1)dashUntil=t+.22}
+function keydown(e){
+  const k=e.code
+  ctrl.onKeyDown(k,e.repeat)
+  if(k==='Escape'){
+    if(!e.repeat)show(!started?'title':mode==='play'?'pause':'play')
     return
   }
-  sound.select()
-  openPanel('atlas')
-})
-bind('aerialButton', () => setAerial(!aerial))
-bind('unpin', () => {
-  navigation.pin(null)
-  refreshMap()
-})
-bind('toHill', () => {
-  fadeScene()
-  game.returnToHill()
-  closePanel()
-  tip('Sunward Hill', 2)
-})
-bind('clock', cycle)
-function visitLookout() {
-  if (!game.visitLookout()) return
-  if (mode === 'won') enter(false)
-  else {
-    fadeScene()
-    openPanel('')
-  }
-  tip('Lighthouse lookout', 2.8)
-}
-bind('lookout', visitLookout)
-bind('toLookout', visitLookout)
-bind('understood', closePanel)
-bind('resume', closePanel)
-bind('home', home)
-bind('restart', () => enter(true))
-bind('wander', () => enter(false))
-document.querySelector('.dismiss').onclick = closePanel
-$('sheet').addEventListener('click', (e) => {
-  if (e.target === $('sheet') && mode !== 'won') closePanel()
-})
-let aerialDragId = null,
-  aerialDragX = 0,
-  aerialDragY = 0,
-  aerialDownX = 0,
-  aerialDownY = 0,
-  aerialMoved = false
-const aerialOverlay = $('aerialOverlay')
-aerialOverlay.addEventListener('pointerdown', (e) => {
-  if (!aerial || aerialDragId !== null || e.target.closest?.('button')) return
-  aerialDragId = e.pointerId
-  aerialDragX = aerialDownX = e.clientX
-  aerialDragY = aerialDownY = e.clientY
-  aerialMoved = false
-  aerialOverlay.classList.add('dragging')
-  try {
-    aerialOverlay.setPointerCapture?.(aerialDragId)
-  } catch {}
-})
-aerialOverlay.addEventListener('pointermove', (e) => {
-  if (!aerial || e.pointerId !== aerialDragId) return
-  const dx = e.clientX - aerialDragX
-  const dy = e.clientY - aerialDragY
-  aerialDragX = e.clientX
-  aerialDragY = e.clientY
-  if (hypot(e.clientX - aerialDownX, e.clientY - aerialDownY) >= 5) aerialMoved = true
-  const spanScale = 2*(game.camera.position.y-6)*Math.tan(game.camera.fov*PI/360)/innerHeight
-  const limit = MAP_HALF - 16
-  view.aerial.panX = clamp(view.aerial.panX - dx * spanScale, -limit, limit)
-  view.aerial.panZ = clamp(view.aerial.panZ - dy * spanScale, -limit, limit)
-})
-const endAerialDrag = (e) => {
-  if (e.pointerId !== aerialDragId) return
-  const clicked = e.type === 'pointerup' && !aerialMoved && e.button === 0 && !e.target.closest?.('button')
-  aerialDragId = null
-  aerialOverlay.classList.remove('dragging')
-  if (clicked && clickTeleport) {
-    const ndcX = (e.clientX / max(1, innerWidth)) * 2 - 1
-    const ndcY = -(e.clientY / max(1, innerHeight)) * 2 + 1
-    const hit = game.raycastGroundAndWater(ndcX, ndcY)
-    if (hit) teleportAndEnter(hit.x, hit.z)
+  if(!started||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input[type=text]'))return
+  if(k==='Tab'||k==='Space')e.preventDefault()
+  if(e.repeat)return
+  if(k === 'KeyX')show(mode==='tools'?'play':'tools')
+  else if(k==='KeyC'||k==='KeyI')show(mode==='gear'?'play':'gear')
+  else if(k==='KeyM'||k==='Tab'){
+    const same=mode==='map'&&aerial===(k==='KeyM')
+    aerial=k==='KeyM';show(same?'play':'map')
+  }else if(mode==='play'){
+    keys.add(k)
+    if(k==='Space')jump=true
+    if(k==='KeyE')interact()
+    if(k.startsWith('Shift'))dash()
   }
 }
-aerialOverlay.addEventListener('pointerup', endAerialDrag)
-aerialOverlay.addEventListener('pointercancel', endAerialDrag)
-aerialOverlay.addEventListener('lostpointercapture', endAerialDrag)
-aerialOverlay.addEventListener('contextmenu', (e) => e.preventDefault())
-aerialOverlay.addEventListener(
-  'wheel',
-  (e) => {
-    if (!aerial || e.ctrlKey) return
-    e.preventDefault()
-    const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1)
-    view.aerial.zoom = clamp(view.aerial.zoom + pixels * 0.23, 140, AERIAL_ZOOM * 1.24)
-  },
-  { passive: false }
-)
-
-window.addEventListener('keydown', (e) => {
-  const k = e.code
-  ctrlTap.onKeyDown(k, e.repeat)
-  if (e.metaKey || e.ctrlKey || e.altKey) return
-  if (
-    !e.repeat &&
-    k === 'KeyX' &&
-    mode === 'play' &&
-    !e.target?.isContentEditable &&
-    !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')
-  ) {
-    e.preventDefault()
-    if (panel === 'cheatMenu') closePanel()
-    else openPanel('cheatMenu')
-    return
-  }
-  if (panel === 'cheatMenu' && !e.repeat && k === 'KeyF') {
-    e.preventDefault()
-    toggleFlyMode()
-    return
-  }
-  if (k === 'Escape') {
-    e.preventDefault()
-    if (e.repeat) return
-    if (aerial) setAerial(false, true)
-    else if (panel) closePanel()
-    else if (mode === 'play') openPanel('pauseMenu')
-    return
-  }
-  if (!e.repeat && k === 'KeyM' && mode === 'play' && (!panel || panel === 'atlas')) {
-    e.preventDefault()
-    if (panel === 'atlas') openPanel('')
-    setAerial(!aerial)
-    return
-  }
-  if (!e.repeat && k === 'KeyF') {
-    if (game.motor.flyMode) toggleFlyMode()
-    else fullscreen()
-  }
-  if (!e.repeat && k === 'KeyH' && mode !== 'won')
-    return panel === 'instructions' ? closePanel() : openPanel('instructions')
-  if (k === 'Tab' && mode === 'play' && (!panel || panel === 'atlas')) {
-    e.preventDefault()
-    if (aerial) setAerial(false, false)
-    if (!e.repeat) openPanel(panel ? '' : 'atlas')
-    return
-  }
-  if (e.target.closest?.('button') && ['Enter', 'Space'].includes(k)) return
-  if (
-    !e.repeat &&
-    k === 'Enter' &&
-    (panel === 'pauseMenu' || panel === 'instructions' || panel === 'cheatMenu') &&
-    e.target.tagName !== 'INPUT'
-  ) {
-    e.preventDefault()
-    return closePanel()
-  }
-  if (!e.repeat && k === 'Enter' && mode === 'won') {
-    e.preventDefault()
-    if (game.finaleReady) closePanel()
-    else game.revealFinale()
-    return
-  }
-  if (!e.repeat && (k === 'Enter' || k === 'Space') && mode === 'title' && !panel) {
-    e.preventDefault()
-    return begin()
-  }
-  if (panel === 'atlas' && !e.repeat && navigation.target) {
-    if (k === 'Backspace' || k === 'Delete') {
-      e.preventDefault()
-      navigation.pin(null)
-      sound.select()
-      refreshMap()
-      return
-    }
-    if (k === 'ArrowLeft' || k === 'ArrowRight') {
-      e.preventDefault()
-      navigation.cycle(k === 'ArrowRight' ? 1 : -1)
-      sound.select()
-      refreshMap()
-      return
-    }
-    if (k === 'Enter' || k === 'KeyG') {
-      e.preventDefault()
-      closePanel()
-      faceShard()
-      return
-    }
-  }
-  if (panel || aerial || mode !== 'play') return
-  if (!e.repeat && k === 'Enter' && game.atEntrance && game.restored) return visitLookout()
-  if (!e.repeat && k === 'KeyG') faceShard()
-  if (!e.repeat && k === 'KeyP') document.body.classList.toggle('clean')
-  if (k === 'Space' || k.startsWith('Arrow')) e.preventDefault()
-  if (!e.repeat && k === 'Space') jump = true
-  if (!e.repeat && k === 'KeyT') cycle()
-  if (!e.repeat && k === 'KeyR') {
-    view.look.center(game.motor.heading)
-  }
-  if (!e.repeat) keys.add(k)
-})
-window.addEventListener('keyup', (e) => {
-  if (ctrlTap.onKeyUp(e.code) && mode === 'play' && !panel && !aerial) {
-    setCursorUnlocked(!cursorUnlocked, true)
-  }
+function lock(){
+  cursor=false
+  canvas.requestPointerLock?.()?.catch(()=>{cursor=true})
+}
+window.addEventListener('keydown',keydown)
+window.addEventListener('keyup',e=>{
   keys.delete(e.code)
+  if(ctrl.onKeyUp(e.code)&&mode==='play'){
+    if(cursor)lock()
+    else{cursor=true;document.exitPointerLock?.()}
+  }
 })
-window.addEventListener('blur', release)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    release()
-    if (mode === 'play' && !panel) openPanel('pauseMenu')
-    sound.setMuted(true)
-  } else sound.setMuted(muted)
+document.addEventListener('pointerlockchange',()=>cursor=document.pointerLockElement!==canvas)
+canvas.onpointerdown=e=>{if(mode==='play'&&!cursor&&!document.pointerLockElement)lock()}
+document.addEventListener('mousemove',e=>{
+  if(mode!=='play'||(cursor&&!(e.buttons&1)))return
+  view.yaw+=e.movementX*.003
+  view.pitch=T.MathUtils.clamp(view.pitch+e.movementY*.003,-.68,1.35)
 })
-function stick(e) {
-  if (e.pointerId !== stickId) return
-  const rect = $('joystick').getBoundingClientRect()
-  const x = e.clientX - rect.left - rect.width / 2,
-    y = e.clientY - rect.top - rect.height / 2
-  const len = max(38, hypot(x, y))
-  stickX = x / len
-  stickY = y / len
-  $('joystick').firstElementChild.style.transform = 'translate(' + stickX * 34 + 'px,' + stickY * 34 + 'px)'
+canvas.onwheel=e=>{if(mode==='play')view.zoom=T.MathUtils.clamp(view.zoom+.006*e.deltaY,2.7,14)}
+window.onblur=()=>{ctrl.reset();keys.clear();persist()}
+window.onpagehide=persist
+window.onresize=resize
+let barrier=0
+function move(dt){
+  const has=k=>Number(keys.has(k))
+  const surge=dashUntil>t&&!motor.flyMode
+  motor.speedMult=settings.speed*attributes.moveSpeed/5.2*(surge?2:1)
+  const {jumped,opened,landed}=motor.advance(dt,{
+    forward:surge?1:has('KeyW')-has('KeyS'),side:has('KeyD')-has('KeyA'),
+    fast:has('ShiftLeft')||has('ShiftRight'),glide:has('Space'),flyDown:has('KeyZ')||has('KeyF'),jump
+  },view.yaw)
+  jump=false
+  if(jumped)sound.jump()
+  if(opened)sound.glide()
+  if(landed)sound.land(motor.position.y<0)
+  const locked=confine(state,chart,motor.position)
+  if(chart.id===0&&!isAccessible(state,1,'sunlit-1')&&Math.abs(motor.position.x-gate.x)<8 && motor.position.z<gate.z+.45){
+    motor.position.z=gate.z+.45
+    if(t>barrier){barrier=t+3;ui.toast('Activate the ferry waystone first')}
+  }
+  if(locked&&t>barrier){barrier=t+3;ui.toast('Activate the waystone to '+locked.name)}
 }
-$('joystick').onpointerdown = (e) => {
-  stickId = e.pointerId
-  $('joystick').setPointerCapture(stickId)
-  stick(e)
-}
-$('joystick').onpointermove = stick
-$('joystick').onlostpointercapture = () => {
-  stickId = null
-  stickX = stickY = 0
-  $('joystick').firstElementChild.style.transform = ''
-}
-$('jump').onpointerdown = (e) => {
-  jump = heldJump = true
-  $('jump').setPointerCapture(e.pointerId)
-}
-$('jump').onlostpointercapture = () => (heldJump = false)
 
-let previous = 0,
-  started = false,
-  frames = 0,
-  period = 0,
-  headroom = 0
-function loop(now) {
-  const dt = previous ? min(0.085, (now - previous) / 1000) : 1 / 60
-  previous = now
-  if ((!panel || mode === 'won' || !started || redraw) && !document.hidden) {
-    redraw = false
-    const paused = panel && mode !== 'won'
-    const input = readInput()
-    game.render(paused ? 0 : dt, mode, input)
-    if (mode === 'play') {
-      hud.update(paused ? 0 : dt, input)
-      if (!paused && !aerial && desktopPointer.matches) {
-        const {x,z} = game.motor.position
-        const title = regionAt(x,z)
-        if ($('minimapTitle').textContent !== title) $('minimapTitle').textContent = title
-        drawMinimap($('minimap'), game.height, game.shards, game.motor.position, view.yaw, navigation.pinned, navigation.target)
-      }
-      updateAerialOverlay()
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000)||.016
+  last=now;t+=dt
+  const playing=mode==='play',p=motor.position,top=!!map&&aerial
+  if(playing)move(dt)
+  contacts.begin(p)
+  if(started){
+    contacts.dry.add(p.x,p.y,p.z)
+    if(p.y<0)contacts.wet.add(p.x,0,p.z,.25+motor.speed*.08)
+  }
+  day=sky.update(t,phase,p,top?1:0)
+  world.update(t,dt,day,p)
+  fog(t,dt,day)
+  hero.root.visible=started
+  hero.root.position.copy(p)
+  hero.root.rotation.y=-motor.heading
+  hero.update(t,dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding)
+  if(!started){
+    camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
+    camera.lookAt(-1,2,-4)
+  }else if(top){
+    camera.fov=35
+    camera.position.set(0,chart.half/.76/Math.tan(camera.fov*Math.PI/360),.001)
+    camera.lookAt(0,0,0)
+    camera.updateProjectionMatrix()
+  }else view.update(motor,dt,1,t,false)
+  sound.update(t,day,started?motor:null,view.yaw,null,p=>p.y<0?'water':p.y<.9?'sand':'grass',chart.height,sky.uniforms.dusk.value)
+  film.draw(scene,camera,day)
+  if(mode==='gear'||mode==='create')showcase(dt)
+  if(playing){
+    prompt=nearest()
+    if(prompt){
+      const {x,z}=prompt.target
+      screenPoint.set(x,chart.height(x,z)+1.7,z).project(camera)
     }
-    if (mode === 'won' && game.finaleReady && $('win').inert) setFinaleReady(true)
-    if (!started && (game.ready || now > 4500)) {
-      started = true
-      $('loading').style.opacity = '0'
+    ui.prompt(prompt&&screenPoint.z<1?prompt.label:'',(screenPoint.x+1)*innerWidth/2,(1-screenPoint.y)*innerHeight/2)
+  }
+  if(t-stamp>.055){
+    stamp=t
+    if(playing||mode==='tools'){
+      const zone=zoneAt(chart,p.x)
+      ui.update({state,region:zone.name+(chart.id?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns})
     }
-    if (!paused) {
-      period += dt
-      frames++
-    }
-    if (period > 2.5) {
-      const fps = frames / period
-      // React quickly to sluggish input. Wait for two good samples before
-      // increasing resolution, to avoid repeatedly reallocating targets.
-      headroom = fps > 56 ? headroom + 1 : 0
-      if (fps < 38 && resolution > 0.65) {
-        resolution = max(0.64, resolution - (fps < 25 ? 0.18 : 0.1))
-        resize()
-      } else if (headroom >= 2 && resolution < qualityFor(quality).scale && game.film.enabled !== false) {
-        headroom = 0
-        resolution = min(qualityFor(quality).scale, resolution + 0.06)
-        resize()
-      }
-      frames = period = 0
-    }
+    if(map||mini)plot(map||mini,chart,state,p,view.yaw,t,top)
   }
   requestAnimationFrame(loop)
 }
+resize()
+dress()
+loadIsland()
+show('title')
 requestAnimationFrame(loop)

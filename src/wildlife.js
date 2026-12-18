@@ -54,7 +54,7 @@ function flock(scene, maxTriangles, lit = true) {
   }
 }
 
-function createGulls(scene) {
+export function createGulls(scene, routes) {
   const { mesh, tri, finish } = flock(scene, 88 * 20, false)
   mesh.name = 'Circling gulls'
   const dark = new T.Color(0x463e49),
@@ -62,7 +62,7 @@ function createGulls(scene) {
     slate = new T.Color(0xa39690)
   // Flocks above the inlet, cape, Starlight Lagoon, Emerald Tidepool, Pinecrest, and Blossom Coast.
   const birds = []
-  for (const [x, z, y, r, count, start] of [
+  for (const [x, z, y, r, count, start] of routes ?? [
     [-17, -3, 20, 24, 6, -0.8],
     [-48, 41, 12, 22, 5, 2],
     [56, -16, 31, 33, 6, 4],
@@ -138,12 +138,12 @@ function createGulls(scene) {
   return update
 }
 
-function createButterflies(scene, height) {
+export function createButterflies(scene, height, patches, fields = FIELDS) {
   const colors = [0xff952c, 0xffdc56, 0xfffaf2, 0x5fe3f4, 0xf87639, 0xffa6c9].map((c) => new T.Color(c))
   const black = new T.Color(0x553644),
     cream = new T.Color(0xffeb96)
   const meadow = []
-  for (const [x, z] of [
+  for (const [x, z] of patches ?? [
     [6.4, 48.2],
     [10.6, 48.6],
     [14, 37],
@@ -177,7 +177,7 @@ function createButterflies(scene, height) {
     for (let i = 0; i < 4; i++) meadow.push([x + 1.09 * cos(i * 2.4), z + 0.87 * sin(i * 3.5)])
   }
   const beeStart = []
-  for (const field of FIELDS) {
+  for (const field of fields) {
     if (field.kind === 'wheat') continue
     for (let i = 0; i < 32; i++) {
       const a = i * 2.39996, r = Math.sqrt((i + 1) / 36)

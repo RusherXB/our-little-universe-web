@@ -20,7 +20,7 @@ export function thermalLift(x,y,z) {
 
 // A point on the ground, a capsule in the horizontal plane. Small steps
 // keep collision and jump timing consistent on slower devices.
-export function createMotor(height, obstacles) {
+export function createMotor(height, obstacles, water = waterLevelAt, liftAt = thermalLift) {
   const p = new Vector3()
   const m = { position: p, reset, advance, speedMult: 1, flyMode: false, flying: false, setFlyMode }
   let vx, vz, grace, queued
@@ -42,7 +42,7 @@ export function createMotor(height, obstacles) {
   }
   function reset(x = 8, z = 49, level = -Infinity) {
     const floor = height(x, z, level)
-    const line = waterLevelAt(x,z)-1.25
+    const line = water(x,z)-1.25
     p.set(x, max(line, floor), z)
     vx = vz = queued = 0
     grace = 0.12
@@ -89,7 +89,7 @@ export function createMotor(height, obstacles) {
         }
         let x = clamp(p.x + delta * vx, -SWIM_BOUND, SWIM_BOUND)
         let z = clamp(p.z + delta * vz, -SWIM_BOUND, SWIM_BOUND)
-        const ground = max(height(x, z, p.y), waterLevelAt(x,z)-1.25)
+        const ground = max(height(x, z, p.y), water(x,z)-1.25)
         let y = p.y + delta * m.vy
         if (y <= ground) {
           y = ground
@@ -102,7 +102,7 @@ export function createMotor(height, obstacles) {
       }
 
       const deploy = input.glide && !m.swimming && !m.grounded && (m.gliding || m.vy < -0.52)
-      if (deploy && !m.gliding && p.y - max(height(p.x, p.z, p.y), waterLevelAt(p.x,p.z)-1.25) > 0.83) {
+      if (deploy && !m.gliding && p.y - max(height(p.x, p.z, p.y), water(p.x,p.z)-1.25) > 0.83) {
         m.gliding = true
         opened = true
       }
@@ -250,9 +250,9 @@ export function createMotor(height, obstacles) {
       z = clamp(z,-SWIM_BOUND,SWIM_BOUND)
       const floor = max(height(x, z, p.y), support)
       const wasWet = m.swimming
-      const waterline = waterLevelAt(x,z)-1.25
+      const waterline = water(x,z)-1.25
       const surface = max(floor, waterline)
-      m.vy = m.gliding ? damp(m.vy, -1.85 + 13 * thermalLift(x,p.y,z), 10, delta) : max(-31, m.vy - 21 * delta)
+      m.vy = m.gliding ? damp(m.vy, -1.85 + 13 * liftAt(x,p.y,z), 10, delta) : max(-31, m.vy - 21 * delta)
       let y = p.y + m.vy * delta
       const stepDown = m.grounded ? delta * max(7.5, hypot(vx, vz) * 1.05) : 0
       if ((y <= surface + stepDown && m.vy <= 0) || y < surface) {

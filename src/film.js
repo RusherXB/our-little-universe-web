@@ -86,6 +86,7 @@ export function createFilm(renderer, sky, contacts) {
     `
     uniform sampler2D frame,glare;
     uniform float day;
+    ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
     void main(){
       vec3 c=atmosphere(texture2D(frame,v).rgb);
@@ -111,7 +112,7 @@ export function createFilm(renderer, sky, contacts) {
     renderer.setRenderTarget(target)
     renderer.render(screen, eye)
   }
-  const film = { enabled: true, draw }
+  const film = { enabled: true, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
   function draw(scene, camera, day) {
     if (!film.enabled) return direct(scene, camera)
     camera.updateMatrixWorld()

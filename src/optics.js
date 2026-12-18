@@ -67,6 +67,7 @@ uniform vec2 sunScreen;
 uniform float time,shafts,quality,aerial,shaftLight;
 uniform sampler2D depthMap,cells,weather,lamps;
 float level(vec2 point){
+  #ifndef SEA_LEVEL_ONLY
   // Mill race and aqueduct follow the same grade as their stone channel.
   float u=point.x+170.;
   if(abs(u)<.48 && point.y>=-158.1 && point.y<=-136.18)return 23.36;
@@ -74,6 +75,7 @@ float level(vec2 point){
     return 17.43-.013*u-.083*max(0.,u-7.);
   ${pondTest(BLOSSOM_POND)}
   ${pondTest(ORCHARD_POND)}
+  #endif
   return 0.;
 }
 vec3 reconstruct(vec2 uv){

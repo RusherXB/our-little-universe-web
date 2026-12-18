@@ -116,7 +116,7 @@ function scarf(parent, material) {
   }
 }
 
-export function createTraveler() {
+export function createTraveler(style = {}) {
   const root = new THREE.Group()
   const rig = new THREE.Group()
   root.add(rig)
@@ -138,18 +138,18 @@ export function createTraveler() {
   }
   const { piece, oval, box, build } = model(mat)
   const sides = [-1, 1]
-  const skin = '#d6804d',
-    faceColor = '#f5af75'
+  const skin = style.skin ?? '#d6804d',
+    faceColor = style.skin ?? '#f5af75'
   const boot = '#573232',
     sole = '#2e2230',
     hide = '#924728'
-  const amber = '#ffad1e',
+  const amber = style.scarf ?? '#ffad1e',
     lemon = '#ffda7b',
     gold = '#ffce54'
   const pants = '#1b4148',
-    teal = '#167578',
+    teal = style.coat ?? '#167578',
     stripe = '#55d3b5'
-  const hair = '#37202a',
+  const hair = style.hair ?? '#37202a',
     midHair = '#502932',
     tipHair = '#703734'
 

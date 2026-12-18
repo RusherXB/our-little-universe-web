@@ -79,7 +79,7 @@ function sprig(kit,p,r,i) {
   kit.add(new T.SphereGeometry(.035*r,6,3),brass,p.x,p.y+.172*r,p.z)
 }
 
-function cottage(scene, height, obstacles, x, z, angle, trim, stucco, windows, lift = 0.3) {
+export function cottage(scene, height, obstacles, x, z, angle, trim, stucco, windows, lift = 0.3) {
   const { group, solid, point } = site(scene, obstacles, x, height(x, z) + lift, z, angle)
   const m = modelKit()
   const { box, beam, cyl, add } = m

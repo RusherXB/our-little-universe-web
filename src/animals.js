@@ -90,8 +90,7 @@ export function grazingRoutes(height, obstacles) {
   return routes
 }
 
-export function createSheep(scene, height, obstacles) {
-  const flock = grazingRoutes(height, obstacles)
+export function createSheep(scene, height, obstacles, flock = grazingRoutes(height, obstacles)) {
   const wool = 0xfff3d6,
     cream = 0xffe2b6,
     face = 0x584146,

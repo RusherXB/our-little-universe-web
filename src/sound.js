@@ -50,7 +50,7 @@ export function sourceMix(position, yaw, sources, radius) {
     side
   for (const source of sources) {
     let x = source.x - position.x
-    let y = (source.y ?? source.top) - position.y
+    let y = (source.y ?? source.top ?? 0) - position.y
     let z = source.z - position.z
     if (source.endX !== undefined) {
       const dx = source.endX - source.x,
@@ -166,6 +166,8 @@ const score = [
 ]
 
 export function createSound() {
+  let sites, silent=[]
+  const local=(name,fallback)=>sites ? sites[name]??silent : fallback
   let ctx,
     output,
     limiter,
@@ -573,7 +575,7 @@ export function createSound() {
   // A rising cry with a quavering fall. Shorter calls at night.
   function birds(now, day, position, yaw) {
     if (now < nextCall) return
-    const harbor = sourceMix(position, yaw, HARBORS, 51)
+    const harbor = sourceMix(position, yaw, local('HARBORS',HARBORS), 51)
     const side = harbor?.side ?? random() * 1.4 - 0.7
     if (day > 0.35 && harbor) {
       const calls = 1 + Math.floor(random() * 3)
@@ -605,7 +607,7 @@ export function createSound() {
 
   function localAmbience(now, time, position, yaw, daylight) {
     if (position && now >= nextLapping && channels.water) {
-      const near = sourceMix(position, yaw, BROOKS, 21)
+      const near = sourceMix(position, yaw, local('BROOKS',BROOKS), 21)
       nextLapping = now + 0.55 + random() * 1.6
       if (near) {
         waterRipples(now, 0.21 * near.gain, 3, near.side)
@@ -613,7 +615,7 @@ export function createSound() {
       }
     }
     if (position && daylight < 0.42 && now >= nextFrog && channels.wind) {
-      const frog = sourceMix(position, yaw, WETLANDS, 34)
+      const frog = sourceMix(position, yaw, local('WETLANDS',WETLANDS), 34)
       nextFrog = now + (frog ? 5 + random() * 7 : 0.7)
       if (frog) {
         const bank = pan(natureBus, frog.side)
@@ -624,7 +626,7 @@ export function createSound() {
       }
     }
     if (position && channels.sfx && now >= nextHum) {
-      const crystal = sourceMix(position, yaw, CRYSTAL, 9)
+      const crystal = sourceMix(position, yaw, local('CRYSTAL',CRYSTAL), 9)
       nextHum = now + (crystal ? 1.93 : 0.35)
       if (crystal) {
         const glow = pan(sfxHallBus, crystal.side)
@@ -633,7 +635,7 @@ export function createSound() {
         }
       }
     }
-    const falls = sourceMix(position, yaw, CASCADES, 42)
+    const falls = sourceMix(position, yaw, local('CASCADES',CASCADES), 42)
     if (falls || cascade.gain.value > 0.0001) {
       const amount = falls?.gain ?? 0
       ramp(cascade.gain, amount * (0.21 + 0.016 * sin(time * 1.33)), 0.22, now)
@@ -643,7 +645,7 @@ export function createSound() {
       if (cascadePan.pan) ramp(cascadePan.pan, falls?.side ?? 0, 0.15, now)
     }
     if (now < nextChime || !channels.wind) return
-    const chime = sourceMix(position, yaw, CHIMES, 29)
+    const chime = sourceMix(position, yaw, local('CHIMES',CHIMES), 29)
     if (!chime) return
     nextChime = now + 7 + random() * 6
     const stone = chime.site.stone
@@ -783,7 +785,7 @@ export function createSound() {
   // Gentle crackling ember pops only when near campfire hearths.
   function hearthCrackle(now, position, yaw) {
     if (!position || now < nextCrackle) return
-    const hearth = sourceMix(position, yaw, CAMPFIRE_SITES, 14)
+    const hearth = sourceMix(position, yaw, local('CAMPFIRE_SITES',CAMPFIRE_SITES), 14)
     if (!hearth || hearth.gain <= 0.02) return
     nextCrackle = now + 0.14 + random() * 0.36
     const side = hearth.side + (random() - 0.5) * 0.17
@@ -802,7 +804,7 @@ export function createSound() {
     if (now > lastUpdate + 0.07) {
       lastUpdate = now
       const shore = shoreProximity(position, heightFn)
-      const submerged = Boolean(swimming || (position && position.y < waterLevelAt(position.x, position.z) - 0.25))
+      const submerged = Boolean(swimming || (position && position.y < (sites?0:waterLevelAt(position.x, position.z)) - 0.25))
       const sheltered = position ? 1 - smoothstep(Math.hypot(position.x - 106, position.z - 98), 26, 65) : 0
       const wave = oceanWaveEnvelope(time, shore * (1 - 0.44 * sheltered))
 
@@ -897,6 +899,7 @@ export function createSound() {
   }
   return {
     start,
+    setSites(layout) { sites=layout },
     playSurfaceStep,
     playFishSplash,
     setMuted,

@@ -1,0 +1,279 @@
+import './theme.css'
+import { SKILLS, ZONES, SLOTS, SLOT_LABELS, RARITIES, MATERIALS } from '../rpg/config.js'
+import { equipItem, unequipSlot, removeItem, stats, expForLevel } from '../rpg/progression.js'
+import { isAccessible } from '../rpg/discovery.js'
+
+const paths = {
+  VoltArc:'M22 3 9 22h10l-3 15 15-22H21z M10 8l-5 8m24 14 6-10',
+  StaticSurge:'M21 3 13 17h7l-1 9 8-14h-7z M11 20C-5 23 8 30 20 30S45 23 29 20 M6 29Q20 39 34 29',
+  MendingPulse:'M20 34C5 23 4 19 7 13Q12 6 20 14Q28 6 33 13C36 19 35 23 20 34M20 17v9m-5-4.5h10M20 4v5',
+  TempestPillar:'M20 4 12 18h8l-2 14 10-19h-8z M11 9C-6 5 9 4 14 4M29 6C47 10 29 14 29 14M11 18C-14 20 32 28 34 19 M10 30Q20 37 30 30',
+  StormAegis:'M20 3 34 10Q34 27 20 37Q6 27 6 10z M20 10l3 6 5 3-5 2-3 7-3-7-5-2 5-3z',
+  Ultimate:'M20 1 24 14 39 20 24 25 20 39 16 25 1 20 16 14z M20 15l3 5-3 5-3-5z M13 9Q20 5 27 9M32 14Q35 20 32 26M27 31Q20 35 13 31M8 26Q5 20 8 14M6 6l5 5M34 6l-5 5M6 34l5-5M34 34l-5-5',
+  helm:'M4 11 12 19 20 7 28 19 36 11 32 28Q20 33 8 28z M10 24h20',
+  upper:'M14 6 3 11 6 21 10 19 10 34 30 34 30 19 34 21 37 11 26 6Q20 19 14 6z M20 13v21M11 26h18',
+  lower:'M10 6H30L33 34H23L20 17 17 34H7z M11 12h18M9 29h8M23 29h8',
+  gloves:'M13 34l-1-7-6-13q2-5 7 3V8q2-4 4 0v7-10q2-4 4 0v10-9q2-4 4 0v10-7q4-5 4 2v10l-3 6v7z M13 27h13',
+  shoes:'M17 5H33L31 30 27 34H5Q2 25 11 24L17 20z M16 11H32M6 30h25M16 20l4 3',
+  backpack:'M7 17Q7 9 14 9H26Q33 9 33 17V34H7z M16 9q0-10 8 0 M7 14q12 14 26 0 M13 34V25H27V34',
+  weapon:'M5 35 23 14 M18 8Q16 26 32 22 M29 3 36 11 28 18 22 12z M34 2l4 4',
+  secondary:'M20 3 6 14 11 30 20 37 29 30 34 14z M7 14h26M11 30h18M20 17l4 5-4 5-4-5z',
+  audio:'M9 31V9m11 22V9M31 31V9 M4 16h10M15 23h10M26 15h10',
+  fullscreen:'M6 15V6h9M25 6h9v9M34 25v9h-9M15 34H6v-9',
+  pause:'M14 9v22M26 9v22'
+}
+const icon=id=>`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${paths[id]??paths.secondary}" fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`
+const portrait=({hair,skin,scarf,coat})=>`<svg viewBox="0 0 60 60">
+<circle fill="${coat}" cx="30" cy="30" r="30"/><path fill="${scarf}" d="M5 60Q10 29 56 48L60 60Z"/>
+<ellipse fill="${skin}" cx="30" cy="29" rx="18" ry="19"/>
+<path fill="${hair}" d="M11 40Q6 27 9 20L4 22Q9 11 15 11L11 7L28 6Q39 0 50 15L55 18L50 20Q55 29 48 38L44 21Q39 27 34 27L36 20Q26 27 17 28L21 23L15 26Z"/>
+<path stroke="#4b3132" stroke-linecap="round" stroke-width="3" d="M24 32v3m14-3v3"/><path d="M29 40q3 2 5 0" stroke="#4b3132" fill="none"/>
+</svg>`
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const btn=(act,text,c='',value='',extra='')=>`<button type="button" class="${c}" data-do="${act}" data-value="${esc(value)}" ${extra}>${text}</button>`
+const close=(action='play')=>btn(action,'×','dismiss','','aria-label="Close"')
+const palettes={skin:['c8865c','f5c69b','e2a579','97573c','683d34'],hair:['4b2c30','26232b','a45530','eebc74','c6d2df'],coat:['277e80','355891','486344','8e3d47','755993'],scarf:['e79c3e','ab485a','56beac','9d89ce','f4e7bd']}
+const skillButtons=SKILLS.map((s,i)=>btn('cast',icon(s.id)+`<svg class="sweep" viewBox="0 0 40 40"><circle cx="20" cy="20" r="10" pathLength="100" stroke-dasharray="0 100" stroke-width="20" stroke="#031a22cc" fill="none"/></svg><b></b><kbd>${s.key}</kbd>`,'skill '+s.id,i,`data-tip="${i}" aria-label="${s.name}"`)).join('')
+const meter=id=>`<div class="meter ${id}"><i></i><i></i><span></span></div>`
+function creator(state,saved){
+  return `<div id="turntable"></div><section class="card creator">${close('title')}
+  <small>Haven Isle &nbsp; / &nbsp; New Journey</small><h2>Create Character</h2>
+  <div class="row"><div class="archetype active">${portrait(state.appearance)}<strong>Storm Mender</strong>Male · Electric AoE & Heal</div>
+  <div class="archetype">${portrait(state.appearance)}<strong>Coming Soon</strong>Female</div></div>
+  <label class="row"><small>Name</small><input required type="text" minlength="2" maxlength="16" id="heroName" value="${esc(state.name)}" placeholder="2–16 characters"></label>
+  ${Object.entries(palettes).map(([k,colors])=>`<div class="row palette"><span>${k}</span>${colors.map(hex=>btn('swatch','','swatch',k+':#'+hex,`style="background:#${hex}" aria-label="${k} ${hex}" aria-pressed="${state.appearance[k]==='#'+hex}"`)).join('')}</div>`).join('')}
+  <small>Storm arts</small><div class="row">${skillButtons}</div>
+  <small>Apprentice set</small><div class="row">${SLOTS.map((k,i)=>`<span title="${esc(state.items[i]?.name)}" class="chip">${icon(k)}</span>`).join('')}</div>
+  ${saved?'<span>Beginning a new journey replaces your saved hero.</span>':''}
+  ${btn('begin','Begin Journey','brass')}</section>`
+}
+function hud(state){
+  return `<aside class="crest glass">${btn('gear',portrait(state.appearance)+'<b></b>','avatar')}<div><strong>${esc(state.name)}</strong>
+  ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
+  <div class="bearing"><div id="compass"></div><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
+  <div class="corner row"><span class="glass" id="region"></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}"`)).join('')}${btn('collapse','⌄','round glass','','title="Loot feed"')}</div>
+  <div class="mini glass"><div></div><canvas id="minimap" width="372" height="372"></canvas></div>
+  <div class="dock glass row">${btn('dash','<kbd>Shift</kbd>Dash')}${skillButtons}${btn('interact','<kbd>E</kbd>Interact')}</div>
+  <div class="hints">${['Ctrl Cursor','C Gear','Tab Map','M View','X Tools'].map(p=>'<kbd>'+p.replace(' ','</kbd> ')).join(' ')}</div>
+  <div id="prompt" class="glass" hidden></div>`
+}
+const descriptors={maxHp:'Max HP',maxMp:'Max MP',electricAtk:'Electric ATK',healPower:'Healing',defense:'Defense',critRate:'Crit rate',critMult:'Crit DMG',moveSpeed:'Speed'}
+const stat=(k,v)=>k.startsWith('crit')?+(100*v).toFixed(2)+'%':+v.toFixed(2)
+const equipped=(s,item)=>s.equipment[item.slot]===item.uid
+function compare(s,item){
+  if(!item)return ''
+  const other=s.items.find(i=>s.equipment[item.slot]===i.uid)
+  return `<div><strong style="color:${RARITIES[item.rarity]}">${esc(item.name)}</strong>
+  <div>Lv. ${item.level} · ${item.rarity} ${item===other?' / Equipped':''}</div>
+  ${Object.entries(item.bonuses).map(([k,v])=>{
+    const delta=v-(other?.bonuses[k]||0)
+    return `${descriptors[k]??esc(k)} ${stat(k,v)} ${delta?`<b style="color:var(--${delta>0?'hp':'danger'})">${delta>0?'▲ +':'▼ ' }${stat(k,delta)}</b>`:''} `
+  }).join('')}</div>`
+}
+function cell(item,slot){
+  const key=slot||item?.slot
+  return btn('item',key?icon(key)+(slot?`<span>${SLOT_LABELS[key]}</span>`:'')+(item?`<b>${item.count??'Lv '+item.level}</b>`:''):'','cell',item?.uid||'',`style="--rarity:${RARITIES[item?.rarity]||'var(--muted)'}" ${item?'':'disabled'}`)
+}
+const pageSize=30
+const folio=`<section class="card folio row">${close()}<div class="person"><h2></h2>
+<div class="row"><div class="slots"></div><div id="turntable"></div><div class="slots"></div></div><div class="stats"></div></div><div id="bag"></div></section>`
+function fillBag(root,s,{tab,rarity,sort,page,uid}){
+  const st=stats(s)
+  root.querySelector('h2').textContent=s.name+' · Lv. '+s.level
+  root.querySelector('.stats').innerHTML=Object.entries(st).map(([k,v])=>`<div>${descriptors[k]} <b>${stat(k,v)}</b></div>`).join('')
+  root.querySelectorAll('.slots').forEach((el,i)=>el.innerHTML=(i?['lower','backpack','weapon','secondary']:['helm','upper','gloves','shoes']).map(slot=>cell(s.items.find(x=>x.uid===s.equipment[slot]),slot)).join(''))
+  const ranks=Object.keys(RARITIES)
+  const items=tab==='Materials'?[]:s.items.filter(i=>!equipped(s,i)&&(!rarity||i.rarity===rarity)).sort((a,b)=>sort?ranks.indexOf(b.rarity)-ranks.indexOf(a.rarity):b.level-a.level)
+  if(tab!=='Equipment')for(const [id,name] of Object.entries(MATERIALS))if(s.materials[id])items.push({uid:id,name,count:s.materials[id],slot:'gem'})
+  const last=Math.max(0,Math.ceil(items.length/pageSize)-1)
+  page=Math.min(page,last)
+  const item=s.items.find(i=>i.uid===uid)||items.find(i=>i.uid===uid)
+  const worn=item&&equipped(s,item)
+  root.querySelector('#bag').innerHTML=`<h2>Inventory <small>✦ ${s.gold.toLocaleString()} gold</small></h2>
+  <div class="row tabs">${['Equipment','Materials','All'].map(t=>btn('tab',t,tab===t?'active':'',t)).join('')}
+  ${btn('sort',sort?'↓ Rarity':'↓ Lv.')}<select aria-label="Filter rarity" id="rarity"><option value="">Any tier</option>${ranks.map(r=>`<option ${rarity===r?'selected':''}>${r}</option>`).join('')}</select></div>
+  <div class="cells">${Array.from({length:pageSize},(_,i)=>cell(items[page*pageSize+i])).join('')}</div>
+  <div class="row pages">${btn('page','‹','',Math.max(0,page-1))} ${items.length} stored · ${page+1} / ${last+1} ${btn('page','›','',Math.min(last,page+1))}</div>
+  <div class="row detail">${item?.count?item.name+' × '+item.count:item?compare(s,item)+btn('wear',worn?'Unequip':'Equip','brass',uid,item.level>s.level?'disabled':'')+(worn?'':btn('discard','Discard','',uid)):'Select a piece to inspect or change equipment.'}</div>`
+}
+
+function settings({quality,channels,fromTitle}){
+  return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2><div class="row"><div><small>Controls</small>
+  ${[['W A S D','Move'],['Space','Jump · hold to glide'],['Shift','Dash'],['E','Interact'],['1 – 5 · Q','Storm arts'],['Tab · M','Chart · Aerial view'],['C · I','Equipment'],['Ctrl · X','Cursor · Explorer']].map(([k,t])=>`<p><kbd>${k}</kbd> ${t}</p>`).join('')}
+  <label>Graphics &nbsp;<select id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select></label>
+  </div><div><small>Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row">${k}<input type="range" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
+  ${btn('defaults','Reset Defaults')}</div></div>
+  <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
+}
+function tools(state,{speed,fly}){
+  return `<section class="card tools">${close()}<h2>Explorer</h2>
+  <small>Waystones</small>
+  <select aria-label="Travel" id="travel"><option value="">Travel to…</option>${ZONES.map(z=>`<option value="${z.id}" ${isAccessible(state,z.island,z.id)?'':'disabled'}>${z.name}</option>`).join('')}</select>
+  <small>Time of day</small><div class="row">${['Dawn','Day','Golden','Night'].map((name,i)=>btn('time',name,'',[.023,.25,.46,.75][i])).join('')}</div>
+  <small>Movement</small><label class="row">Speed<input type="range" id="speed" value="${speed}" min="1" max="5" step=".5"><output>${speed}×</output></label>
+  <label>Fly Mode <input type="checkbox" id="fly" ${fly?'checked':''}></label>
+  <small>Progress</small><div class="row">${btn('exp','+ EXP')+btn('level','+ Level')+btn('sample','Sample Gear')}</div>
+  <label>Unlock All Regions <input type="checkbox" id="unlock" ${state.unlockAllOverride?'checked':''}></label>
+  ${btn('reset','Reset Discovery')}</section>`
+}
+function dungeon(s,d){
+  return `<section class="card dungeon" style="--tint:${['','#69ceb8','#de8963','#6acfea','#b8dcfc','#bd93ee'][d.island]}">${close()}${icon('Ultimate')}
+  <small>Dungeon · ${d.waves??3} waves · 1 guardian</small>
+  <h2>${esc(d.name)}</h2><strong style="color:var(--${s.level<d.level?'danger':'heal'})">Recommended Lv. ${d.level}–${d.maxLevel}</strong>
+  <p>${Object.values(MATERIALS)[1+d.island]} · Gold · EXP</p><p>Guardian reward · Rare or better gear</p>
+  ${btn('enter','Enter Dungeon','brass')}</section>`
+}
+
+export function createUI(root,emit){
+  let state,mode,bag,view,tip,feedEl,toastEl,timer,cache,collapsed=false
+  const $=selector=>root.querySelector(selector)
+  const fill=()=>fillBag(view,state,bag)
+  function show(next,s,o={}){
+    state=s; mode=next
+    cache={}
+    const screens={
+      title:()=>`<section class="title">${icon('Ultimate')}<h1>Our Little<br><em>Universe</em></h1><div class="rule">✦</div>${o.saved?btn('continue','Continue','brass'):''}${btn('new','New Journey',o.saved?'':'brass')}${btn('pause','Settings')}</section>`,
+      create:()=>creator(s,o.saved),play:()=>hud(s),gear:()=>folio,tools:()=>tools(s,o),pause:()=>settings(o),dungeon:()=>dungeon(s,o.dungeon)
+    }
+    if(!view){
+      root.innerHTML='<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>'
+      view=$('#screen');tip=$('#tip');feedEl=$('#feed');toastEl=$('#toast')
+    }
+    tip.hidden=true
+    feedEl.hidden=mode!=='play'||collapsed
+    view.className='mode-'+mode
+    view.innerHTML=screens[mode]?.()||''
+    if(next==='gear'){bag={tab:'Equipment',rarity:'',page:0};fill()}
+    if(next==='play'){
+      cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('circle'),num:el.querySelector('b')}))
+      cache.compass=$('#compass')
+      for(let i=-3;i<12;i++){
+        const tick=document.createElement('b');tick.style.left=(i*84)+'px'
+        tick.textContent=['N','E','S','W'][(i+4)%4];cache.compass.append(tick)
+      }
+    }
+  }
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-do]')
+    if(!b)return
+    const {do:a,value:v}=b.dataset
+    tip.hidden=true
+    if(a==='swatch'){
+      const [k,col]=v.split(':')
+      state.appearance[k]=col
+      b.parentElement.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===b))
+      $('.archetype.active svg').outerHTML=portrait(state.appearance)
+      return emit('change')
+    }
+    if(a==='collapse'){collapsed=!collapsed;feedEl.hidden=collapsed;return}
+    if(a==='begin'){
+      const name=$('#heroName').value.trim()
+      if(name.length<2||name.length>16)return
+      state.name=name
+    }
+    if(mode==='gear'&&['wear','discard','tab','page','sort','item'].includes(a)){
+      if(a==='wear'||a==='discard'){
+        const item=state.items.find(i=>i.uid===v)
+        if(a==='discard'){removeItem(state,v);bag.uid=null}
+        else if(equipped(state,item))unequipSlot(state,item.slot)
+        else equipItem(state,v)
+        emit('change')
+      }
+      if(a==='tab'){bag.tab=v;bag.page=0;bag.uid=null}
+      if(a==='page')bag.page=+v
+      if(a==='sort')bag.sort=!bag.sort
+      if(a==='item')bag.uid=v
+      return fill()
+    }
+    if(a==='cast'&&mode!=='play')return
+    emit(a,a==='cast'||a==='time'?+v:v)
+  })
+  root.addEventListener('input',({target:t})=>{
+    if(t.dataset.bus){t.nextElementSibling.value=t.value;emit('audio',[t.dataset.bus,+t.value/100])}
+    if(t.id==='heroName')$('[data-do="begin"]').disabled=t.value.trim().length<2
+    if(t.id==='speed'){t.nextElementSibling.value=t.value+'×';emit('speed',+t.value)}
+  })
+  root.addEventListener('change',({target:t})=>{
+    if(t.id==='rarity'){bag.rarity=t.value;bag.page=0;fill()}
+    if(t.id==='quality'||t.id==='travel'&&t.value)emit(t.id,t.value)
+    if(t.id==='unlock'||t.id==='fly'){
+      emit(t.id,t.checked)
+      if(t.id==='unlock')for(const opt of root.querySelectorAll('#travel option[value]:not([value=""])')){
+        const z=ZONES.find(z=>z.id===opt.value)
+        opt.disabled=!isAccessible(state,z.island,z.id)
+      }
+    }
+  })
+  root.addEventListener('pointerover',e=>{
+    const b=e.target.closest('.skill,.cell')
+    if(!b||b.disabled){tip.hidden=true;return}
+    const skill=SKILLS[b.dataset.tip]
+    if(skill)tip.innerHTML=`<div><strong>${skill.name}</strong><p>${skill.description}</p><small>${skill.mp} MP · ${skill.cooldown}s cooldown</small></div>`
+    else{
+      const item=state.items.find(i=>i.uid===b.dataset.value)
+      const other=item&&state.items.find(i=>i.uid===state.equipment[item.slot])
+      tip.innerHTML=item?compare(state,item)+(other!==item?compare(state,other):''):MATERIALS[b.dataset.value]||''
+    }
+    const box=b.getBoundingClientRect()
+    tip.hidden=false
+    tip.style.left=Math.max(10,Math.min(innerWidth-tip.offsetWidth-10,box.left))+'px'
+    tip.style.top=(box.top>tip.offsetHeight+16?box.top-tip.offsetHeight-8:box.bottom+8)+'px'
+  })
+  root.addEventListener('pointerout',()=>{tip.hidden=true})
+  function bar(id,n,max){
+    if(cache[id]===n+'/'+max)return
+    cache[id]=n+'/'+max
+    const el=$('.meter.'+id)
+    el.style.setProperty('--fill',Math.max(0,Math.min(1,n/max)))
+    const text=`${Math.ceil(n)} / ${max}`
+    if(id==='xp')el.title='EXP '+text
+    else el.lastElementChild.textContent=text
+  }
+  function update({state:s,region,day,yaw,boss,cooldowns}){
+    if(mode!=='play')return
+    if(cache.level!==s.level){
+      cache.level=s.level;cache.stats=stats(s)
+      $('.avatar b').textContent='Lv. '+s.level
+    }
+    bar('hp',s.hp,cache.stats.maxHp);bar('mp',s.mp,cache.stats.maxMp)
+    bar('xp',s.level===100?1:s.exp,s.level===100?1:expForLevel(s.level))
+    const label=(day>.5?'☀ ':'☽ ')+region
+    if(label!==cache.label){$('#region').textContent=cache.label=label;$('.mini div').textContent=region.split(' ·')[0]}
+    if(cache.yaw!==yaw){cache.yaw=yaw;cache.compass.style.setProperty("--scroll",`${-((yaw/(2*Math.PI)%1+1)%1)*336}px`)}
+    if(cache.boss!==boss?.name){
+      cache.boss=boss?.name
+      $('#boss').hidden=!boss
+      if(boss)$('#boss strong').textContent='♛ '+boss.name
+    }
+    if(boss)bar('boss',boss.hp,boss.maxHp)
+    cache.slots.forEach(({el,circle,num},i)=>{
+      const cd=Math.max(0,cooldowns?.[i]||0),skill=SKILLS[i]
+      if(cache[i]===cd&&cache.mpValue===s.mp)return
+      cache[i]=cd
+      circle.setAttribute('stroke-dasharray',100*cd/skill.cooldown+' 100')
+      num.textContent=cd?cd.toFixed(1):''
+      el.classList.toggle('low',s.mp<skill.mp)
+    })
+    cache.mpValue=s.mp
+  }
+  function toast(text){
+    toastEl.textContent='✦  '+text+'  ✦'
+    toastEl.hidden=false;clearTimeout(timer)
+    timer=setTimeout(()=>toastEl.hidden=true,2600)
+  }
+  function feed(text){
+    const el=document.createElement('div')
+    el.textContent=text;el.className='glass';feedEl.prepend(el)
+    if(feedEl.children.length>4)feedEl.lastChild.remove()
+    setTimeout(()=>el.remove(),3200)
+  }
+  function prompt(text,x,y){
+    const el=$('#prompt')
+    if(!el)return
+    el.hidden=!text
+    if(!text)return
+    el.textContent='[E] '+text
+    el.style.left=x+'px';el.style.top=y+'px'
+  }
+  return {show,update,toast,feed,prompt}
+}

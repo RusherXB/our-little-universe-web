@@ -1,0 +1,251 @@
+import * as T from 'three'
+import { createFoliageMaterials, loadQuaterniusFoliage } from '../foliage.js'
+import { spawnPropGroup } from '../propsLoader.js'
+import { bendGLSL } from '../quality.js'
+import { RockBatch } from '../island.js'
+
+const { sin, cos, abs, max, floor, PI } = Math
+const { smoothstep, smootherstep, lerp } = T.MathUtils
+export const seeded = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+export const distanceToPad = ({ x, z, w, d }, px, pz) => max(abs(px-x)-w/2, abs(pz-z)-d/2)
+export const clear = (pads,x,z,r=0) => !pads.some(p => distanceToPad(p,x,z)<r)
+
+export function prop(scene,name,x,y,z,yaw=0,size=1) {
+  const mount = new T.Group()
+  mount.name = name
+  mount.position.set(x,y,z)
+  mount.rotation.y = yaw
+  mount.scale.setScalar(size)
+  scene.add(mount)
+  spawnPropGroup(name).then(g => { if (g) mount.add(g) })
+  return mount
+}
+
+// Complete underwater bathymetry, with the outer edge buried below the shelf.
+export function shore(scene, height, radius, trail, palette={}, steps=384) {
+  const g = new T.PlaneGeometry(radius*2,radius*2,steps,steps).rotateX(-PI/2)
+  const p = g.attributes.position, colors = new Float32Array(p.count*3)
+  const c = new T.Color(), light = new T.Color(palette.light ?? 0xc9cf60)
+  const cool = new T.Color(palette.cool ?? 0x70ab60), path = new T.Color(palette.path ?? 0xe9ba79)
+  const sand = new T.Color(palette.sand ?? 0xffdfa5), sea = new T.Color(0x8bac9d)
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i), z=p.getZ(i), y=height(x,z)
+    p.setY(i,y)
+    const wave=sin(x*.21+sin(z*.45))+cos(z*.35+x*.1)+.38*sin(1.4*x-1.89*z)
+    c.copy(cool).lerp(light,.49+.19*wave)
+    if(y>0) c.lerp(path,.93*(1-smoothstep(trail(x,z)+.13*wave,.48,1.68)))
+    c.lerp(sand,1-smoothstep(y,.16,.97+.13*wave)).lerp(sea,smoothstep(-y,.35,4))
+    c.multiplyScalar(.96+.022*wave+.027*sin(x*4.9+z*3.7)).toArray(colors,3*i)
+  }
+  g.setAttribute('color', new T.BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
+  m.receiveShadow=true
+  m.name='Herb banks and shoals'
+  const bed = new T.Mesh(new T.PlaneGeometry(6000,6000).rotateX(-PI/2),new T.MeshLambertMaterial({color:sea}))
+  bed.position.y=-24.09
+  bed.name='Continental shelf'
+  scene.add(m,bed)
+}
+
+// A five-blade tuft or a small six-petal wildflower. Per-tip bend includes
+// all nearby actors, while roots stay fixed even on steeper shoulders.
+function gardenMesh(scene, sky, points, bloom, palette) {
+  if(!points.length) return
+  const positions=[], colors=[], indices=[], normals=[]
+  const vertex=(x,y,z,c)=>{
+    positions.push(x,y,z)
+    normals.push(0,1,0)
+    colors.push(c.r,c.g,c.b)
+  }
+  const base=new T.Color(palette.grassBase ?? 0x528041), tip=new T.Color(palette.grassTip ?? 0xcade60)
+  const cream=new T.Color(0xfffbee), amber=new T.Color(0xffb722)
+  for (let j=0;j<(bloom?1:5);j++){
+    const a=j*2.4, x=cos(a), z=sin(a),r=bloom?0:.045*j, w=bloom?.018:.039
+    const k=positions.length/3
+    vertex(x*r+w*z,-.068,z*r-w*x,base)
+    vertex(x*r-w*z,-.068,z*r+w*x,base)
+    vertex(x*r*1.68,bloom?.31:.28+.08*sin(j*5),z*r*1.68,tip)
+    indices.push(k,k+1,k+2)
+  }
+  if(bloom) {
+    for(let j=0;j<6;j++){
+      const a=j*PI/3, x=cos(a), z=sin(a),k=positions.length/3
+      vertex(0,.31,0,amber)
+      vertex(.066*x+.036*z,.335,.066*z-.036*x,cream)
+      vertex(.066*x-.036*z,.335,.066*z+.036*x,cream)
+      vertex(.101*x,.353+.013*cos(3*a),.101*z,cream)
+      indices.push(k,k+1,k+2,k+1,k+2,k+3)
+    }
+  }
+  const geometry=new T.BufferGeometry()
+  for (const [key,arr] of Object.entries({position:positions,color:colors,normal:normals}))
+    geometry.setAttribute(key,new T.Float32BufferAttribute(arr,3))
+  geometry.setIndex(indices)
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  mat.onBeforeCompile=s=>{
+    s.uniforms.walkers=scene.userData.contacts.dry.uniform
+    s.uniforms.seconds=sky.uniforms.seconds
+    s.vertexShader = bendGLSL+'uniform float seconds;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec3 anchor = instanceMatrix[3].xyz;
+    float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
+    float flex = max(position.y,0.);
+    transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));
+    transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));`)
+    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
+  }
+  const mesh=new T.InstancedMesh(geometry,mat,points.length)
+  mesh.name=bloom?'groundcover daisies':'groundcover fescue'
+  mesh.receiveShadow=true
+  const p=new T.Object3D()
+  for (let i=0;i<points.length;i++) {
+    const [x,y,z,r,c]=points[i]
+    p.position.set(x,y,z)
+    p.rotation.y=i*2.4
+    p.scale.setScalar(r)
+    p.updateMatrix()
+    mesh.setMatrixAt(i,p.matrix)
+    if(c) mesh.setColorAt(i,c)
+  }
+  scene.add(mesh)
+  return mesh
+}
+
+export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=56000,seed=34}) {
+  const rand=seeded(seed), grass=[], flowers=[]
+  const blooms=(palette.petals ?? [0xffb339,0xff7154,0xfff9e0,0xbda0ff]).map(c=>new T.Color(c))
+  const plant=(x,z,n)=>{
+    const color=blooms[floor(rand()*blooms.length)]
+    for(let i=0;i<n;i++) {
+      const u=x+rand()*.82-.41,v=z+rand()*.82-.41
+      if(!clear(pads,u,v,.14)||height(u,v)<.65)continue
+      flowers.push([u,height(u,v),v,.67+.78*rand(),color])
+    }
+  }
+  for(let i=0;i<count;i++){
+    const x=(2*rand()-1)*radius, z=(2*rand()-1)*radius
+    const y=height(x,z)
+    if(y<.78||!clear(pads,x,z,.22)||trail(x,z)<.67+rand()*.54)continue
+    grass.push([x,y,z,.53+rand()*.72])
+    if(rand()<.029)plant(x,z,3+rand()*4)
+  }
+  for(const p of pads)if(p.border){
+    for(const s of [-1,1]){
+      for(let i=-p.w/2;i<p.w/2;i+=.53)plant(p.x+i,p.z+s*(p.d/2+.65),4)
+      for(let i=-p.d/2;i<p.d/2;i+=.53)plant(p.x+s*(p.w/2+.65),p.z+i,4)
+    }
+  }
+  const mesh=gardenMesh(scene,sky,grass,false,palette)
+  gardenMesh(scene,sky,flowers,true,palette)
+  return ()=>{if(mesh)mesh.count=floor(grass.length*scene.userData.contacts.quality.density)}
+}
+
+const tints={birch:0xffeeab,broadleaf:0xc2eab1,sakura:0xffcedf,pine:0x8ac476,maple:0xffcca9}
+export function woodland(scene,sky,obstacles,state,{
+  height, trail, radius, pads, seed=12, heroes=[], prefix='haven', species=()=> 'broadleaf',
+  density=1, tint=tints, treeSize=1, exclude=()=>false
+}) {
+  const trees=[], shrubs=[], rocks=new RockBatch(),rand=seeded(seed)
+  const place=(x,z,h,kind)=>{
+    const id=prefix+'-'+trees.length
+    const y=height(x,z)-.085
+    const felled=state.felled.includes(id)
+    const collider={x,z,r:felled?.26:h*.036,top:y+(felled?.42:h*.79)}
+    obstacles.push(collider)
+    trees.push({x,y,z,h,id,felled,collider,species:kind,variant:floor(rand()*2),scaleXZ:.93+.15*rand(),
+      yaw:rand()*6.28,tiltX:.062*rand()-.031,tiltZ:.06*rand()-.03,
+      color:new T.Color(tint[kind]??tints[kind]).multiplyScalar(.82+.3*rand())})
+  }
+  for(const tree of heroes)place(...tree)
+  const side=()=>radius*(rand()*2-1)
+  const open=(x,z,r)=>clear(pads,x,z,r)&&trail(x,z)>r&&!exclude(x,z)&&
+    !obstacles.some(o=>o.r && (x-o.x)**2+(z-o.z)**2<(r+o.r)**2)
+  for(let i=0;i<radius*radius*density*.16;i++){
+    const x=side(),z=side(),y=height(x,z)
+    if(y<.92||!open(x,z,3.05))continue
+    const kind=species(x,z,rand())
+    if(kind)place(x,z,(4.2+4.1*rand())*treeSize,kind)
+  }
+  for(let i=0;i<radius*radius*.25;i++){
+    const x=side(),z=side(),y=height(x,z),r=.43+rand()*.65
+    if(y<.67||!open(x,z,r+.6))continue
+    shrubs.push({x,y:y-.1,z,r,variant:floor(rand()*4),heightRatio:.76+rand()*.26,
+      yaw:rand()*6.28,tiltX:0,tiltZ:0,color:new T.Color(0xd8e6c8)})
+  }
+  for(let i=0;i<radius*radius*.46;i++) {
+    const x=side(),z=side(),y=height(x,z)
+    if(y < -2.9 || !open(x,z,.68))continue
+    const r=rand()**2*(y<.6&&y>-.43?.96:.53)+.075,h=r*(.4+.53*rand())
+    rocks.stone(x,y-.06,z,r,h)
+    if(r>.44&&h>.36)obstacles.push({x,z,r:r*.86,top:y+h,ledge:true})
+  }
+  rocks.mesh(scene,'Lichen and wet granite')
+  let cull
+  const ready=loadQuaterniusFoliage(scene,trees,shrubs,createFoliageMaterials(sky.uniforms.seconds,sky.uniforms),
+    (_,update)=>{ cull=update })
+  const stump=t=>prop(scene,'stump',t.x,t.y+.045,t.z,t.yaw)
+  for(const t of trees)if(t.felled)stump(t)
+  const active=[]
+  const leaves=new T.InstancedMesh(new T.PlaneGeometry(.18,.09),
+    new T.MeshLambertMaterial({side:T.DoubleSide}),96)
+  leaves.frustumCulled=false
+  leaves.count=0
+  leaves.name='Harvest leaf spray'
+  scene.add(leaves)
+  const dummy=new T.Object3D()
+  function chop(tree) {
+    if(!tree||tree.felled||!trees.includes(tree))return false
+    tree.felled=true
+    tree.fallMatrix=new T.Matrix4()
+    tree.collider.top=tree.y+.42
+    tree.collider.r=.26
+    const log=prop(scene,'woodlog',tree.x,tree.y+.36,tree.z+.4)
+    log.visible=false
+    active.push({tree,log,age:0})
+    return true
+  }
+  function update(t,dt,focus) {
+    const dirty=active.length>0
+    let n=0
+    for(let i=active.length-1;i>=0;i--){
+      const drop=active[i], {tree,log}=drop
+      const {x,y,z,h,yaw,scaleXZ}=tree
+      const age=(drop.age+=dt)
+      if(tree.fallMatrix){
+        const tilt=smootherstep(age,.23,.94)
+        dummy.rotation.set(.074*sin(age*27),yaw,tilt*1.48,'ZXY')
+        dummy.position.set(x,y,z)
+        const s=h*(1-smootherstep(age,.56,1.03))
+        dummy.scale.set(s*scaleXZ,s,s*scaleXZ)
+        dummy.updateMatrix()
+        tree.fallMatrix.copy(dummy.matrix)
+        if(age>=1.03){tree.fallMatrix=null;stump(tree)}
+      }
+      if(age>.46){
+        const u=smoothstep(age,.46,2.4)
+        for(let j=0;j<30&&n<leaves.instanceMatrix.count;j++){
+          const a=j*2.4,r=(.4+1.8*sin(j)**2)*sin(2*u)
+          dummy.position.set(x+r*cos(a)-u, y+(h*(.27+.34*cos(j)**2)+.46*sin(5*u))*(1-u), z+r*sin(a))
+          dummy.rotation.set(j+age*5,a,u*5)
+          dummy.scale.setScalar(1-u*u)
+          dummy.updateMatrix()
+          leaves.setMatrixAt(n,dummy.matrix)
+          leaves.setColorAt(n++,tree.color)
+        }
+      }
+      if(age>.87) {
+        const u=smoothstep(age,.87,2.65)
+        log.visible=true
+        log.scale.setScalar(smoothstep(age,.87,1.22)*(1-smoothstep(age,2.22,2.65)))
+        log.rotation.y=u*5
+        log.position.y=y+.54+sin(PI*u)*.78
+        if(age>=2.65){ scene.remove(log);active.splice(i,1) }
+      }
+    }
+    leaves.count=n
+    if(n)leaves.instanceColor.needsUpdate=leaves.instanceMatrix.needsUpdate=true
+    cull?.(focus,dirty)
+  }
+  return {trees,chop,update,ready}
+}

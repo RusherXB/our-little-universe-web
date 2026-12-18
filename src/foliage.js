@@ -732,6 +732,7 @@ export async function loadQuaterniusFoliage(
           y: p.y,
           z: p.z,
           h: p.h,
+          source: p,
           matrix: dummy.matrix.clone(),
           color: p.color
         }
@@ -756,18 +757,22 @@ export async function loadQuaterniusFoliage(
       treeUpdaters.push((px, pz) => {
         let close = 0, distant = 0
         for (const p of prepared) {
+          // Stable placement identity survives near/far buffer compaction.
+          const source = p.source
+          if (source.felled && !source.fallMatrix) continue
+          const transform = source.fallMatrix ?? p.matrix
           const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2
           // Small hysteresis band keeps the LOD from toggling on the boundary.
           p.close = d2 < (p.close ? 76 : 68) ** 2
           if (p.close) {
             scenery.setXYZW(close, p.x, p.y, p.z, p.h)
             for (const { mesh, leaf } of near) {
-              mesh.setMatrixAt(close, p.matrix)
+              mesh.setMatrixAt(close, transform)
               if (leaf) mesh.setColorAt(close, p.color)
             }
             close++
           } else {
-            far.setMatrixAt(distant, p.matrix)
+            far.setMatrixAt(distant, transform)
             far.setColorAt(distant, p.color)
             distant++
           }
