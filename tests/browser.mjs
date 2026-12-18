@@ -107,7 +107,7 @@ assert.equal(await run(()=>qa.state.island),1)
 await run(()=>qa.world.ready)
 await key('Tab');await snap('cloudchart');await key('Tab')
 await key('m');await snap('cloudview');await key('m')
-await run(()=>{const a=qa.chart.stones[0];qa.teleport(a.x-1,a.z+1)})
+await run(()=>{const a=qa.chart.stones.find(s=>s.zone==='sunlit-2');qa.teleport(a.x-1,a.z+1)})
 await key('e')
 assert.equal(await run(()=>qa.state.discovered.at(-1)),'sunlit-2')
 await key('x')
@@ -121,7 +121,7 @@ for(let i=0;i<=5;i++){
   await snap('island'+i,930)
   await key('m');await snap('over'+i,280);await key('m')
   if(i){
-    await page.evaluate(i=>{const c=qa.chart.centers[i===1?2:1];qa.teleport(c.x,c.z);qa.emit('time',i===4?.75:.25)},i)
+    await page.evaluate(i=>{const c=qa.chart.centers.filter(c=>c.island===i)[i===1?2:1];qa.teleport(c.x,c.z);qa.emit('time',i===4?.75:.25)},i)
     await snap('isleDetail'+i,480)
     await run(()=>qa.emit('time',.19))
   }
@@ -130,7 +130,7 @@ for(let i=0;i<=5;i++){
 const enterRoom=async(zone,index,showCard=false)=>{
  await page.evaluate(([zone,index])=>{
    qa.emit('travel',zone)
-   const a=qa.chart.portals[index]
+   const a=qa.chart.portals.find(p=>p.zone===zone)
    qa.teleport(a.x,a.z+2.65)
  },[zone,index])
  await run(()=>qa.world.ready)

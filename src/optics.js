@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { BLOSSOM_POND, ORCHARD_POND, WORLD_HALF } from './island.js'
+import { HALF as WORLD_HALF } from './world/layout.js'
+import { BLOSSOM_POND, ORCHARD_POND } from './island.js'
 
 // Tileable Voronoi edge distances. Two animated projections share a single
 // mipmapped texture instead of searching nine neighbouring cells per pixel.

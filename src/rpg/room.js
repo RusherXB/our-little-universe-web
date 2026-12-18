@@ -57,7 +57,7 @@ export function createRoom(run,makeMonster,context){
   function update(dt){
     clock+=dt
     visuals.update(clock,dt,camera)
-    battle.update(dt)
+    battle.update(dt,camera)
     drops.update(dt,clock)
   }
   function nearest(){

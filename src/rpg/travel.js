@@ -13,7 +13,7 @@ export function zoneAt(chart,x){
   return chart.zones[i]
 }
 export function permitted(state,chart,x,z){
-  return Math.max(Math.abs(x),Math.abs(z))<=chart.half && isAccessible(state,chart.id,zoneAt(chart,x).id)
+  return Math.max(Math.abs(x),Math.abs(z))<=chart.half && (chart.blocked?!chart.blocked(state,x,z):isAccessible(state,chart.id,zoneAt(chart,x).id))
 }
 export function confine(state,chart,p){
   const x=p.x,z=p.z

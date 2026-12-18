@@ -14,58 +14,96 @@ const parties = [
   ['guardian']
 ]
 const sparkColors = [0xffc961,0xa5ff8e,0xff863e,0x31ebef,0x99cfff,0xc499ff]
+const projScreenMatrix = new T.Matrix4()
+const frustum = new T.Frustum()
 
 // The outer boundary is fixed at windup. The inner ring reaches it on the
 // damage frame, so the visual and the dodge test have the same centre and clock.
-function warning(group) {
-  const values = { elapsed:{value:0}, ranged:{value:0} }
-  const ring = new T.Mesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2), new T.ShaderMaterial({
-    uniforms: values, transparent:true, depthWrite:false,
-    vertexShader: `
-      varying vec2 coord;
-      void main(){
-        coord = uv*2.-1.;
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      uniform float elapsed,ranged;
-      varying vec2 coord;
-      void main(){
-        float r=length(coord);
-        float w=max(.01,fwidth(r));
-        float tick=1.-smoothstep(.025,.025+w,abs(.91-r)+abs(sin(atan(coord.y,coord.x)*8.))*.12);
-        float edge=smoothstep(.94-w,.96,r)+tick;
-        float pulse=1.-smoothstep(.01,.025+w,abs(elapsed-r));
-        vec3 dye=mix(vec3(1.7,.085,.06),vec3(1.3,.07,.58),ranged);
-        float glow=min(1.,edge+pulse);
-        gl_FragColor=vec4(dye+vec3(.63,.45,.1)*glow,
-          (1.-smoothstep(1.-w,1.,r))*min(1.,.14+.21*elapsed+.72*glow));
-        #include <colorspace_fragment>
-      }`
-  }))
-  ring.visible=false
-  group.add(ring)
-  return {ring,values}
+function createWarnings(group) {
+  const geo = new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
+  const pool = []
+  function acquire(){
+    const spare = pool.pop()
+    if(spare){
+      spare.ring.visible=false
+      spare.values.elapsed.value=0
+      spare.values.ranged.value=0
+      return spare
+    }
+    const values = { elapsed:{value:0}, ranged:{value:0} }
+    const ring = new T.Mesh(geo, new T.ShaderMaterial({
+      uniforms: values, transparent:true, depthWrite:false,
+      vertexShader: `
+        varying vec2 coord;
+        void main(){
+          coord = uv*2.-1.;
+          gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        uniform float elapsed,ranged;
+        varying vec2 coord;
+        void main(){
+          float r=length(coord);
+          float w=max(.01,fwidth(r));
+          float tick=1.-smoothstep(.025,.025+w,abs(.91-r)+abs(sin(atan(coord.y,coord.x)*8.))*.12);
+          float edge=smoothstep(.94-w,.96,r)+tick;
+          float pulse=1.-smoothstep(.01,.025+w,abs(elapsed-r));
+          vec3 dye=mix(vec3(1.7,.085,.06),vec3(1.3,.07,.58),ranged);
+          float glow=min(1.,edge+pulse);
+          gl_FragColor=vec4(dye+vec3(.63,.45,.1)*glow,
+            (1.-smoothstep(1.-w,1.,r))*min(1.,.14+.21*elapsed+.72*glow));
+          #include <colorspace_fragment>
+        }`
+    }))
+    ring.visible=false
+    group.add(ring)
+    return {ring,values}
+  }
+  function release(w){
+    if(!w)return
+    w.ring.visible=false
+    w.values.elapsed.value=0
+    w.values.ranged.value=0
+    pool.push(w)
+  }
+  function clear(){
+    for(const w of pool)w.ring.visible=false
+  }
+  return {acquire,release,clear}
 }
 
 function starbursts(group,island) {
   const mesh=new T.InstancedMesh(new T.OctahedronGeometry(1),
     new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending}),240)
   mesh.frustumCulled=false
+  mesh.visible=false
   mesh.count=0
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const colors=new T.InstancedBufferAttribute(new Float32Array(240*3),3)
+  colors.setUsage(T.DynamicDrawUsage)
+  mesh.instanceColor=colors
   group.add(mesh)
-  const helper=new T.Object3D(), bursts=[]
+  const helper=new T.Object3D(), bursts=[], burstPool=[]
   const gold=new T.Color(0xffba44).multiplyScalar(1.8)
   const dye=new T.Color(sparkColors[island]).multiplyScalar(1.6)
   function burst(point,scale){
-    bursts.push({point:point.clone(),scale,t:0})
+    const b=burstPool.pop()||{point:new T.Vector3(),scale:1,t:0}
+    b.point.copy(point)
+    b.scale=scale
+    b.t=0
+    bursts.push(b)
   }
   function update(dt){
     let n=0
     for(let i=bursts.length-1;i>=0;i--){
       const b=bursts[i]
       const t=b.t+=dt
-      if(t>=1){bursts.splice(i,1);continue}
+      if(t>=1){
+        burstPool.push(b)
+        bursts[i]=bursts[bursts.length-1]
+        bursts.pop()
+        continue
+      }
       for(let j=0;j<24*b.scale&&n<240;j++){
         const phase=2.4*j
         const r=(1-(1-t)**4)*b.scale*(.72+.48*Math.sin(j*13))
@@ -75,11 +113,17 @@ function starbursts(group,island) {
         helper.scale.set(.043,.126,.043).multiplyScalar((1-t)*b.scale)
         helper.updateMatrix()
         mesh.setMatrixAt(n,helper.matrix)
-        mesh.setColorAt(n++,j%2?gold:dye)
+        const c=j%2?gold:dye,ci=n*3,ca=colors.array
+        ca[ci]=c.r;ca[ci+1]=c.g;ca[ci+2]=c.b
+        n++
       }
     }
     mesh.count=n
-    if(n)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+    mesh.visible=n>0
+    if(n){
+      mesh.instanceMatrix.needsUpdate=true
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+    }
   }
   return {burst,update}
 }
@@ -87,6 +131,7 @@ function starbursts(group,island) {
 export function createBattle(group,dungeon,ally,makeMonster,events){
   const {level,island}=dungeon
   const stars=starbursts(group,island)
+  const warnings=createWarnings(group)
   const enemies=[],shots=[]
   const axis=new T.Vector3(), aim=new T.Vector3()
   const shotMaterial=new T.MeshBasicMaterial({color:new T.Color(0xff5586).multiplyScalar(2)})
@@ -127,7 +172,7 @@ export function createBattle(group,dungeon,ally,makeMonster,events){
       root,model,position,type,tier,spec,maxHp,hp:maxHp,
       power:Math.round(spec.harm*(1+.115*(level-1))),
       turns:0,phase:'approach',cool:.45+.15*index,timer:0,flinch:0,
-      velocity:new T.Vector3(),warning:warning(group),
+      velocity:new T.Vector3(),warning:warnings.acquire(),
       damage(amount,push=0){
         if(actor.hp<=0)return
         actor.hp=Math.max(0,actor.hp-amount)
@@ -210,8 +255,8 @@ export function createBattle(group,dungeon,ally,makeMonster,events){
       }
     }
   }
-  function step(a,dt){
-    a.model.update(dt)
+  function step(a,dt,activeFrustum){
+    a.model.update(dt,ally.position,activeFrustum)
     a.timer-=dt
     a.flinch-=dt
     const {model,warning:{ring,values},position:p,spec}=a
@@ -258,23 +303,34 @@ export function createBattle(group,dungeon,ally,makeMonster,events){
     if(!move&&a.cool<=0)begin(a)
     else model.play(move?'Chase':'Idle')
   }
-  function update(dt){
+  function update(dt,camera){
     stars.update(dt)
     if(complete)return
+    let activeFrustum=null
+    if(camera){
+      camera.updateMatrixWorld()
+      projScreenMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(projScreenMatrix)
+      activeFrustum=frustum
+    }
     bolts(dt)
     for(let i=enemies.length-1;i>=0;i--){
       const a=enemies[i]
-      step(a,dt)
+      step(a,dt,activeFrustum)
       if(a.hp<=0&&a.timer<=0){
+        warnings.release(a.warning)
+        a.warning=null
         a.root.visible=false
+        a.model.dispose?.()
         enemies.splice(i,1)
       }
     }
     if(enemies.length)return
     if(wave===parties.length){
       complete=true
-      for(const shot of shots)shot.mesh.visible=false
+      for(const shot of quiver)shot.mesh.visible=false
       shots.length=0
+      warnings.clear()
       events.clear()
     }else if((delay+=dt)>=1.25){
       delay=0

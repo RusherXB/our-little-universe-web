@@ -1,7 +1,7 @@
 import * as T from 'three'
 const { sin, cos, min, max, PI, floor } = Math
 const TAU=2*PI
-const gold=0xffc15a, blue=0x39cdff, leaf=0x48ff9f, violet=0x8979ff
+const gold=new T.Color(0xffc15a), blue=new T.Color(0x39cdff), leaf=new T.Color(0x48ff9f), violet=new T.Color(0x8979ff)
 const smooth=(x,a,b)=>T.MathUtils.smoothstep(x,a,b)
 const noise=x=>Math.abs(sin(x*23.786)*531.47)%1
 
@@ -54,11 +54,11 @@ const vert=`
     eye=-v.xyz;
     gl_Position=projectionMatrix*v;
   }`
-function meshPool(scene,geometry,code){
+function meshPool(scene,geometry,code,maxCount=32){
   const objects=[]
   let count=0
   function place(p,y,r,hue,age,power){
-    if(power<=0 || r<.01)return
+    if(power<=0 || r<.01 || count>=maxCount)return
     if(count===objects.length){
       const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
         vertexShader:vert,fragmentShader:`uniform float time,power; uniform vec3 tint;
@@ -74,7 +74,8 @@ function meshPool(scene,geometry,code){
     obj.visible=true
     obj.position.set(p.x,p.y+y,p.z)
     obj.scale.setScalar(r)
-    u.tint.value.set(hue)
+    if(hue.isColor)u.tint.value.copy(hue)
+    else u.tint.value.set(hue)
     u.time.value=age
     u.power.value=power
   }
@@ -131,6 +132,9 @@ function sprites(scene,strip,capacity){
   mesh.renderOrder=6
   mesh.count=0
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const colors=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3)
+  colors.setUsage(T.DynamicDrawUsage)
+  mesh.instanceColor=colors
   const color=new T.Color()
   scene.add(mesh)
   function put(x,y,z,u,v,w,hue,opacity=1,width=0){
@@ -138,18 +142,22 @@ function sprites(scene,strip,capacity){
     const k=mesh.count++,i=16*k,m=mesh.instanceMatrix.array
     m[i]=u;m[i+1]=v;m[i+2]=w;m[i+4]=width
     m[i+12]=x;m[i+13]=y;m[i+14]=z;m[i+15]=opacity
-    mesh.setColorAt(k,color.set(hue))
+    const c=hue.isColor?hue:color.set(hue),ci=k*3,ca=colors.array
+    ca[ci]=c.r;ca[ci+1]=c.g;ca[ci+2]=c.b
   }
   return {put,begin(){mesh.count=0},end(){
     mesh.visible=mesh.count>0
-    if(mesh.visible)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+    if(mesh.visible){
+      mesh.instanceMatrix.needsUpdate=true
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+    }
   }}
 }
 
 export function createStormArt(scene){
-  const ring=meshPool(scene,new T.PlaneGeometry(2,2).rotateX(-PI/2),engraving)
-  const dome=meshPool(scene,new T.SphereGeometry(1,48,24),shield)
-  const torus=meshPool(scene,new T.TorusGeometry(1,.04,12,96).rotateX(-PI/2),shock)
+  const ring=meshPool(scene,new T.PlaneGeometry(2,2).rotateX(-PI/2),engraving,32)
+  const dome=meshPool(scene,new T.SphereGeometry(1,48,24),shield,16)
+  const torus=meshPool(scene,new T.TorusGeometry(1,.04,12,96).rotateX(-PI/2),shock,16)
   const dust=sprites(scene,false,680), arc=sprites(scene,true,900)
   const pools=[ring,dome,torus,dust,arc]
   const spot=new T.PointLight(blue,0,5)
@@ -158,7 +166,9 @@ export function createStormArt(scene){
   function flash(p,color,intensity){
     if(intensity<=spot.intensity)return
     spot.position.copy(p);spot.position.y+=1.4
-    spot.color.set(color);spot.intensity=intensity
+    if(color.isColor)spot.color.copy(color)
+    else spot.color.set(color)
+    spot.intensity=intensity
   }
   function bolt(p,start,q,end,time,power,hue=blue,width=.105){
     if(power<=0)return

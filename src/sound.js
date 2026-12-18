@@ -81,12 +81,12 @@ export const AUDIO_DEFAULTS = {
 
 // Compute calm shoreline proximity [0, 1] using radial horizontal distance
 // and player elevation so inland meadows and Sunward Hill stay serene.
-export function shoreProximity(position, heightFn) {
+export function shoreProximity(position, heightFn, seaOnly=false) {
   if (!position) return 0
   const x = position.x ?? 0
   const y = position.y ?? 0
   const z = position.z ?? 0
-  if (waterLevelAt(x, z) > 0) return 0
+  if (!seaOnly && waterLevelAt(x, z) > 0) return 0
   const elev = 1 - smoothstep(y, 1.0, 11.5)
   if (elev <= 0) return 0
   if (typeof heightFn !== 'function') return elev
@@ -824,9 +824,9 @@ export function createSound() {
     facing = yaw
     if (now > lastUpdate + 0.07) {
       lastUpdate = now
-      const shore = sites?.enclosed ? 0 : shoreProximity(position, heightFn)
+      const shore = sites?.enclosed ? 0 : shoreProximity(position, heightFn,!!sites)
       const submerged = Boolean(swimming || (position && position.y < (sites?0:waterLevelAt(position.x, position.z)) - 0.25))
-      const sheltered = position ? 1 - smoothstep(Math.hypot(position.x - 106, position.z - 98), 26, 65) : 0
+      const sheltered = sites ? (sourceMix(position||{x:0,z:0},facing,sites.HARBORS||silent,54)?.gain||0) : position ? 1 - smoothstep(Math.hypot(position.x - 106, position.z - 98), 26, 65) : 0
       const wave = oceanWaveEnvelope(time, shore * (1 - 0.44 * sheltered))
       if(sites?.enclosed)wave.swell=wave.surfL=wave.surfR=0
 

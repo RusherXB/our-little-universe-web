@@ -65,12 +65,13 @@ export function loadPropTemplate(name) {
           if (!geo.attributes.normal) geo.computeVertexNormals()
           const mat = toCozyMaterial(child.material, child.name)
           if (name === 'sea_arch') decorateSeaArch(mat)
+          const isGlass = /LanternGlass/i.test(child.material?.name || '') || /LanternGlass/i.test(child.name || '')
           parts.push({
             name: child.name,
             geo,
             mat,
-            isGlass: /LanternGlass/i.test(child.material?.name || '') || /LanternGlass/i.test(child.name || ''),
-            castShadow: !/WaterSurface|LilyPadLeaf/i.test(child.name || '')
+            isGlass,
+            castShadow: !isGlass && !/WaterSurface|LilyPadLeaf/i.test(child.name || '')
           })
         })
         resolve(parts)
@@ -135,10 +136,17 @@ export async function spawnPropGroup(name, onRegister) {
   return group
 }
 
+const GLASS_DAY_COLOR = new THREE.Color(0xd2bfa0)
+const GLASS_NIGHT_COLOR = new THREE.Color(0xffda8a).multiplyScalar(2.6)
+let lastGlassDay = NaN
+let lastGlassCount = 0
+
 export function updatePropLanternGlass(daylight) {
-  const dayCol = new THREE.Color(0xd2bfa0)
-  const nightCol = new THREE.Color(0xffda8a).multiplyScalar(2.6)
+  if (sharedGlassMaterials.length === lastGlassCount && Math.abs(daylight - lastGlassDay) < 0.002) return
+  lastGlassDay = daylight
+  lastGlassCount = sharedGlassMaterials.length
+  const t = daylight * 0.85
   for (const m of sharedGlassMaterials) {
-    m.color.copy(nightCol).lerp(dayCol, daylight * 0.85)
+    m.color.copy(GLASS_NIGHT_COLOR).lerp(GLASS_DAY_COLOR, t)
   }
 }

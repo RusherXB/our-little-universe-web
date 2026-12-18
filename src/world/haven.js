@@ -2,8 +2,8 @@ import * as T from 'three'
 import { gradePad } from '../island.js'
 import { cottage } from '../landmarks.js'
 import { createButterflies, createGulls } from '../wildlife.js'
-import { createSheep, duckFlock, finishBatch } from '../animals.js'
-import { updatePropLanternGlass, spawnPropInstances } from '../propsLoader.js'
+import { createSheep, duckFlock, finishBatch, animalBatch } from '../animals.js'
+import { updatePropLanternGlass, spawnPropInstances, loadPropTemplate } from '../propsLoader.js'
 import { radialTexture, glow, modelKit } from '../beacon.js'
 import { shore, meadow, woodland, prop } from './gardens.js'
 
@@ -88,12 +88,17 @@ function welcome(scene,obstacles) {
   heart.position.y=.54
   fire.add(heart)
   lamps.push({x:4,y:2.17,z:1})
+  const lanternMats=[]
+  const lanternPose=new T.Object3D()
   for (const s of [-1,1]) {
     const x=4+1.9*s
-    place('stone_lantern',x,-.93)
+    lanternPose.position.set(x,havenHeight(x,-.93),-.93)
+    lanternPose.updateMatrix()
+    lanternMats.push(lanternPose.matrix.clone())
     at(x,-.93,.29,1.65)
     lamps.push({x,y:2.61,z:-.93})
   }
+  spawnPropInstances(scene,'stone_lantern',lanternMats)
   place('split_log_bench',6,1.36,1.32)
   at(6,1.36,.55,.66)
   place('wishing_well',-16,18,.74)
@@ -107,12 +112,17 @@ function welcome(scene,obstacles) {
   const aura=new T.PointLight(0xff8426,3.6,5.1)
   aura.position.y=.77
   fire.add(aura)
-  return (t,day)=>{
+  let embersReady=false
+  return (t,day,focus)=>{
     wisp.material.opacity=.76+.21*sin(t*2.2)
     windows.material.color.set(0xffc365).multiplyScalar(2.45-1.91*day)
     updatePropLanternGlass(day)
     heart.material.opacity=.89+.08*sin(t*14)
     aura.intensity=5.3-2.41*day+.75*sin(t*12)
+    if(embersReady&&focus){
+      const dx=focus.x-4,dz=focus.z-1
+      if(dx*dx+dz*dz>48*48)return
+    }
     for(let j=0;j<42;j++){
       const flame=j<14,u=(j*.382+t*(flame?1.7:.57))%1
       const a=j*2.4+u,r=.34*(1-u*.82)
@@ -124,6 +134,7 @@ function welcome(scene,obstacles) {
       embers.setMatrixAt(j,dummy.matrix)
     }
     embers.instanceMatrix.needsUpdate=true
+    embersReady=true
   }
 }
 
@@ -135,9 +146,12 @@ function residents(scene,obstacles){
     ...HOME_PLOTS.map(p=>[p.x+p.w/2,p.z]),[24,-21],[-14,-14],[-10,-43]],[])
   const birds=createGulls(scene,[[-5,-8,12,15,4,2],[17,5,17,18,4,0],[-34,-21,24,14,3,1]])
   const ducks=duckFlock(scene,5)
-  const bunnies=[[3,8],[12,11],[-12,8],[-9,-19],[-12,22]].map(([x,z])=>({
-    x,z,mesh:prop(scene,'bunny',x,havenHeight(x,z),z)
-  }))
+  const bunnySites=[[3,8],[12,11],[-12,8],[-9,-19],[-12,22]]
+  let bunnyBatch
+  loadPropTemplate('bunny').then(parts=>{
+    if(!parts?.length)return
+    bunnyBatch=animalBatch(scene,'Haven bunnies',parts[0].geo,parts[0].mat,bunnySites.length)
+  })
   const dummy=new T.Object3D(),pads=[]
   for(let i=0;i<16;i++){
     const a=(i%4)*.23+Math.floor(i/4)*1.61,r=5+.51*sin(i*2)
@@ -149,7 +163,7 @@ function residents(scene,obstacles){
     dummy.updateMatrix()
     pads.push(dummy.matrix.clone())
   }
-  spawnPropInstances(scene,'lily_pad',pads)
+  spawnPropInstances(scene,'lily_pad',pads,{castShadow:false})
   return (t,day,focus)=>{
     pasture(t,focus)
     butterflies(t,day,focus)
@@ -162,21 +176,29 @@ function residents(scene,obstacles){
       dummy.updateMatrix()
       ducks.setMatrixAt(i,dummy.matrix)
       scene.userData.contacts.wet.add(x,0,z,.39)
-      const bunny=bunnies[i]
-      const beat=t*.32+i*.35,u=beat%1,d=smootherstep(u,.15,.61)
-      const p=(Math.floor(beat)+d)*1.57
-      const bx=bunny.x+1.08*cos(p),bz=bunny.z+1.08*sin(p)
-      bunny.mesh.position.set(bx,havenHeight(bx,bz)+.29*abs(sin(PI*2*d)),bz)
-      bunny.mesh.rotation.set(-.2*sin(4*PI*d),-p,.042*sin(t*2+i))
     }
     finishBatch(ducks,5)
+    if(bunnyBatch){
+      dummy.scale.setScalar(1)
+      for(let i=0;i<bunnySites.length;i++){
+        const [bx0,bz0]=bunnySites[i]
+        const beat=t*.32+i*.35,u=beat%1,d=smootherstep(u,.15,.61)
+        const p=(Math.floor(beat)+d)*1.57
+        const bx=bx0+1.08*cos(p),bz=bz0+1.08*sin(p)
+        dummy.position.set(bx,havenHeight(bx,bz)+.29*abs(sin(PI*2*d)),bz)
+        dummy.rotation.set(-.2*sin(4*PI*d),-p,.042*sin(t*2+i))
+        dummy.updateMatrix()
+        bunnyBatch.setMatrixAt(i,dummy.matrix)
+      }
+      finishBatch(bunnyBatch,bunnySites.length)
+    }
   }
 }
 
 export function createHaven(scene,sky,obstacles,state){
   const height=havenHeight,trail=havenTrail
   const layout={height,trail,radius:60,pads:HAVEN_PADS}
-  shore(scene,height,126,trail,{},480)
+  shore(scene,height,126,trail,{},384)
   const hearth=welcome(scene,obstacles)
   const garden=meadow(scene,sky,layout)
   const forest=woodland(scene,sky,obstacles,state,{
@@ -190,7 +212,7 @@ export function createHaven(scene,sky,obstacles,state){
       garden()
       forest.update(t,dt,focus)
       animals(t,day,focus)
-      hearth(t,day)
+      hearth(t,day,focus)
     }
   }
 }

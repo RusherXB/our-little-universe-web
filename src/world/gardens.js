@@ -39,13 +39,22 @@ export function shore(scene, height, radius, trail, palette={}, steps=384) {
   }
   g.setAttribute('color', new T.BufferAttribute(colors,3))
   g.computeVertexNormals()
+  // The shared shelf closes deep water. Omit coplanar tile skirts.
+  const indices=g.index.array,kept=[]
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],d=indices[i+2]
+    if(max(p.getY(a),p.getY(b),p.getY(d))> -23.99)kept.push(a,b,d)
+  }
+  g.setIndex(kept)
   const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
   m.receiveShadow=true
   m.name='Herb banks and shoals'
+  scene.add(m)
+  if(scene.position.x||scene.position.z)return
   const bed = new T.Mesh(new T.PlaneGeometry(6000,6000).rotateX(-PI/2),new T.MeshLambertMaterial({color:sea}))
   bed.position.y=-24.09
   bed.name='Continental shelf'
-  scene.add(m,bed)
+  scene.add(bed)
 }
 
 // A five-blade tuft or a small six-petal wildflower. Per-tip bend includes
@@ -88,7 +97,7 @@ function gardenMesh(scene, sky, points, bloom, palette) {
     s.uniforms.seconds=sky.uniforms.seconds
     s.vertexShader = bendGLSL+'uniform float seconds;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
-    vec3 anchor = instanceMatrix[3].xyz;
+    vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
     float flex = max(position.y,0.);
     transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));
@@ -138,7 +147,14 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
   }
   const mesh=gardenMesh(scene,sky,grass,false,palette)
   gardenMesh(scene,sky,flowers,true,palette)
-  return ()=>{if(mesh)mesh.count=floor(grass.length*scene.userData.contacts.quality.density)}
+  let lastDensity=-1
+  return ()=>{
+    if(!mesh)return
+    const density=scene.userData.contacts.quality.density
+    if(density===lastDensity)return
+    lastDensity=density
+    mesh.count=floor(grass.length*density)
+  }
 }
 
 const tints={birch:0xffeeab,broadleaf:0xc2eab1,sakura:0xffcedf,pine:0x8ac476,maple:0xffcca9}
@@ -180,7 +196,10 @@ export function woodland(scene,sky,obstacles,state,{
     rocks.stone(x,y-.06,z,r,h)
     if(r>.44&&h>.36)obstacles.push({x,z,r:r*.86,top:y+h,ledge:true})
   }
-  rocks.mesh(scene,'Lichen and wet granite')
+  const rockGroup=rocks.mesh(scene,'Lichen and wet granite')
+  for(const child of rockGroup.children){
+    if(child.name.endsWith(' / pebbles'))child.castShadow=false
+  }
   let cull
   const ready=loadQuaterniusFoliage(scene,trees,shrubs,createFoliageMaterials(sky.uniforms.seconds,sky.uniforms),
     (_,update)=>{ cull=update })

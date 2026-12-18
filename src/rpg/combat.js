@@ -2,6 +2,10 @@ import * as T from 'three'
 import {createSkills} from './skills.js'
 import {prop} from '../world/gardens.js'
 
+const ultFogColor=new T.Color(0x7368ae)
+const MAX_FLOATS=48
+const FLOAT_STYLE='position:fixed;left:0;top:0;z-index:1;pointer-events:none;will-change:transform,opacity;text-shadow:0 2px 4px #092036,0 0 6px #152234a6;font:bold 25px Georgia'
+
 export function practice(group,point,obstacles){
   return [-1,0,1].map(i=>{
     const x=point.x+i*2.75,z=point.z-Math.abs(i)*1.5
@@ -13,15 +17,44 @@ export function practice(group,point,obstacles){
 export function createCombat(scene,state,sound,ui,camera){
   const ally={get hp(){return state.hp},get mp(){return state.mp},set mp(v){state.mp=v},shield:0}
   const allies=[ally]
-  const floats=[]
+  const floats=[],floatPool=[]
   let enemies=[],hero,shake=0,stop=0
   const pt=new T.Vector3()
-  function number(actor,value,color){
+  function acquireFloat(){
+    if(floatPool.length)return floatPool.pop()
+    if(floats.length>=MAX_FLOATS){
+      let oldest=0
+      for(let i=1;i<floats.length;i++)if(floats[i].age>floats[oldest].age)oldest=i
+      const f=floats[oldest]
+      floats[oldest]=floats[floats.length-1]
+      floats.pop()
+      return f
+    }
     const el=document.createElement('b')
-    el.style.cssText='position:fixed;pointer-events:none;text-shadow:0 2px 4px #092036,0 0 6px #152234a6;font:bold 25px Georgia;color:'+color
+    el.style.cssText=FLOAT_STYLE
+    el.hidden=true
     document.body.append(el)
-    el.textContent=value
-    floats.push({el,age:0,x:Math.random()*64-32,actor})
+    return {el,age:0,x:0,actor:null,color:'',opacity:0}
+  }
+  function releaseFloat(f){
+    f.el.hidden=true
+    f.el.style.opacity='0'
+    f.actor=null
+    f.opacity=0
+    floatPool.push(f)
+  }
+  function number(actor,value,color){
+    if(typeof document==='undefined'||!actor)return
+    const f=acquireFloat()
+    f.age=0
+    f.x=Math.random()*64-32
+    f.actor=actor
+    if(f.color!==color){f.color=color;f.el.style.color=color}
+    f.el.textContent=value
+    f.el.style.opacity='0'
+    f.opacity=0
+    f.el.hidden=false
+    floats.push(f)
   }
   const skills=createSkills(scene,{
     hit(enemy,amount,crit,push){
@@ -43,8 +76,7 @@ export function createCombat(scene,state,sound,ui,camera){
     hero=player
     if(foes){
       skills.clear()
-      for(const f of floats)f.el.remove()
-      floats.length=0
+      while(floats.length)releaseFloat(floats.pop())
       enemies=foes
       ally.shield=0
     }
@@ -67,21 +99,32 @@ export function createCombat(scene,state,sound,ui,camera){
     if(u>0){
       camera.translateZ(3*u)
       camera.position.y+=u*1.23
-      space.fog?.color.lerp(new T.Color(0x7368ae),u*.47)
+      space.fog?.color.lerp(ultFogColor,u*.47)
     }
     camera.position.y+=shake*Math.sin(time*94)
     shake*=Math.exp(-13*dt)
     camera.updateMatrixWorld()
+    if(!floats.length)return
+    const halfW=innerWidth*.5,halfH=innerHeight*.5
     for(let i=floats.length-1;i>=0;i--){
       const f=floats[i]
       f.age+=dt
-      if(f.age>1.13){f.el.remove();floats.splice(i,1);continue}
+      if(f.age>1.13||!f.actor){
+        releaseFloat(f)
+        floats[i]=floats[floats.length-1]
+        floats.pop()
+        continue
+      }
       pt.copy(f.actor.position)
       pt.y+=2+f.age*.7
       pt.project(camera)
-      f.el.style.opacity=pt.z>1?0:Math.min(1,(1.13-f.age)*3)
-      f.el.style.left=(1+pt.x)*innerWidth/2+f.x+'px'
-      f.el.style.top=(1-pt.y)*innerHeight/2+'px'
+      const op=pt.z>1?0:Math.min(1,(1.13-f.age)*3)
+      if(op!==f.opacity){f.opacity=op;f.el.style.opacity=op}
+      if(op>0){
+        const px=(1+pt.x)*halfW+f.x
+        const py=(1-pt.y)*halfH
+        f.el.style.transform=`translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`
+      }
     }
   }
   return {ally,allies,bind,update,cast,lens,number,skills,get paused(){return stop>0}}
