@@ -10,6 +10,7 @@
 body{margin:0;overflow:hidden;background:var(--bg-void);color:var(--cream);font:14px 'Segoe UI Variable', 'Segoe UI', sans-serif;font-variant-numeric:tabular-nums}
 *{box-sizing:border-box}
 #ui,#screen{position:fixed;inset:0;pointer-events:none}
+#ui{z-index:5}
 #ui [hidden]{display:none!important}
 #ui :is(button,input,select,label,section,.crest,.mini,#turntable){pointer-events:auto}
 #screen{display:grid;place-items:center}
@@ -269,7 +270,10 @@ body{margin:0;overflow:hidden;background:var(--bg-void);color:var(--cream);font:
 #ui #atlas footer{gap:18px!important}
 #ui #atlas footer label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
 #ui #atlas footer button{background:linear-gradient(#ffe5a0,#f7ca72 65%,#efb759);color:#433526;box-shadow:0 3px #c48e3b,inset 0 2px #fff4da77;border:2px solid #ffe3a5;border-radius:999px;padding:8px 18px;font-weight:750}
-#ui #atlas #chart{border-radius:24px!important;box-shadow:0 0 0 3px #f0c98099,0 10px 30px #091e2855!important}
+#ui #atlas #chart{
+  width:min(76vh,calc(100vh - 188px),88vw)!important;height:min(76vh,calc(100vh - 188px),88vw)!important;
+  border-radius:24px!important;box-shadow:0 0 0 3px #f0c98099,0 10px 30px #091e2855!important
+}
 #ui .mode-map #atlas:not([style*="transparent"]) #chart{filter:url(#seaMist)}
 #ui .tools input[type=range]{flex:1}
 #ui .tools button:not(.dismiss){border-radius:999px}

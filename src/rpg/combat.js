@@ -4,7 +4,7 @@ import {prop} from '../world/gardens.js'
 
 const ultFogColor=new T.Color(0x7368ae)
 const MAX_FLOATS=48
-const FLOAT_STYLE='position:fixed;left:0;top:0;pointer-events:none;will-change:transform,opacity;text-shadow:0 2px 4px #092036,0 0 6px #152234a6;font:bold 25px Georgia'
+const FLOAT_STYLE='position:fixed;left:0;top:0;z-index:1;pointer-events:none;will-change:transform,opacity;text-shadow:0 2px 4px #092036,0 0 6px #152234a6;font:bold 25px Georgia'
 
 export function practice(group,point,obstacles){
   return [-1,0,1].map(i=>{

@@ -45,10 +45,10 @@ export function clouds(group,chart,state){
     const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
     for(let i=0;i<count;i++){
       const offset=(i/count-.5)*length
-      const px=x+(length<20?offset:Math.sin(i*9)*2)
-      const pz=z+(length<20?Math.cos(i)*2:offset)
+      const px=x+(length<20?offset:Math.sin(i*1.9)*5.2+Math.cos(i*7.3)*2.1)
+      const pz=z+(length<20?Math.cos(i)*2:offset+Math.sin(i*3.1)*1.4)
       const y=Math.max(0,chart.height(px,pz))+1+3*Math.sin(i*21)**2
-      mesh.setMatrixAt(i,new T.Matrix4().makeScale(12+i%4,6+i%8,1).setPosition(px,y,pz))
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(14+(i%5)*2.4,7+(i%7)*1.2,1).setPosition(px,y,pz))
     }
     group.add(mesh)
     banks.push({bank:chart.clouds[banks.length],mesh,zone:ZONES.find(v=>v.id===id),opacity:1})
@@ -135,11 +135,12 @@ function drawPuff(g,x,y,rx,ry,inner,mid,outer){
   g.save()
   g.translate(x,y)
   if(ry!==rx)g.scale(1,ry/rx)
-  const grad=g.createRadialGradient(0,-rx*.08,rx*.08,0,0,rx)
+  const zero=outer.replace(/[\d.]+\)$/,'0)')
+  const grad=g.createRadialGradient(0,-rx*.06,0,0,0,rx)
   grad.addColorStop(0,inner)
-  grad.addColorStop(.58,mid)
-  grad.addColorStop(.82,outer)
-  grad.addColorStop(1,'rgba(0,0,0,0)')
+  grad.addColorStop(.48,mid)
+  grad.addColorStop(.78,outer)
+  grad.addColorStop(1,zero)
   g.fillStyle=grad
   g.beginPath();g.arc(0,0,rx,0,Math.PI*2);g.fill()
   g.restore()
@@ -200,16 +201,16 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   const night=day!==undefined?day<=.5:!!(c.closest?.('.mini.night')||(typeof document!=='undefined'&&document.getElementById('ui')?.dataset?.sky==='night'))
   const pal=night
     ?{
-      shade:['rgba(52,68,112,.88)','rgba(44,58,98,.72)','rgba(36,48,84,.28)'],
-      body:['rgba(116,134,186,.94)','rgba(88,106,158,.86)','rgba(60,76,124,.34)'],
-      hi:['rgba(182,198,238,.82)','rgba(138,156,208,.56)','rgba(96,114,166,.12)'],
-      wash:['rgba(52,68,112,0)','rgba(68,84,132,.84)','rgba(46,60,104,.93)']
+      shade:['rgba(54,70,114,.55)','rgba(50,66,108,.36)','rgba(46,62,102,.12)'],
+      body:['rgba(116,134,186,.9)','rgba(96,114,166,.68)','rgba(78,96,148,.18)'],
+      hi:['rgba(182,198,238,.68)','rgba(148,166,214,.38)','rgba(124,142,194,.08)'],
+      wash:['rgba(52,68,112,0)','rgba(68,84,132,.8)','rgba(52,68,112,.9)']
     }
     :{
-      shade:['rgba(202,216,236,.9)','rgba(188,208,230,.72)','rgba(176,198,224,.26)'],
-      body:['rgba(246,236,242,.95)','rgba(232,228,244,.86)','rgba(208,222,238,.34)'],
-      hi:['rgba(255,244,228,.86)','rgba(252,232,222,.56)','rgba(232,224,238,.12)'],
-      wash:['rgba(218,228,242,0)','rgba(234,228,242,.82)','rgba(210,222,238,.92)']
+      shade:['rgba(206,220,238,.48)','rgba(202,216,236,.3)','rgba(198,214,234,.1)'],
+      body:['rgba(248,240,244,.92)','rgba(238,232,246,.7)','rgba(226,230,244,.18)'],
+      hi:['rgba(255,248,236,.72)','rgba(252,238,228,.38)','rgba(244,236,242,.08)'],
+      wash:['rgba(226,234,244,0)','rgba(238,234,244,.8)','rgba(224,232,244,.9)']
     }
   g.clearRect(0,0,n,n)
   if(!aerial) g.drawImage(illustration(chart),0,0,n,n)
@@ -272,9 +273,9 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
       for(let i=0;i<16;i++){
         const fx=u+n*.1+((i*37)%100)/100*Math.max(n*.16,span)
         const fy=((i*29)%100)/100*n
-        const sc=.95+.35*Math.sin(i*1.4+bank.x)
+        const sc=1.05+.42*Math.sin(i*1.4+bank.x)
         const col=i%3===0?pal.hi:pal.body
-        drawPuff(g,fx+n*.006*Math.sin(t*.5+i),fy+n*.004*Math.cos(t*.4+i),r*sc,r*.78*sc,col[0],col[1],col[2])
+        drawPuff(g,fx+n*.006*Math.sin(t*.5+i),fy+n*.004*Math.cos(t*.4+i),r*sc,r*.88*sc,col[0],col[1],col[2].replace(/[\d.]+\)$/,'0.02)'))
       }
       drawLockBadge(g,Math.min(n-n*.08,u+n*.085),n*.5,zone.level,big,night)
     }
