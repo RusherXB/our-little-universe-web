@@ -1,3 +1,4 @@
+import {radialTexture} from './beacon.js'
 import * as T from 'three'
 import {createUI} from './ui/index.js'
 import {createSky} from './sky.js'
@@ -6,7 +7,8 @@ import {createSound} from './sound.js'
 import {qualityFor} from './quality.js'
 import {createMotor,createView} from './motion.js'
 import {createCtrlTap} from './look.js'
-import {createTraveler} from './traveler.js'
+import {loadMender} from './rpg/hero.js'
+import {createCombat,practice} from './rpg/combat.js'
 import {bathymetry} from './water.js'
 import {createHaven,havenHeight,HOME_PLOTS,gate,waystone,training} from './world/haven.js'
 import {ZONES,makeGear,SLOTS} from './rpg/config.js'
@@ -31,7 +33,13 @@ const keys=new Set(),ctrl=createCtrlTap()
 let mode='title',started=false,cursor=true,t=0,last=0,phase=.18,day=1,chart,land,world,motor,view
 let fog,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,aerial=false,prompt,jump=false,stamp=-1
 const screenPoint=new T.Vector3()
-const cooldowns=new Array(6).fill(0)
+const shade=new T.Mesh(new T.PlaneGeometry(1.44,1.12).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+  map:radialTexture(),transparent:true,depthWrite:false,color:0x30192d,opacity:.8
+}))
+scene.add(shade)
+const combat=createCombat(scene,state,sound,ui,camera)
+const cooldowns=combat.skills.cooldowns
+let makeHero
 
 function resize(){
   contacts.quality=qualityFor(settings.quality)
@@ -52,12 +60,14 @@ function disposeObject(o){
 }
 function dress(){
   attributes=stats(state)
-  if(hero)disposeObject(hero.root)
-  if(preview)disposeObject(preview.root)
-  hero=createTraveler(state.appearance)
-  scene.add(hero.root)
-  preview=createTraveler(state.appearance)
-  turn?.scene.add(preview.root)
+  if(!hero){
+    hero=makeHero()
+    preview=makeHero()
+    scene.add(hero.root)
+  }
+  hero.apply(state)
+  preview.apply(state)
+  if(motor)combat.bind(hero,motor,attributes)
 }
 function attachPreview(slot){
   if(!turn){
@@ -67,13 +77,26 @@ function attachPreview(slot){
     key.position.set(-2,4,3)
     const rim=new T.DirectionalLight(0x87dbff,2.2)
     rim.position.set(1,2,-3)
-    stage.add(preview.root,key,rim,new T.HemisphereLight(0xf0fbff,0xd4ae99,1.8))
+    const shadow=shade.clone()
+    shadow.material=shade.material.clone()
+    shadow.position.y=.006
+    const rimProfile=[[0,-.085],[.78,-.085],[.82,-.06],[.83,-.02],[.8,0],[0,0]]
+    const dais=new T.Mesh(new T.LatheGeometry(rimProfile.map(([r,y])=>new T.Vector2(r,y)),72),new T.MeshStandardMaterial({color:0x2b4853,roughness:.64}))
+    for(const radius of [.66,.725,.82]){
+      const ring=new T.Mesh(new T.TorusGeometry(radius,.008,6,96),new T.MeshStandardMaterial({color:0xffd674,metalness:.3}))
+      ring.rotation.x=Math.PI/2
+      ring.position.y=radius>.8?-.023:.002
+      dais.add(ring)
+    }
+    stage.add(dais,shadow,preview.root,key,rim,new T.HemisphereLight(0xf0fbff,0xd4ae99,1.8))
     const c=render.domElement
     c.style.cssText='width:100%;height:100%;display:block;cursor:grab'
     c.onpointerdown=e=>c.setPointerCapture(e.pointerId)
     c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))spin+=e.movementX*.012}
     turn={scene:stage,eye,render,c}
   }
+  turn.eye.position.set(0,1.26,4.58)
+  turn.eye.lookAt(0,.93,0)
   slot.append(turn.c)
   spin=Math.PI+.22
 }
@@ -86,8 +109,6 @@ function showcase(dt){
     eye.aspect=a/b
     eye.updateProjectionMatrix()
   }
-  eye.position.set(0,1.08,4.15)
-  eye.lookAt(0,.95,0)
   preview.root.rotation.y=spin+.14*Math.sin(t*.68)
   preview.update(t,dt,0,true,0,false)
   render.render(turn.scene,eye)
@@ -109,9 +130,11 @@ function loadIsland(id=0){
   chart=havenChart()
   const obstacles=[]
   world=createHaven(land,sky,obstacles,state)
+  const foes=practice(land,training,obstacles)
   const surface=world.surface||chart.height
   motor=createMotor(surface,obstacles,()=>0,()=>0)
   motor.setFlyMode(settings.fly)
+  combat.bind(hero,motor,attributes,foes)
   view=createView(camera,surface,obstacles)
   fog=clouds(land,chart,state)
   sound.setSites(chart.sites)
@@ -198,9 +221,10 @@ function emit(action,value){
     case 'reset':resetDiscovery(state);loadIsland();show('tools');persist();break
     case 'exp':case 'level':
       addExp(state,action==='level'?expForLevel(state.level):100)
-      attributes=stats(state);persist();show('tools');ui.toast('Level '+state.level);break
+      dress();hero.play("Victory_LevelUp");persist();show('tools');ui.toast('Level '+state.level);break
     case 'sample':addItem(state,makeGear(SLOTS[Math.floor(Math.random()*8)],state.level,'epic'));persist();ui.toast('Epic gear added');break
     case 'travel':travel(value);break
+    case 'cast':if(mode==='play')combat.cast(value);break
     case 'interact':interact();break
     case 'dash':dash();break
   }
@@ -221,17 +245,19 @@ function interact(){
   const hit=nearest()
   if(!hit)return
   if(hit.action==='tree'&&harvest(state,hit.target)){
+    hero.play("Chop_Tree")
     world.chop(hit.target)
     sound.playSurfaceStep('wood',hit.target,1)
     ui.feed('+1 Wood log')
   }else if(hit.action==='stone'){
+    hero.play('Interact')
     if(discoverZone(state,'sunlit-1')){ui.toast('Sunward Meadow discovered');sound.collect(2)}
     else ui.toast('Waystone attuned')
   }else if(hit.action==='sail')travel('sunlit-1')
   persist()
 }
 let dashUntil=0
-function dash(){if(t>dashUntil+1)dashUntil=t+.22}
+function dash(){if(t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
 function keydown(e){
   const k=e.code
   ctrl.onKeyDown(k,e.repeat)
@@ -249,6 +275,7 @@ function keydown(e){
     aerial=k==='KeyM';show(same?'play':'map')
   }else if(mode==='play'){
     keys.add(k)
+    if(/^Digit[1-6]$/.test(k)||k==='KeyQ')combat.cast(k==='KeyQ'?5:Number(k.slice(-1))-1)
     if(k==='Space')jump=true
     if(k==='KeyE')interact()
     if(k.startsWith('Shift'))dash()
@@ -287,7 +314,7 @@ function move(dt){
     fast:has('ShiftLeft')||has('ShiftRight'),glide:has('Space'),flyDown:has('KeyZ')||has('KeyF'),jump
   },view.yaw)
   jump=false
-  if(jumped)sound.jump()
+  if(jumped){sound.jump();hero.play("Jump_Start")}
   if(opened)sound.glide()
   if(landed)sound.land(motor.position.y<0)
   const locked=confine(state,chart,motor.position)
@@ -302,7 +329,10 @@ function loop(now){
   const dt=Math.min(.05,(now-last)/1000)||.016
   last=now;t+=dt
   const playing=mode==='play',p=motor.position,top=!!map&&aerial
-  if(playing)move(dt)
+  if(playing){
+    if(!combat.paused)move(dt)
+    combat.update(dt,motor)
+  }
   contacts.begin(p)
   if(started){
     contacts.dry.add(p.x,p.y,p.z)
@@ -311,10 +341,12 @@ function loop(now){
   day=sky.update(t,phase,p,top?1:0)
   world.update(t,dt,day,p)
   fog(t,dt,day)
-  hero.root.visible=started
+  shade.visible=started&&motor.grounded&&p.y>=0
+  shade.position.set(p.x,p.y+.027,p.z)
+  hero.root.visible=started&&mode!=='create'
   hero.root.position.copy(p)
   hero.root.rotation.y=-motor.heading
-  hero.update(t,dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding)
+  hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding)
   if(!started){
     camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
     camera.lookAt(-1,2,-4)
@@ -325,6 +357,7 @@ function loop(now){
     camera.updateProjectionMatrix()
   }else view.update(motor,dt,1,t,false)
   sound.update(t,day,started?motor:null,view.yaw,null,p=>p.y<0?'water':p.y<.9?'sand':'grass',chart.height,sky.uniforms.dusk.value)
+  if(playing)combat.lens(dt,t)
   film.draw(scene,camera,day)
   if(mode==='gear'||mode==='create')showcase(dt)
   if(playing){
@@ -345,8 +378,11 @@ function loop(now){
   }
   requestAnimationFrame(loop)
 }
-resize()
-dress()
-loadIsland()
-show('title')
-requestAnimationFrame(loop)
+loadMender().then(make=>{
+  makeHero=make
+  resize()
+  dress()
+  loadIsland()
+  show('title')
+  requestAnimationFrame(loop)
+})

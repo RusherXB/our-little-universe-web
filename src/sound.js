@@ -768,6 +768,27 @@ export function createSound() {
     bell(93, t + 0.14, 0.016, 1.45, 0.68 * side)
   }
 
+  function cast(index, pos) {
+    if (!ctx || muted || paused || !channels.sfx) return
+    const src=sourceMix(listener||pos,facing,[pos],34)
+    if(!src)return
+    const now=ctx.currentTime, x=src.side, v=src.gain
+    const chords=[[86,93],[50,57,74],[62,69,78,81],[71,78],[66,73,81],[50,57,62,69,76,81,86]]
+    chords[index].forEach((key,i)=>bell(key,now+i*(index===5?.117:.068),v*.057,1.18+i*.15,x))
+    const electric=(at,volume)=>{
+      brush(at,1290,.11,.22*volume,x)
+      brush(at+.052,380,.22,.31*volume,x)
+      tone(envelope(pan(sfxBus,x),at,.008,.32,.1*volume),at,.32,351,64)
+    }
+    if(index===0||index===4)electric(now,v*.75)
+    if(index===3)for(let i=0;i<6;i++)electric(now+.75*i,v*.46)
+    if(index===1||index===5){
+      const at=now+(index===5?.88:.28)
+      electric(at,v)
+      brush(at,164,.87,.62*v,x,sfxBus,brownNoise)
+      tone(envelope(pan(sfxHallBus,x),at,.016,.94,.2*v),at,.94,112,39)
+    }
+  }
   function select() {
     if (ctx && !muted) {
       bell(81, ctx.currentTime, 0.045, 0.54)
@@ -860,7 +881,7 @@ export function createSound() {
     if (!source) return
     const now = ctx.currentTime
     const side = source.side + (++stride % 2 === 0 ? 0.12 : -0.12)
-    if (surface === 'water' || pos.y < waterLevelAt(pos.x, pos.z)) {
+    if (surface === 'water' || pos.y < (sites?0:waterLevelAt(pos.x, pos.z))) {
       if (channels.water) waterRipples(now, (0.32 + 0.15 * pace) * source.gain, 4, source.side)
       return
     }
@@ -899,6 +920,7 @@ export function createSound() {
   }
   return {
     start,
+    cast,
     setSites(layout) { sites=layout },
     playSurfaceStep,
     playFishSplash,
