@@ -412,7 +412,8 @@ test('position foley pans toward its source and keeps wood, fish and pond calls 
     sound.playSurfaceStep('stone', listener.position)
     assert.equal(nodes.oscillators.length, voices)
     sound.setPaused(false)
-    nodes.ctx.currentTime += 2
+    // Allow the full 0.55–2.15 second lapping interval.
+    nodes.ctx.currentTime += 2.2
     const start = nodes.panners.length
     listener.position = { x: 24, y: 8, z: -114 }
     sound.update(3, 0, listener, 0, null, () => 'grass', height)
