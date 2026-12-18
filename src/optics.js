@@ -65,7 +65,7 @@ export const optics = /*glsl*/ `
 uniform mat4 unproject;
 uniform vec3 eye;
 uniform vec2 sunScreen;
-uniform float time,shafts,quality,aerial,shaftLight;
+uniform float time,shafts,quality,aerial,shaftLight,causticsGain;
 uniform sampler2D depthMap,cells,weather,lamps;
 float level(vec2 point){
   #ifndef SEA_LEVEL_ONLY
@@ -119,7 +119,7 @@ vec3 atmosphere(vec3 c){
         }
         float light=glint*smoothstep(.02,.46,depth)*(1.-smoothstep(1.9,5.5,depth));
         c*=mix(vec3(1.),vec3(.38,.969,1.14),visibility*smoothstep(0.,2.85,depth));
-        c+=vec3(.71,1.,.94)*light*visibility*(.011+.177*day)*smoothstep(.04,.48,c.g);
+        c+=vec3(.71,1.,.94)*light*visibility*(.011+.177*day)*smoothstep(.04,.48,c.g)*causticsGain;
       }
     }
     if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));

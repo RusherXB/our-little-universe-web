@@ -65,9 +65,10 @@ const fragment = /*glsl*/ `
   #include <shadowmask_pars_fragment>
   ${sampleBed}
   uniform sampler2D mirrorSampler,weather;
-  uniform vec3 solar,lunar;
+  uniform vec3 solar,lunar,extinction;
   uniform vec4 swimmers[8];
   uniform float seconds,day,dusk,aerial,beaconLit,hasMirror;
+  uniform float fresnelScale,waveHeight,foamIntensity;
   uniform float biome;
   uniform vec2 icePool;
   varying vec3 surface;
@@ -85,7 +86,7 @@ const fragment = /*glsl*/ `
     // The sheltered glacial basin is calmer than the open coast. Keep
     // swimmer wakes independent of the reduced wind fetch.
     float glacial=1.-smoothstep(8.,14.,distance(p,icePool));
-    waves*=1.-.84*glacial;
+    waves*=(1.-.84*glacial)*waveHeight;
     float wake=0.;
     if(dist<70.){
       for(int i=0;i<8;i++){
@@ -105,13 +106,14 @@ const fragment = /*glsl*/ `
     vec3 n=normalize(vec3(waves.x*.197,1.,waves.y*.27));
     float nv=clamp(dot(n,v),0.,1.);
     float fresnel=${F0}+(1.-${F0})*pow(1.-nv,5.);
+    fresnel=clamp(fresnel*fresnelScale,0.,1.);
     float shadow=getShadowMask();
     float edge=smoothstep(.0,.15,depth);
     fresnel*=mix(.27,1.,smoothstep(.0,.8,depth));
     fresnel+=(1.-fresnel)*.37*glacial*smoothstep(.07,1.3,depth);
     float sunlit=.25+.75*shadow;
     float optical=depth/max(.48,nv);
-    vec3 attenuation=exp(-vec3(${extinction.join(',')})*optical);
+    vec3 attenuation=exp(-extinction*optical);
     // Exponential extinction gives the body its colour. Multiple scattering
     // progressively hides the bed at depth, independently of the viewing angle.
     float body=1.-attenuation.g*exp(-.032*pow(max(depth-1.6,0.),2.));
@@ -131,7 +133,7 @@ const fragment = /*glsl*/ `
     float ripple=sin(depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r);
     float foam=(1.-smoothstep(.036,.27,depth+.09*sin(seconds*1.5+4.*a.r)+.22*(fine.r-.44)));
     foam+=.37*smoothstep(.67,.99,ripple)*shore;
-    foam=clamp(foam*smoothstep(.29,.67,.58*fine.r+.42*b.r)+.32*wake,0.,.92);
+    foam=clamp((foam*smoothstep(.29,.67,.58*fine.r+.42*b.r)+.32*wake)*foamIntensity,0.,.92);
     vec3 foamTint=mix(vec3(.081,.31,.39),vec3(.85,1.,.954),day)*sunlit;
     float alpha=mix(mix(body,1.,fresnel),1.,foam);
     vec3 col=mix(mix(sea*body,reflected,fresnel),foamTint,foam);
@@ -165,6 +167,12 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
   const size = new T.Vector2()
   let exclude = [],
     version = -1
+  const waterDefaults = {
+    extinction: uniforms.extinction ?? { value: new T.Vector3(...extinction) },
+    fresnelScale: uniforms.fresnelScale ?? { value: 1.0 },
+    waveHeight: uniforms.waveHeight ?? { value: 1.0 },
+    foamIntensity: uniforms.foamIntensity ?? { value: 1.0 }
+  }
   function plane(pond) {
     const geometry = pond ? new T.CircleGeometry(1.065, 96) : new T.PlaneGeometry(5600, 5600)
     const mesh = new Water(geometry, { textureWidth: 4, textureHeight: 4, clipBias: 0.001 })
@@ -185,7 +193,7 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
       vertexShader: vertex,
       fragmentShader: fragment
     })
-    Object.assign(m.uniforms, uniforms, { bed, swimmers: contacts.wet.uniform, hasMirror: { value: 0 } })
+    Object.assign(m.uniforms, uniforms, waterDefaults, { bed, swimmers: contacts.wet.uniform, hasMirror: { value: 0 } })
     const rt = m.uniforms.mirrorSampler.value.renderTarget
     const reflect = mesh.onBeforeRender,
       eye = new T.Vector3(),

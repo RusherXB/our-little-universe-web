@@ -208,6 +208,51 @@ function reef(group,chart,rings){
   return (t,p)=>{fish(t,p);scuttle(t,p)}
 }
 
+const _lanternMat = new T.Matrix4()
+const _lanternWorld = new T.Matrix4()
+const _lanternPos = new T.Vector3()
+const _localInv = new T.Matrix4()
+
+export function collectLanternSources(root) {
+  if (!root) return []
+  root.updateMatrixWorld?.(true)
+  const sources = []
+  const pushDeduped = (x, y, z) => {
+    for (let i = 0; i < sources.length; i++) {
+      const dx = sources[i].x - x
+      const dz = sources[i].z - z
+      if (dx * dx + dz * dz < 0.25) return
+    }
+    sources.push({ x, y: y + 1.55, z, r: 0.3 })
+  }
+  root.traverse((o) => {
+    const name = o.name || ''
+    if (name !== 'stone_lantern' && !name.startsWith('stone_lantern:')) return
+    if (/LanternGlass/i.test(name)) return
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _lanternMat)
+        _lanternWorld.multiplyMatrices(o.matrixWorld, _lanternMat)
+        _lanternPos.setFromMatrixPosition(_lanternWorld)
+        pushDeduped(_lanternPos.x, _lanternPos.y, _lanternPos.z)
+      }
+    } else {
+      _lanternPos.setFromMatrixPosition(o.matrixWorld)
+      pushDeduped(_lanternPos.x, _lanternPos.y, _lanternPos.z)
+    }
+  })
+  return sources
+}
+
+function toGroupLocalSources(group, sources) {
+  group.updateMatrixWorld?.(true)
+  _localInv.copy(group.matrixWorld).invert()
+  return sources.map((s) => {
+    _lanternPos.set(s.x, s.y, s.z).applyMatrix4(_localInv)
+    return { x: _lanternPos.x, y: _lanternPos.y, z: _lanternPos.z, r: s.r }
+  })
+}
+
 export function weather(group,sky,chart){
   const {id,centers,height,falls,thermals}=chart
   const rings=ripplePool(group)
@@ -226,20 +271,33 @@ export function weather(group,sky,chart){
     }
   }
   if(id===1||id===3)updates.push(reef(group,chart,rings))
+  let steamCollected=id!==4
+  let lastEnvVersion=group.userData?.envVersion??-1
   if(id===2||id===4){
     updates.push(walkers(group,chart,id===2?'fox':'snow_fox',range.filter((_,i)=>i%2)))
     updates.push(walkers(group,chart,id===2?'deer':'owl',range.filter((_,i)=>!(i%2))))
     if(id===2)steam(group,sky,[{x:centers[1].x,y:.04,z:centers[1].z-14,r:5.4}])
     else {
       sky.uniforms.icePool?.value.set(centers[1].x,centers[1].z-14)
-      const sources=[]
-      group.traverse(o=>{
-        if(o.name==='stone_lantern')sources.push({x:o.position.x,y:o.position.y+1.55,z:o.position.z,r:.3})
-      })
-      if(sources.length)steam(group,sky,sources)
+      const sources=collectLanternSources(group)
+      if(sources.length){
+        steam(group,sky,toGroupLocalSources(group,sources))
+        steamCollected=true
+      }
     }
   }
   return (t,dt,day,focus)=>{
+    if(!steamCollected){
+      const envVer=group.userData?.envVersion??0
+      if(envVer!==lastEnvVersion){
+        lastEnvVersion=envVer
+        const sources=collectLanternSources(group)
+        if(sources.length){
+          steam(group,sky,toGroupLocalSources(group,sources))
+          steamCollected=true
+        }
+      }
+    }
     birds(t,day,focus)
     insects?.(t,day,focus)
     for(const fn of updates)fn(t,focus)

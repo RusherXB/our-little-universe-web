@@ -1,0 +1,1114 @@
+/* OLU Studio — Cozy twilight-teal & butter-gold lazy stylesheet.
+ * Strictly scoped under #olu-studio-root / .olu-studio-* so zero styles bleed into game UI.
+ */
+
+#olu-studio-root {
+  --st-void: #0b1c22;
+  --st-cream: #fff3da;
+  --st-cream-soft: #f7e8cb;
+  --st-muted: #b4d4cf;
+  --st-gold: #f7ca72;
+  --st-gold-hi: #ffe5a0;
+  --st-gold-lip: #c48e3b;
+  --st-teal-top: rgba(35, 71, 84, 0.93);
+  --st-teal-bot: rgba(22, 45, 55, 0.92);
+  --st-recess: rgba(12, 34, 44, 0.82);
+  --st-recess-deep: rgba(8, 24, 32, 0.9);
+  --st-ok: #5de09e;
+  --st-danger: #ff8b80;
+  --st-sky: #68d1ff;
+  --st-line: 2px solid rgba(240, 201, 128, 0.35);
+  --st-line-soft: 1px solid rgba(255, 232, 186, 0.16);
+  --st-shadow: 0 14px 36px rgba(7, 18, 24, 0.54), inset 0 1px rgba(255, 244, 218, 0.17), inset 0 0 0 1.5px rgba(255, 232, 186, 0.08);
+  --st-lip: 0 3px #0a202a, inset 0 2px rgba(255, 232, 186, 0.2);
+  --st-serif: Georgia, Palatino, serif;
+  --st-spring: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  color: var(--st-cream);
+  font: 13px/1.35 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#olu-studio-root *,
+#olu-studio-root *::before,
+#olu-studio-root *::after {
+  box-sizing: border-box;
+}
+
+#olu-studio-root [hidden] {
+  display: none !important;
+}
+
+#olu-studio-root :is(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+#olu-studio-root :focus-visible {
+  outline: 2.5px solid var(--st-gold);
+  outline-offset: 2px;
+}
+
+/* Right-side compact Studio Dock (332px wide) */
+#olu-studio-root .olu-studio-dock {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: 332px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+  border-radius: 22px;
+  background: linear-gradient(175deg, var(--st-teal-top), var(--st-teal-bot));
+  border: var(--st-line);
+  box-shadow: var(--st-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: auto;
+  overflow: hidden;
+  animation: oluStudioSlideIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes oluStudioSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* Header & Top Toolbar */
+#olu-studio-root .olu-studio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+#olu-studio-root .olu-studio-crest {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#olu-studio-root .olu-studio-crest-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #ffe5a0, #f7ca72 70%, #e5ac4c);
+  color: #453021;
+  box-shadow: 0 2px var(--st-gold-lip), inset 0 1px rgba(255, 244, 218, 0.65);
+  flex-shrink: 0;
+}
+
+#olu-studio-root .olu-studio-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+#olu-studio-root .olu-studio-title {
+  margin: 0;
+  font: 700 15px/1.1 var(--st-serif);
+  color: var(--st-cream);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+#olu-studio-root .olu-studio-draft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-ok);
+  box-shadow: 0 0 6px rgba(93, 224, 158, 0.7);
+  flex-shrink: 0;
+}
+
+#olu-studio-root .olu-studio-draft-dot.dirty {
+  background: var(--st-gold);
+  box-shadow: 0 0 7px rgba(247, 202, 114, 0.85);
+}
+
+#olu-studio-root .olu-studio-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Tactile buttons */
+#olu-studio-root .olu-studio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(240, 201, 128, 0.34);
+  background: linear-gradient(#3b626b, #264752);
+  color: var(--st-cream);
+  font-weight: 650;
+  font-size: 12px;
+  line-height: 1.1;
+  cursor: pointer;
+  box-shadow: var(--st-lip);
+  transition: transform var(--st-spring), filter var(--st-spring), border-color var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-btn:enabled:hover {
+  transform: translateY(-1px);
+  border-color: var(--st-gold);
+  filter: brightness(1.1);
+}
+
+#olu-studio-root .olu-studio-btn:enabled:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 5px rgba(7, 27, 40, 0.45);
+}
+
+#olu-studio-root .olu-studio-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+#olu-studio-root .olu-studio-btn.gold,
+#olu-studio-root .olu-studio-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold) 68%, #efb759);
+  border-color: #ffe3a5;
+  color: #453021;
+  box-shadow: 0 3px var(--st-gold-lip), inset 0 1px rgba(255, 244, 218, 0.65);
+  font-weight: 750;
+}
+
+#olu-studio-root .olu-studio-btn.danger {
+  background: linear-gradient(#6e373c, #4b2329);
+  border-color: rgba(255, 139, 128, 0.55);
+  color: #ffe3dc;
+}
+
+#olu-studio-root .olu-studio-btn.icon-only {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+#olu-studio-root .olu-studio-btn.compact {
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+#olu-studio-root .olu-studio-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+}
+
+#olu-studio-root .olu-studio-perf-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+#olu-studio-root .olu-studio-perf-btn .olu-studio-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-muted);
+}
+
+#olu-studio-root .olu-studio-perf-btn[aria-pressed='true'] .olu-studio-pulse {
+  background: #2c6d4e;
+  box-shadow: 0 0 0 2px rgba(93, 224, 158, 0.45);
+}
+
+/* Action Toolbar Strip */
+#olu-studio-root .olu-studio-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 16px;
+  background: var(--st-recess);
+  border: var(--st-line-soft);
+  box-shadow: inset 0 2px 5px rgba(6, 27, 36, 0.55);
+  flex: 0 0 auto;
+}
+
+#olu-studio-root .olu-studio-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 4-Tab Nav Strip */
+#olu-studio-root .olu-studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--st-recess);
+  border: var(--st-line-soft);
+  box-shadow: inset 0 2px 5px rgba(6, 27, 36, 0.55);
+  flex: 0 0 auto;
+}
+
+#olu-studio-root .olu-studio-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--st-muted);
+  font-weight: 650;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform var(--st-spring), background var(--st-spring), color var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-tab svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+#olu-studio-root .olu-studio-tab:hover {
+  color: var(--st-cream);
+  background: rgba(59, 98, 107, 0.36);
+}
+
+#olu-studio-root .olu-studio-tab.active {
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold) 68%, #efb759);
+  color: #453021;
+  font-weight: 750;
+  box-shadow: 0 2.5px var(--st-gold-lip), inset 0 1px rgba(255, 244, 218, 0.65);
+}
+
+/* Inline Notice Strip */
+#olu-studio-root .olu-studio-notice {
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(15, 41, 53, 0.92);
+  border: 1.5px solid rgba(247, 202, 114, 0.45);
+  color: var(--st-cream);
+  flex: 0 0 auto;
+}
+
+#olu-studio-root .olu-studio-notice.ok {
+  border-color: rgba(93, 224, 158, 0.65);
+  background: rgba(20, 62, 54, 0.9);
+  color: #d7ffeb;
+}
+
+#olu-studio-root .olu-studio-notice.error {
+  border-color: rgba(255, 139, 128, 0.65);
+  background: rgba(68, 28, 33, 0.92);
+  color: #ffe0dc;
+}
+
+/* Scrollable Tab Body */
+#olu-studio-root .olu-studio-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #d2aa6d #14313c;
+}
+
+#olu-studio-root .olu-studio-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+#olu-studio-root .olu-studio-body::-webkit-scrollbar-track {
+  background: rgba(12, 34, 44, 0.45);
+  border-radius: 999px;
+}
+
+#olu-studio-root .olu-studio-body::-webkit-scrollbar-thumb {
+  background: rgba(210, 170, 109, 0.7);
+  border-radius: 999px;
+}
+
+#olu-studio-root .olu-studio-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+/* Section cards */
+#olu-studio-root .olu-studio-section {
+  padding: 10px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255, 243, 218, 0.06), rgba(156, 227, 219, 0.04));
+  border: var(--st-line-soft);
+  box-shadow: inset 0 1px rgba(255, 232, 186, 0.12), 0 3px rgba(8, 28, 37, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#olu-studio-root .olu-studio-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#olu-studio-root .olu-studio-kicker {
+  color: var(--st-gold);
+  text-transform: uppercase;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+#olu-studio-root .olu-studio-muted {
+  color: var(--st-muted);
+  font-size: 11.5px;
+}
+
+/* Inputs */
+#olu-studio-root .olu-studio-input,
+#olu-studio-root .olu-studio-textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(240, 201, 128, 0.32);
+  background: var(--st-recess-deep);
+  color: var(--st-cream);
+  font-size: 12.5px;
+  box-shadow: inset 0 2px 4px rgba(4, 15, 22, 0.65);
+  transition: border-color var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-input::placeholder,
+#olu-studio-root .olu-studio-textarea::placeholder {
+  color: rgba(180, 212, 207, 0.58);
+}
+
+#olu-studio-root .olu-studio-input:focus,
+#olu-studio-root .olu-studio-textarea:focus {
+  border-color: var(--st-gold);
+  outline: none;
+}
+
+#olu-studio-root .olu-studio-textarea {
+  resize: vertical;
+  min-height: 120px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+/* Preset Cards */
+#olu-studio-root .olu-studio-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#olu-studio-root .olu-studio-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(240, 201, 128, 0.25);
+  background: var(--st-recess);
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 2px rgba(7, 20, 27, 0.6), inset 0 1px rgba(255, 243, 218, 0.1);
+  transition: transform var(--st-spring), border-color var(--st-spring), box-shadow var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-preset-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(247, 202, 114, 0.72);
+}
+
+#olu-studio-root .olu-studio-preset-card[aria-pressed='true'] {
+  border-color: var(--st-gold);
+  background: linear-gradient(160deg, rgba(64, 108, 118, 0.75), rgba(22, 48, 59, 0.9));
+  box-shadow: 0 0 0 1.5px rgba(247, 202, 114, 0.65), 0 4px 14px rgba(247, 202, 114, 0.22);
+}
+
+#olu-studio-root .olu-studio-preset-swatch {
+  height: 26px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 243, 218, 0.22);
+  box-shadow: inset 0 1px rgba(255, 244, 218, 0.25);
+}
+
+#olu-studio-root .olu-studio-preset-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--st-cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Candy-bar sliders */
+#olu-studio-root .olu-studio-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#olu-studio-root .olu-studio-slider-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#olu-studio-root .olu-studio-slider-label {
+  font-size: 12px;
+  color: var(--st-cream-soft);
+  font-weight: 600;
+}
+
+#olu-studio-root .olu-studio-output {
+  min-width: 50px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #14323d;
+  border: 1px solid rgba(255, 232, 186, 0.2);
+  color: var(--st-gold);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#olu-studio-root input[type='range'].olu-studio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 11px;
+  margin: 2px 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 232, 186, 0.16);
+  background: linear-gradient(
+    to right,
+    var(--st-gold) var(--progress, 50%),
+    #0b242f var(--progress, 50%)
+  );
+  box-shadow: inset 0 2px 3px rgba(4, 15, 22, 0.65);
+  cursor: pointer;
+}
+
+#olu-studio-root input[type='range'].olu-studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(#fff0c3, #f7bc59);
+  border: 2px solid #ffe8ae;
+  box-shadow: 0 2px #a87938, 0 0 8px rgba(254, 180, 84, 0.45);
+  cursor: grab;
+}
+
+#olu-studio-root input[type='range'].olu-studio-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(#fff0c3, #f7bc59);
+  border: 2px solid #ffe8ae;
+  box-shadow: 0 2px #a87938;
+  cursor: grab;
+}
+
+/* Chips & Toggles */
+#olu-studio-root .olu-studio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+#olu-studio-root .olu-studio-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(240, 201, 128, 0.25);
+  background: var(--st-recess);
+  color: var(--st-muted);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform var(--st-spring), border-color var(--st-spring), color var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-chip:hover {
+  border-color: rgba(247, 202, 114, 0.7);
+  color: var(--st-cream);
+}
+
+#olu-studio-root .olu-studio-chip[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold) 70%, #efb759);
+  border-color: #ffe3a5;
+  color: #453021;
+  box-shadow: 0 2px var(--st-gold-lip);
+  font-weight: 750;
+}
+
+#olu-studio-root .olu-studio-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: var(--st-recess);
+  border: var(--st-line-soft);
+  cursor: pointer;
+}
+
+#olu-studio-root .olu-studio-switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  border: 2px solid rgba(240, 201, 128, 0.36);
+  background: #0d2530;
+  box-shadow: inset 0 2px 4px rgba(4, 18, 26, 0.65);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--st-spring), border-color var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-switch::after {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #b9d4d0;
+  box-shadow: 0 1px 2px rgba(4, 18, 26, 0.6);
+  transition: transform var(--st-spring), background var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-switch:checked {
+  background: linear-gradient(#56948a, #357577);
+  border-color: var(--st-gold);
+}
+
+#olu-studio-root .olu-studio-switch:checked::after {
+  transform: translateX(16px);
+  background: linear-gradient(#fff2c6, var(--st-gold));
+  box-shadow: 0 0 8px rgba(247, 202, 114, 0.5);
+}
+
+/* Details expander */
+#olu-studio-root .olu-studio-details {
+  border-radius: 14px;
+  background: rgba(10, 28, 36, 0.58);
+  border: var(--st-line-soft);
+  padding: 6px 8px;
+}
+
+#olu-studio-root .olu-studio-details summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--st-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#olu-studio-root .olu-studio-details summary::-webkit-details-marker {
+  display: none;
+}
+
+#olu-studio-root .olu-studio-details[open] summary {
+  color: var(--st-gold);
+  margin-bottom: 8px;
+}
+
+/* Inline Confirm Box */
+#olu-studio-root .olu-studio-confirm {
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(58, 26, 30, 0.85);
+  border: 1.5px solid rgba(255, 139, 128, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+#olu-studio-root .olu-studio-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#olu-studio-root .olu-studio-row.wrap {
+  flex-wrap: wrap;
+}
+
+/* Scene Tab Outliner & Gizmo */
+#olu-studio-root .olu-studio-outliner {
+  max-height: 186px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #d2aa6d #14313c;
+}
+
+#olu-studio-root .olu-studio-outliner-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(240, 201, 128, 0.16);
+  background: var(--st-recess);
+  color: var(--st-cream);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--st-spring), background var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-outliner-item:hover {
+  border-color: rgba(247, 202, 114, 0.55);
+  background: rgba(34, 68, 82, 0.78);
+}
+
+#olu-studio-root .olu-studio-outliner-item[aria-selected='true'] {
+  border-color: var(--st-gold);
+  background: linear-gradient(90deg, rgba(64, 114, 124, 0.85), rgba(31, 67, 79, 0.9));
+  box-shadow: inset 0 0 0 1px rgba(255, 229, 160, 0.25);
+}
+
+#olu-studio-root .olu-studio-item-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#olu-studio-root .olu-studio-item-name {
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#olu-studio-root .olu-studio-item-sub {
+  font-size: 10.5px;
+  color: var(--st-muted);
+  text-transform: capitalize;
+}
+
+#olu-studio-root .olu-studio-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+#olu-studio-root .olu-studio-badge.gold {
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold));
+  color: #453021;
+  box-shadow: 0 1px var(--st-gold-lip);
+}
+
+#olu-studio-root .olu-studio-badge.teal {
+  background: rgba(22, 54, 66, 0.9);
+  border: 1px solid rgba(180, 212, 207, 0.28);
+  color: var(--st-muted);
+}
+
+#olu-studio-root .olu-studio-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--st-recess);
+  border: var(--st-line-soft);
+}
+
+#olu-studio-root .olu-studio-seg button {
+  padding: 5px 6px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+#olu-studio-root .olu-studio-seg button[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--st-gold-hi), var(--st-gold) 70%, #efb759);
+  color: #453021;
+  font-weight: 750;
+  box-shadow: 0 2px var(--st-gold-lip);
+}
+
+/* Numeric Steppers */
+#olu-studio-root .olu-studio-steppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+#olu-studio-root .olu-studio-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#olu-studio-root .olu-studio-stepper-full {
+  grid-column: 1 / -1;
+}
+
+#olu-studio-root .olu-studio-stepper-box {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  align-items: center;
+  border-radius: 12px;
+  border: 1.5px solid rgba(240, 201, 128, 0.28);
+  background: var(--st-recess-deep);
+  overflow: hidden;
+}
+
+#olu-studio-root .olu-studio-stepper-box button {
+  height: 26px;
+  border: 0;
+  background: rgba(38, 71, 82, 0.65);
+  color: var(--st-gold);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+#olu-studio-root .olu-studio-stepper-box button:enabled:hover {
+  background: rgba(59, 98, 107, 0.9);
+}
+
+#olu-studio-root .olu-studio-stepper-box button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#olu-studio-root .olu-studio-stepper-box input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--st-cream);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 3px;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+#olu-studio-root .olu-studio-stepper-box input::-webkit-inner-spin-button,
+#olu-studio-root .olu-studio-stepper-box input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Build Prefab Cards */
+#olu-studio-root .olu-studio-prefabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#olu-studio-root .olu-studio-prefab-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(240, 201, 128, 0.24);
+  background: var(--st-recess);
+  color: var(--st-cream);
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 2px rgba(7, 20, 27, 0.55);
+  transition: transform var(--st-spring), border-color var(--st-spring), background var(--st-spring);
+}
+
+#olu-studio-root .olu-studio-prefab-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(247, 202, 114, 0.72);
+  background: rgba(31, 65, 78, 0.85);
+}
+
+#olu-studio-root .olu-studio-prefab-card[aria-pressed='true'] {
+  border-color: var(--st-ok);
+  background: linear-gradient(155deg, rgba(45, 98, 86, 0.85), rgba(20, 48, 56, 0.92));
+  box-shadow: 0 0 0 1.5px rgba(93, 224, 158, 0.55), 0 4px 14px rgba(93, 224, 158, 0.22);
+}
+
+#olu-studio-root .olu-studio-prefab-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(247, 202, 114, 0.14);
+  border: 1px solid rgba(247, 202, 114, 0.34);
+  color: var(--st-gold);
+}
+
+#olu-studio-root .olu-studio-prefab-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+#olu-studio-root .olu-studio-prefab-name {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+#olu-studio-root .olu-studio-prefab-cat {
+  font-size: 10.5px;
+  color: var(--st-muted);
+  text-transform: capitalize;
+}
+
+/* Floating Placement Hint Pill */
+#olu-studio-root .olu-studio-hint {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 380px));
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(175deg, var(--st-teal-top), var(--st-teal-bot));
+  border: 2px solid rgba(93, 224, 158, 0.72);
+  box-shadow: var(--st-shadow);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+  font-size: 12px;
+}
+
+#olu-studio-root .olu-studio-hint.invalid {
+  border-color: rgba(255, 139, 128, 0.85);
+}
+
+#olu-studio-root .olu-studio-hint kbd {
+  padding: 1px 6px;
+  border-radius: 7px;
+  background: rgba(15, 41, 53, 0.9);
+  border: 1px solid rgba(255, 232, 186, 0.25);
+  color: var(--st-gold);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* Photo Bookmarks */
+#olu-studio-root .olu-studio-bookmarks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#olu-studio-root .olu-studio-bookmark-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 14px;
+  background: var(--st-recess);
+  border: var(--st-line-soft);
+}
+
+/* Import JSON Modal */
+#olu-studio-root .olu-studio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 14, 20, 0.65);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: auto;
+  z-index: 12;
+}
+
+#olu-studio-root .olu-studio-modal {
+  width: min(440px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 18px;
+  border-radius: 22px;
+  background: linear-gradient(175deg, var(--st-teal-top), var(--st-teal-bot));
+  border: var(--st-line);
+  box-shadow: var(--st-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#olu-studio-root .olu-studio-modal h3 {
+  margin: 0;
+  font: 700 17px/1.2 var(--st-serif);
+  color: var(--st-cream);
+}
+
+#olu-studio-root .olu-studio-file-input {
+  display: none;
+}
+
+/* Perf Sparkline Pill (top-left offset below player crest so zero HUD/Dock collision) */
+#olu-studio-root .olu-studio-perf {
+  position: fixed;
+  top: 106px;
+  left: 20px;
+  width: 242px;
+  padding: 9px 11px;
+  border-radius: 18px;
+  background: linear-gradient(175deg, var(--st-teal-top), var(--st-teal-bot));
+  border: var(--st-line);
+  box-shadow: var(--st-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+}
+
+#olu-studio-root .olu-studio-perf-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#olu-studio-root .olu-studio-perf-fps {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--st-gold);
+}
+
+#olu-studio-root .olu-studio-perf-ms {
+  font-size: 11.5px;
+  color: var(--st-muted);
+}
+
+#olu-studio-root .olu-studio-spark {
+  width: 100%;
+  height: 26px;
+  border-radius: 10px;
+  background: rgba(9, 25, 34, 0.72);
+  border: 1px solid rgba(255, 232, 186, 0.14);
+  overflow: hidden;
+}
+
+#olu-studio-root .olu-studio-spark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#olu-studio-root .olu-studio-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+#olu-studio-root .olu-studio-perf-cell {
+  padding: 3px 5px;
+  border-radius: 9px;
+  background: rgba(10, 29, 39, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+#olu-studio-root .olu-studio-perf-cell span {
+  color: var(--st-muted);
+}
+
+#olu-studio-root .olu-studio-perf-cell b {
+  color: var(--st-cream);
+  font-weight: 700;
+}
+
+@media (max-height: 760px) {
+  #olu-studio-root .olu-studio-dock {
+    top: 10px;
+    bottom: 10px;
+    max-height: calc(100vh - 20px);
+    padding: 10px;
+    gap: 6px;
+  }
+  #olu-studio-root .olu-studio-perf {
+    top: 102px;
+    left: 16px;
+  }
+}
+
+@media (max-width: 960px) {
+  #olu-studio-root .olu-studio-hint {
+    max-width: calc(100vw - 32px);
+    left: 16px;
+    transform: none;
+  }
+}

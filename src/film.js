@@ -4,14 +4,22 @@ import * as T from 'three'
 // Work in linear light through the optical passes. Extract only the very
 // brightest parts of the image, diffuse them at quarter size, then grade.
 export function createFilm(renderer, sky, contacts) {
+  const filmUniforms = {
+    exposure: { value: 1.0 },
+    bloomStrength: { value: 1.0 },
+    bloomThreshold: { value: 1.12 },
+    causticsGain: { value: 1.0 }
+  }
   const direct = (scene, camera) => renderer.render(scene, camera)
-  if (!renderer.isWebGLRenderer || !renderer.extensions.has('EXT_color_buffer_float')) return { draw: direct }
+  if (!renderer.isWebGLRenderer || !renderer.extensions.has('EXT_color_buffer_float')) {
+    return { enabled: false, draw: direct, uniforms: filmUniforms }
+  }
 
   const gl = renderer.getContext()
   const supported = gl.getInternalformatParameter?.(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)
-  if (!supported?.length) return { draw: direct }
+  if (!supported?.length) return { enabled: false, draw: direct, uniforms: filmUniforms }
   const samples = supported.includes(4) ? 4 : supported.includes(2) ? 2 : 0
-  if (!samples) return { draw: direct }
+  if (!samples) return { enabled: false, draw: direct, uniforms: filmUniforms }
   const color = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples })
   color.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType)
   const low = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
@@ -36,14 +44,15 @@ export function createFilm(renderer, sky, contacts) {
   const step = new T.Vector2(),
     size = new T.Vector2()
   const isolate = stage(
-    { frame: { value: color.texture }, px: { value: step } },
+    { frame: { value: color.texture }, px: { value: step }, bloomThreshold: filmUniforms.bloomThreshold },
     `
     uniform sampler2D frame;
     uniform vec2 px;
+    uniform float bloomThreshold;
     vec3 bright(vec2 p) {
       vec3 c=texture2D(frame,p).rgb;
       float l=dot(c,vec3(.24,.69,.07));
-      return min(c,vec3(3.))*smoothstep(1.12,1.58,l);
+      return min(c,vec3(3.))*smoothstep(bloomThreshold,bloomThreshold+.46,l);
     }
     void main(){
       vec2 u=vec2(px.x,-px.y);
@@ -75,6 +84,7 @@ export function createFilm(renderer, sky, contacts) {
     shaftLight: { value: 0 },
     shafts: { value: 0 },
     quality: { value: 0 },
+    causticsGain: filmUniforms.causticsGain,
     weather: sky.uniforms.weather,
     time: sky.uniforms.seconds,
     aerial: sky.uniforms.aerial,
@@ -83,16 +93,24 @@ export function createFilm(renderer, sky, contacts) {
   }
   const sun = new T.Vector3()
   const finish = stage(
-    { ...lens, frame: { value: color.texture }, glare: { value: a.texture }, day: { value: 1 } },
+    {
+      ...lens,
+      frame: { value: color.texture },
+      glare: { value: a.texture },
+      day: { value: 1 },
+      exposure: filmUniforms.exposure,
+      bloomStrength: filmUniforms.bloomStrength
+    },
     `
     uniform sampler2D frame,glare;
-    uniform float day;
+    uniform float day,exposure,bloomStrength;
     uniform bool enclosed;
     ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
     void main(){
       vec3 c=texture2D(frame,v).rgb;
       if(!enclosed)c=atmosphere(c);
+      c*=exposure;
       vec3 glow=texture2D(glare,v).rgb;
       vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
       c*=grade;
@@ -100,7 +118,7 @@ export function createFilm(renderer, sky, contacts) {
       c=mix(vec3(luma),c,1.+day*.076);
       c=max(c,vec3(0.));
       c*=mix(vec3(.93,.99,1.075),vec3(1.034,1.006,.984),smoothstep(.06,.66,luma));
-      c=filmic(c+glow*mix(.46,.24,day));
+      c=filmic(c+glow*mix(.46,.24,day)*bloomStrength);
       vec2 d=v-.5;
       c*=1.-.125*smoothstep(.08,.55,dot(d,d));
       c=sRGBTransferOETF(vec4(c,1.)).rgb;
@@ -115,7 +133,7 @@ export function createFilm(renderer, sky, contacts) {
     renderer.setRenderTarget(target)
     renderer.render(screen, eye)
   }
-  const film = { enabled: true, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
+  const film = { enabled: true, uniforms: filmUniforms, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
   function draw(scene, camera, day, enclosed=false) {
     lens.enclosed.value=enclosed
     if (!film.enabled) return direct(scene, camera)

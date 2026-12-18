@@ -248,6 +248,7 @@ body{margin:0;overflow:hidden;background:var(--bg-void);color:var(--cream);font:
 #ui #feed{max-width:310px;pointer-events:none}
 #ui #feed div{max-width:100%;overflow-wrap:anywhere}
 #ui #prompt{pointer-events:none}
+#ui.hud-hidden > *{opacity:0!important;pointer-events:none!important}
 
 /* Map chrome is supplied by the existing chart view. */
 #ui #atlas nav{

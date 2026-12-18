@@ -27,6 +27,10 @@ import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem} from './
 import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
 import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
+import {assetCache} from './engine/assets.js'
+import {overlay} from './engine/overlay.js'
+import {createRuntime} from './engine/runtime.js'
+import {createStudioHost} from './engine/studioHost.js'
 
 const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -51,9 +55,73 @@ const shade=new T.Mesh(new T.PlaneGeometry(1.44,1.12).rotateX(-Math.PI/2),new T.
 scene.add(shade)
 const effects=new T.Group()
 scene.add(effects)
-const combat=createCombat(effects,state,sound,ui,camera)
+const combat=createCombat(effects,state,sound,ui,camera,overlay)
 const cooldowns=combat.skills.cooldowns
 let makeHero,room,selected,returnView,monsterAssets,transitioning=false
+const runtime=createRuntime()
+let studioTimeOfDay=null,hudHidden=false,studioApi=null,studioLoading=null
+overlay.attach(document.body)
+
+const studioHost=createStudioHost({
+  scene,camera,renderer,sky,film,assets:assetCache,runtime,
+  getWorldRoot:()=>room?.scene??land,
+  getIslandId:()=>state.island,
+  getIslandIdAt:(x,z)=>chart?.cell(x,z)?.zone.island??0,
+  getPlayerPos:()=>motor?[motor.position.x,motor.position.y,motor.position.z]:[0,0,0],
+  getQualityTier:()=>settings.quality,
+  heightAt:(x,z)=>room?0:chart?.height(x,z)??havenHeight(x,z),
+  isWaterAt:(x,z)=>!room&&(chart?.height(x,z)??0)<0,
+  setTimeOfDay:hours=>{studioTimeOfDay=hours},
+  setHudHidden:hidden=>{
+    hudHidden=Boolean(hidden)
+    root.classList.toggle('hud-hidden',hudHidden)
+    overlay.setVisible(!hudHidden)
+    if(hudHidden)sailing.hidden=true
+  },
+  onCameraChange:st=>{
+    if(!st.studioActive&&started&&!(map&&aerial)){
+      camera.fov=56
+      camera.updateProjectionMatrix()
+    }
+  },
+  drawFrame:()=>film.draw(room?.scene??scene,camera,day,!!room)
+})
+
+async function toggleStudio(){
+  if(studioLoading)return studioLoading
+  if(!studioApi){
+    studioLoading=import('./studio/index.js')
+      .then(({mountStudio})=>{
+        studioApi=mountStudio(studioHost,{
+          startOpen:false,
+          onClose:()=>{
+            studioHost.setStudioActive(false)
+            if(studioHost.getStudioCamera().hudHidden)studioHost.setStudioCamera({hudHidden:false})
+            camera.fov=56
+            camera.updateProjectionMatrix()
+            if(mode==='play')cursor=true
+          }
+        })
+        return studioApi
+      })
+      .catch(err=>{
+        console.error('Failed to load OLU Studio:',err)
+        ui.toast('Could not load OLU Studio')
+        return null
+      })
+      .finally(()=>{studioLoading=null})
+    const api=await studioLoading
+    if(!api)return
+  }
+  if(studioApi.isOpen()){
+    studioApi.close()
+  }else{
+    document.exitPointerLock?.()
+    cursor=true
+    keys.clear()
+    studioApi.open()
+  }
+}
 
 function resize(){
   contacts.quality=qualityFor(settings.quality)
@@ -67,9 +135,9 @@ function disposeObject(o){
   o.removeFromParent()
   o.traverse(m=>{
     m.shadow?.dispose()
-    m.geometry?.dispose()
-    if(Array.isArray(m.material))m.material.forEach(v=>v.dispose())
-    else m.material?.dispose()
+    if(m.geometry&&!assetCache.isManaged(m.geometry))m.geometry.dispose()
+    if(Array.isArray(m.material))m.material.forEach(v=>{if(v&&!assetCache.isManaged(v))v.dispose()})
+    else if(m.material&&!assetCache.isManaged(m.material))m.material.dispose()
     if(m.isInstancedMesh)m.dispose()
   })
 }
@@ -224,7 +292,7 @@ function boatFrame(){
     b.mesh.rotation.set(.035*Math.sin(t*1.6),-b.heading,(b===aboard?b.bank||0:0)+.04*Math.cos(t*1.4),'YXZ')
     contacts.wet.add(b.x,0,b.z,b===aboard?1.3:.32)
   }
-  sailing.hidden=!aboard||mode!=='play'
+  sailing.hidden=hudHidden||!aboard||mode!=='play'
   if(!sailing.hidden&&t-stamp>.055){
     const b=aboard
     let name='Open sea',score=.7
@@ -316,7 +384,8 @@ function buildWorld(){
   chart.bed=bed.value.image
   scene.userData.envVersion=(scene.userData.envVersion||0)+1
   film.refreshLights?.()
-
+  studioHost.ensurePlacementGroup()
+  studioHost.applyWorldTransforms()
 }
 function warning(zone){
   const previous=ZONES.find(z=>!isAccessible(state,z.island,z.id))
@@ -482,6 +551,7 @@ function emit(action,value){
     case 'cast':if(!aboard&&mode==='play')combat.cast(value);break
     case 'interact':interact();break
     case 'dash':dash();break
+    case 'studio':if(mode==='tools')show('play');toggleStudio();break
   }
 }
 function nearest(){
@@ -544,6 +614,12 @@ let dashUntil=0
 function dash(){if(!aboard&&t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
 function keydown(e){
   const k=e.code
+  if(k==='F9'){
+    e.preventDefault()
+    if(!e.repeat)toggleStudio()
+    return
+  }
+  if(studioApi?.isOpen())return
   ctrl.onKeyDown(k,e.repeat)
   if(k==='Escape'){
     if(!e.repeat)show(!started?'title':mode==='play'?'pause':'play')
@@ -573,19 +649,19 @@ function lock(){
 window.addEventListener('keydown',keydown)
 window.addEventListener('keyup',e=>{
   keys.delete(e.code)
-  if(ctrl.onKeyUp(e.code)&&mode==='play'){
+  if(ctrl.onKeyUp(e.code)&&mode==='play'&&!studioApi?.isOpen()){
     if(cursor)lock()
     else{cursor=true;document.exitPointerLock?.()}
   }
 })
 document.addEventListener('pointerlockchange',()=>cursor=document.pointerLockElement!==canvas)
-canvas.onpointerdown=e=>{if(mode==='play'&&!cursor&&!document.pointerLockElement)lock()}
+canvas.onpointerdown=e=>{if(mode==='play'&&!studioApi?.isOpen()&&!cursor&&!document.pointerLockElement)lock()}
 document.addEventListener('mousemove',e=>{
-  if(mode!=='play'||(cursor&&!(e.buttons&1)))return
+  if(mode!=='play'||studioHost.isGizmoDragging()||(cursor&&!(e.buttons&1)))return
   view.yaw+=e.movementX*.003
   view.pitch=T.MathUtils.clamp(view.pitch+e.movementY*.003,-.68,1.35)
 })
-canvas.onwheel=e=>{if(mode==='play')view.zoom=T.MathUtils.clamp(view.zoom+.006*e.deltaY,2.7,14)}
+canvas.onwheel=e=>{if(mode==='play'&&!studioApi?.isOpen())view.zoom=T.MathUtils.clamp(view.zoom+.006*e.deltaY,2.7,14)}
 window.onblur=()=>{ctrl.reset();keys.clear();persist()}
 window.onpagehide=persist
 window.onresize=resize
@@ -616,17 +692,16 @@ function move(dt){
   state.island=chart.cell(motor.position.x,motor.position.z)?.zone.island??0
 }
 
-function loop(now){
-  const dt=Math.min(.05,(now-last)/1000)||.016
-  last=now;t+=dt
+function tickFrame({dt}){
+  t+=dt
   const playing=mode==='play',p=motor.position,top=!!map&&aerial
   map?.pan(dt)
-  if(playing){
+  if(playing&&!studioApi?.isOpen()){
     if(!combat.paused)move(dt)
     combat.update(dt,motor)
     if(room&&!combat.paused){
       room.update(dt)
-      if(state.hp<=0){exitRoom(true);requestAnimationFrame(loop);return}
+      if(state.hp<=0){exitRoom(true);return}
     }
   }
   contacts.begin(p)
@@ -639,7 +714,8 @@ function loop(now){
     const near=chart.closest(p.x,p.z)
     sky.uniforms.biome.value=near.id
     sky.uniforms.influence.value=1-T.MathUtils.smoothstep(near.distance(p.x,p.z),0,24)
-    day=sky.update(t,phase,p,top?1:0)
+    const activePhase=studioTimeOfDay!==null?((studioTimeOfDay-6)/24+1)%1:phase
+    day=sky.update(t,activePhase,p,top?1:0)
     world.update(t,dt,day,p)
 
     fog(t,dt,day)
@@ -651,7 +727,7 @@ function loop(now){
   hero.root.position.copy(p)
   hero.root.rotation.y=-motor.heading
   hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room)
-  if(!started){
+  if(!started&&!studioHost.isStudioCameraActive()){
     camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
     camera.lookAt(-1,2,-4)
   }else if(top){
@@ -661,13 +737,13 @@ function loop(now){
     camera.position.set(x,half/fit/Math.tan(camera.fov*Math.PI/360),z+.001)
     camera.lookAt(x,0,z)
     camera.updateProjectionMatrix()
-  }else view.update(motor,dt,1,t,false)
+  }else if(!studioHost.isStudioCameraActive())view.update(motor,dt,1,t,false)
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   const space=room?.scene??scene
   if(playing)combat.lens(dt,t,space)
   film.draw(space,camera,day,!!room)
   if(mode==='gear'||mode==='create')showcase(dt)
-  if(playing){
+  if(playing&&!hudHidden){
     prompt=nearest()
     if(prompt){
       const {x,z}=prompt.target
@@ -687,13 +763,13 @@ function loop(now){
     if(room)room.mapPins()
     if(map||mini)plot(map||mini,room?.chart??chart,state,p,view.yaw,t,top)
   }
-  requestAnimationFrame(loop)
 }
 loadMender().then(make=>{
   makeHero=make
   resize()
   dress()
   loadIsland()
+  studioHost.loadSavedDraft()
   show('title')
-  requestAnimationFrame(loop)
+  runtime.start(tickFrame)
 })

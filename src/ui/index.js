@@ -166,7 +166,7 @@ function tools(state,{speed,fly}){
   <label class="toggle"><span>Fly Mode</span><input type="checkbox" id="fly" ${fly?'checked':''}></label>
   <small>Progress</small><div class="row">${btn('exp','+ EXP')+btn('level','+ Level')+btn('sample','Sample Gear')}</div>
   <label class="toggle"><span>Unlock All Regions</span><input type="checkbox" id="unlock" ${state.unlockAllOverride?'checked':''}></label>
-  ${btn('reset','Reset Discovery')}</section>`
+  <div class="row">${btn('reset','Reset Discovery')}${btn('studio','OLU Studio · F9','brass')}</div></section>`
 }
 function dungeon(s,d){
   return `<section class="card dungeon" style="--tint:${['','#69ceb8','#de8963','#6acfea','#b8dcfc','#bd93ee'][d.island]}">${close()}${icon('Ultimate')}

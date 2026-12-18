@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { decorateSeaArch } from './waterscape.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { assetCache } from './engine/assets.js'
 
 const PROP_BASE = './models/props/'
 const cache = new Map()
@@ -31,11 +32,13 @@ function toCozyMaterial(srcMat, meshName) {
   if (isGlass) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffe69c })
     sharedGlassMaterials.push(mat)
+    assetCache.acquire(`prop:glass:${mat.uuid}`, () => mat, (m) => m.dispose())
     return mat
   }
   if (srcMat.map && !atlas) {
     atlas = srcMat.map
     atlas.anisotropy = 4
+    assetCache.acquire('prop:atlas', () => atlas, (t) => t.dispose())
   }
   const map = srcMat.map ? atlas : null
   const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff)
@@ -56,16 +59,26 @@ export function loadPropTemplate(name) {
         const root = gltf.scene
         root.updateMatrixWorld(true)
         const parts = []
+        let partIndex = 0
         root.traverse((child) => {
           if (!child.isMesh) return
-          const geo = child.geometry.clone()
-          // Bake node-local transform inside GLB directly into geometry so GLB center sits at (0,0,0) Y-up
-          child.updateMatrixWorld(true)
-          geo.applyMatrix4(child.matrixWorld)
-          if (!geo.attributes.normal) geo.computeVertexNormals()
-          const mat = toCozyMaterial(child.material, child.name)
-          if (name === 'sea_arch') decorateSeaArch(mat)
+          const idx = partIndex++
+          const geo = assetCache.acquire(`prop:${name}:geo:${idx}`, () => {
+            const g = child.geometry.clone()
+            // Bake node-local transform inside GLB directly into geometry so GLB center sits at (0,0,0) Y-up
+            child.updateMatrixWorld(true)
+            g.applyMatrix4(child.matrixWorld)
+            if (!g.attributes.normal) g.computeVertexNormals()
+            return g
+          }, (g) => g.dispose())
           const isGlass = /LanternGlass/i.test(child.material?.name || '') || /LanternGlass/i.test(child.name || '')
+          const mat = isGlass
+            ? toCozyMaterial(child.material, child.name)
+            : assetCache.acquire(`prop:${name}:mat:${idx}`, () => {
+                const m = toCozyMaterial(child.material, child.name)
+                if (name === 'sea_arch') decorateSeaArch(m)
+                return m
+              }, (m) => m.dispose())
           parts.push({
             name: child.name,
             geo,
