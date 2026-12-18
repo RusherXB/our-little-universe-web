@@ -68,6 +68,8 @@ const fragment = /*glsl*/ `
   uniform vec3 solar,lunar;
   uniform vec4 swimmers[8];
   uniform float seconds,day,dusk,aerial,beaconLit,hasMirror;
+  uniform float biome;
+  uniform vec2 icePool;
   varying vec3 surface;
   varying vec4 mirror;
   void main(){
@@ -80,6 +82,10 @@ const fragment = /*glsl*/ `
     vec4 b=texture2D(weather,p.yx*.048+vec2(-.009,.005)*seconds);
     vec4 fine=texture2D(weather,p*vec2(.154,.28)+vec2(.032,-.02)*seconds);
     vec2 waves=(a.gb-.5)+.59*(b.bg-.5)+.26*(fine.gb-.5);
+    // The sheltered glacial basin is calmer than the open coast. Keep
+    // swimmer wakes independent of the reduced wind fetch.
+    float glacial=biome==4.?1.-smoothstep(8.,14.,distance(p,icePool)):0.;
+    waves*=1.-.84*glacial;
     float wake=0.;
     if(dist<70.){
       for(int i=0;i<8;i++){
@@ -102,6 +108,7 @@ const fragment = /*glsl*/ `
     float shadow=getShadowMask();
     float edge=smoothstep(.0,.15,depth);
     fresnel*=mix(.27,1.,smoothstep(.0,.8,depth));
+    fresnel+=(1.-fresnel)*.37*glacial*smoothstep(.07,1.3,depth);
     float sunlit=.25+.75*shadow;
     float optical=depth/max(.48,nv);
     vec3 attenuation=exp(-vec3(${extinction.join(',')})*optical);
@@ -111,6 +118,7 @@ const fragment = /*glsl*/ `
     float blue=smoothstep(.18,.84,1.-attenuation.b);
     vec3 aquamarine=mix(vec3(.18,.58,.52),vec3(.012,.49,.465),1.-attenuation.r);
     vec3 sea=mix(aquamarine,vec3(.009,.069,.221),blue);
+    sea=mix(sea,vec3(.23,.58,.79),glacial*.72);
     sea*=mix(vec3(.098,.186,.38),vec3(.98,1.,1.),day);
     sea*=mix(vec3(.34,.5,.69),vec3(1.),shadow);
     vec3 horizon=mix(vec3(.028,.056,.137),mix(vec3(.67,.827,1.),vec3(1.,.483,.238),dusk),day);

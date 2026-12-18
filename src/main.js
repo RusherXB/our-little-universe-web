@@ -10,6 +10,8 @@ import {createCtrlTap} from './look.js'
 import {loadMender} from './rpg/hero.js'
 import {createCombat,practice} from './rpg/combat.js'
 import {bathymetry} from './water.js'
+import {adventureChart} from './world/charts.js'
+import {createAdventure} from './world/adventure.js'
 import {createHaven,havenHeight,HOME_PLOTS,gate,waystone,training} from './world/haven.js'
 import {ZONES,makeGear,SLOTS} from './rpg/config.js'
 import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem} from './rpg/progression.js'
@@ -26,6 +28,7 @@ const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
 const film=createFilm(renderer,sky,contacts)
 const sound=createSound()
+contacts.fishSplash=sound.playFishSplash
 const ui=createUI(root,emit)
 const state=createState()
 const settings={teleport:false,speed:1,fly:false,quality:localStorage.getItem('olu.quality')||'cinematic'}
@@ -116,6 +119,7 @@ function showcase(dt){
 
 function havenChart(){
   return {id:0,height:havenHeight,spawn:{x:0,z:8},half:90,zones:[ZONES[0]],edges:[],
+    centers:[{x:0,z:8,zone:'haven'}],stones:[{...waystone,zone:'sunlit-1'}],ferries:[{...gate,zone:'sunlit-1'}],portals:[],
     sites:{BROOKS:[{x:-9,z:-4}],WETLANDS:[{x:-9,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],CAMPFIRE_SITES:[{x:4,z:1}]},
     pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}],
     clouds:[{...gate,z:gate.z-4,id:'sunlit-1'}]}
@@ -127,15 +131,21 @@ function loadIsland(id=0){
   contacts.lamps.length=0
   scene.add(land)
   state.island=id
-  chart=havenChart()
+  chart=id?adventureChart(id):havenChart()
+  sky.uniforms.biome.value=id
   const obstacles=[]
-  world=createHaven(land,sky,obstacles,state)
-  const foes=practice(land,training,obstacles)
+  world=id?createAdventure(land,sky,obstacles,state,chart):createHaven(land,sky,obstacles,state)
+  const foes=id?[]:practice(land,training,obstacles)
   const surface=world.surface||chart.height
-  motor=createMotor(surface,obstacles,()=>0,()=>0)
+  motor=createMotor(surface,obstacles,()=>0,(x,y,z)=>{
+    for(const jet of chart.thermals||[])if(y<=jet.top&&Math.hypot(x-jet.x,z-jet.z)<jet.r)
+      return T.MathUtils.smoothstep(jet.top-y,0,7)
+    return 0
+  })
   motor.setFlyMode(settings.fly)
   combat.bind(hero,motor,attributes,foes)
   view=createView(camera,surface,obstacles)
+  land.userData=scene.userData
   fog=clouds(land,chart,state)
   sound.setSites(chart.sites)
   const bed=sky.sea.material.uniforms.bed
@@ -182,7 +192,12 @@ function show(next){
 }
 function selectIsland(id){
   if(id===state.island)return
-  ui.toast('Reach the ferry arch to sail')
+  const z=ZONES.find(v=>v.island===id)
+  if(!z||!isAccessible(state,id,z.id))return ui.toast('Activate the preceding waystone')
+  loadIsland(id)
+  persist()
+  show(mode)
+  sound.teleport()
 }
 function persist(){
   if(started&&!saveGame(state))ui.toast('Unable to save locally')
@@ -191,8 +206,10 @@ function travel(id){
   if(!id)return
   const z=ZONES.find(v=>v.id===id)
   if(!z||!isAccessible(state,z.island,z.id))return ui.toast('Discover this waystone first')
-  if(z.island!==state.island)return selectIsland(z.island)
-  teleport(chart.spawn.x,chart.spawn.z)
+  if(z.island!==state.island)selectIsland(z.island)
+  const point=chart.centers.find(v=>v.zone===id)
+  teleport(point.x,point.z)
+  persist()
   sound.teleport()
 }
 function emit(action,value){
@@ -236,8 +253,11 @@ function nearest(){
     const d=Math.hypot(p.x-target.x,p.z-target.z,p.y-chart.height(target.x,target.z))
     if(d<dist){best={target,label,action};dist=d}
   }
-  consider(waystone,'Activate Waystone','stone')
-  if(isAccessible(state,1,'sunlit-1'))consider(gate,'Discovery Ferry','sail')
+  for(const s of chart.stones)if(!state.discovered.includes(s.zone))consider(s,'Activate Waystone','stone')
+  for(const ferry of chart.ferries){
+    const zone=ZONES.find(z=>z.id===ferry.zone)
+    if(isAccessible(state,zone.island,ferry.zone))consider(ferry,'Sail to '+zone.name,'sail')
+  }
   for(const tree of world.trees)if(!tree.felled)consider(tree,'Chop','tree')
   return best
 }
@@ -251,9 +271,12 @@ function interact(){
     ui.feed('+1 Wood log')
   }else if(hit.action==='stone'){
     hero.play('Interact')
-    if(discoverZone(state,'sunlit-1')){ui.toast('Sunward Meadow discovered');sound.collect(2)}
+    if(discoverZone(state,hit.target.zone)){
+      ui.toast(ZONES.find(z=>z.id===hit.target.zone).name+' discovered')
+      sound.collect(2)
+    }
     else ui.toast('Waystone attuned')
-  }else if(hit.action==='sail')travel('sunlit-1')
+  }else if(hit.action==='sail')travel(hit.target.zone)
   persist()
 }
 let dashUntil=0
@@ -318,8 +341,9 @@ function move(dt){
   if(opened)sound.glide()
   if(landed)sound.land(motor.position.y<0)
   const locked=confine(state,chart,motor.position)
-  if(chart.id===0&&!isAccessible(state,1,'sunlit-1')&&Math.abs(motor.position.x-gate.x)<8 && motor.position.z<gate.z+.45){
-    motor.position.z=gate.z+.45
+  for(const gate of chart.ferries)if(!state.unlockAllOverride&&!state.discovered.includes(gate.zone)&&
+    Math.abs(motor.position.x-gate.x)<3 && Math.abs(motor.position.z-gate.z)<.55){
+    motor.position.z=gate.z+Math.sign(motor.position.z-gate.z||1)*.55
     if(t>barrier){barrier=t+3;ui.toast('Activate the ferry waystone first')}
   }
   if(locked&&t>barrier){barrier=t+3;ui.toast('Activate the waystone to '+locked.name)}
@@ -356,7 +380,7 @@ function loop(now){
     camera.lookAt(0,0,0)
     camera.updateProjectionMatrix()
   }else view.update(motor,dt,1,t,false)
-  sound.update(t,day,started?motor:null,view.yaw,null,p=>p.y<0?'water':p.y<.9?'sand':'grass',chart.height,sky.uniforms.dusk.value)
+  sound.update(t,day,started?motor:null,view.yaw,null,p=>p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   if(playing)combat.lens(dt,t)
   film.draw(scene,camera,day)
   if(mode==='gear'||mode==='create')showcase(dt)

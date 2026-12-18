@@ -24,7 +24,7 @@ const output = /* glsl */ `
   }
 `
 
-function cascade(scene, f, height, uniforms) {
+export function cascade(scene, f, height, uniforms) {
   const dx = f.endX - f.x,
     dz = f.endZ - f.z,
     length = hypot(dx, dz)
@@ -177,7 +177,7 @@ function cascade(scene, f, height, uniforms) {
 
 // A single batch of billowing droplets per spray field. The age and
 // ballistic trajectory are evaluated on the GPU, including the mirror pass.
-function spray(scene, anchors, uniforms, beach = false) {
+export function spray(scene, anchors, uniforms, beach = false) {
   const xyz = [],
     seeds = []
   const count = beach ? 8 : 26
@@ -232,7 +232,7 @@ function spray(scene, anchors, uniforms, beach = false) {
   return particles
 }
 
-function splashRings(scene, anchors, uniforms) {
+export function splashRings(scene, anchors, uniforms) {
   const geometry = new T.PlaneGeometry(1, 1).rotateX(-PI / 2)
   const mat = new T.ShaderMaterial({
     uniforms,

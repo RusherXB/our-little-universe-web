@@ -51,6 +51,7 @@ console.log(await run(()=>{
  const gl=qa.renderer.getContext()
  return [innerWidth,innerHeight,qa.settings.quality,gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)]
 }))
+if(!process.env.WORLD){
 await snap('title',1100)
 await click('new')
 await snap('create')
@@ -86,6 +87,36 @@ for(const [i,delay] of [380,490,640,1090,1400,1080].entries()){
   await key(String(i+1))
   await snap('skill'+(i+1),delay-35)
   assert.ok(await page.evaluate(i=>qa.combat.skills.cooldowns[i]>0,i))
+}
+}
+else{await click('new');await click('begin')}
+await run(()=>qa.teleport(-7.5,-46))
+await key('e')
+assert.equal(await run(()=>qa.state.discovered.at(-1)),'sunlit-1')
+await run(()=>qa.teleport(-5,-49.2))
+await key('e')
+assert.equal(await run(()=>qa.state.island),1)
+await run(()=>qa.world.ready)
+await key('Tab');await snap('cloudchart');await key('Tab')
+await key('m');await snap('cloudview');await key('m')
+await run(()=>{const a=qa.chart.stones[0];qa.teleport(a.x-1,a.z+1)})
+await key('e')
+assert.equal(await run(()=>qa.state.discovered.at(-1)),'sunlit-2')
+await key('x')
+await page.locator('#unlock').check()
+await key('x')
+for(let i=0;i<=5;i++){
+  await page.evaluate(i=>qa.emit('travel',['haven','sunlit-1','emberleaf-1','azure-1','frostveil-1','tempest-1'][i]),i)
+  await run(()=>qa.world.ready)
+  assert.equal(await run(()=>qa.state.island),i)
+  await run(()=>{qa.view.zoom=7;qa.view.pitch=.23})
+  await snap('island'+i,930)
+  await key('m');await snap('over'+i,280);await key('m')
+  if(i){
+    await page.evaluate(i=>{const c=qa.chart.centers[i===1?2:1];qa.teleport(c.x,c.z);qa.emit('time',i===4?.75:.25)},i)
+    await snap('isleDetail'+i,480)
+    await run(()=>qa.emit('time',.19))
+  }
 }
 console.log('Audio',await run(()=>audio.state))
 assert.equal(await run(()=>audio.state),'running')

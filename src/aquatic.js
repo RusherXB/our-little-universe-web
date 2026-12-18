@@ -25,10 +25,10 @@ function fitOrbit(height, x, z, radius, level = 0) {
   return null
 }
 
-export function fishRoutes(height) {
+export function fishRoutes(height, habitats) {
   const shoals = []
   // x, z, radius, count, leap period (seconds), water level
-  const sites = [
+  const sites = habitats ?? [
     [95, 83, 5.2, 8, 14],
     [118, 84, 5.4, 8, 19],
     [95, 113, 4.8, 7, 15],
@@ -87,8 +87,9 @@ export function sampleFish(f, t, reduced, pose) {
   return y > f.level
 }
 
-function createFish(scene, height, reduced, rings) {
-  const shoals = fishRoutes(height)
+export function createFish(scene, height, reduced, rings, habitats) {
+  const shoals = fishRoutes(height, habitats)
+  if(!shoals.length) return () => {}
   let mesh
   const pose = new T.Object3D()
   const clock = { value: 0 }

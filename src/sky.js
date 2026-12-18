@@ -51,7 +51,7 @@ function weatherNoise() {
 
 const lighting = /* glsl */ `
   uniform vec3 solar, lunar;
-  uniform float day, dusk, seconds, aerial;
+  uniform float day, dusk, seconds, aerial, biome;
   uniform sampler2D weather;
   const vec3 peach = vec3(1., .704, .453);
   const vec3 night = vec3(.165, .234, .405);
@@ -110,7 +110,7 @@ function makeSky(uniforms) {
             float belt = dot(d,vec3(.766,-.561,-.31))+(dust-.5)*.17;
             col += vec3(.109,.085,.197)*exp(-abs(belt)*7.)*dust*(1.-day)*smoothstep(.025,.53,h);
           }
-          float highland=smoothstep(16.,44.,cameraPosition.y)*(1.-aerial)*(1.-day);
+          float highland=(biome==4.?1.:smoothstep(16.,44.,cameraPosition.y))*(1.-aerial)*(1.-day);
           if(highland>.001 && h>.06){
             float az=atan(d.x,d.z);
             float lat=h-.52+.14*sin(az*3.+seconds*.09)+.054*sin(az*8.-seconds*.12);
@@ -142,6 +142,21 @@ function makeSky(uniforms) {
           float lining=(1.-edge)*pow(facing,3.)*.34;
           clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
+          if(biome==2.) col*=mix(vec3(1.),vec3(1.16,.94,.79),day);
+          if(biome==3.) col*=vec3(.86,1.06,1.04);
+          if(biome==4.) col*=vec3(.89,1.,1.12);
+          if(biome==5.){
+            // Distant, slow sheet-lightning behind the blue-violet cloud shelf.
+            float bank=smoothstep(.28,.69,density)*smoothstep(.015,.32,h);
+            col=mix(col,col*vec3(.47,.44,.81)+vec3(.047,.019,.068),bank);
+            float storm=seconds*.158;
+            float flash=pow(max(0.,sin(fract(storm)*3.14159)),10.);
+            float bearing=atan(d.x,d.z)+floor(storm)*1.17;
+            float fork=(texture2D(weather,vec2(h*.96,floor(storm)*.113)).r-.5)*.32;
+            float cut=abs(sin(2.*bearing+fork+.009*sin(h*193.)+.016*sin(h*47.)));
+            float bolt=exp(-cut*172.)+.16*exp(-cut*16.);
+            col+=vec3(1.27,.89,.57)*bolt*flash*smoothstep(.05,.16,h)*(1.-smoothstep(.3,.45,h));
+          }
           float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
           col += vec3(1.,.702,.502)*.162*day*smoothstep(.15,.43,h)*smoothstep(.522,.712,wisp);
           // Aerosol halo and hot core are kept separate for a crisp disc.
@@ -246,6 +261,8 @@ function makeArchipelago(uniforms) {
 export function createSky(scene, renderer, camera, height, ponds) {
   const uniforms = {
     weather: { value: weatherNoise() },
+    biome: { value: 0 },
+    icePool: { value: new THREE.Vector2() },
     seconds: { value: 0 },
     beaconLit: { value: 0 },
     day: { value: 1 },

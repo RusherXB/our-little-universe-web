@@ -18,32 +18,50 @@ export function clouds(group,chart,state){
   g.fillRect(0,0,128,128)
   const map=new T.CanvasTexture(c)
   for(const {x,z,id,length=17} of chart.clouds){
-    const mat=new T.SpriteMaterial({map,transparent:true,depthWrite:false})
-    const puffs=[]
-    for(let i=0;i<length*1.65;i++){
-      const offset=(i/1.65-length*.5)
-      const px=x+(length<20?offset:Math.sin(i*9)*3)
+    const mat=new T.ShaderMaterial({
+      uniforms:{mist:{value:map},light:{value:1},opacity:{value:1},time:{value:0}},
+      transparent:true,depthWrite:false,
+      vertexShader:`
+        uniform float time; varying vec2 st;
+        void main(){
+          st=uv;
+          vec3 p=instanceMatrix[3].xyz;
+          float phase=float(gl_InstanceID)*1.76;
+          p.x+=sin(time*.6+phase)*1.2;
+          p.y+=cos(time*.42+phase)*.63;
+          vec4 center=modelViewMatrix*vec4(p,1.);
+          center.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+          gl_Position=projectionMatrix*center;
+        }`,
+      fragmentShader:`
+        varying vec2 st;uniform sampler2D mist;uniform float opacity,light;
+        void main(){
+          vec3 fog=mix(vec3(.09,.14,.32),vec3(.76,.87,1.),light);
+          gl_FragColor=vec4(fog*(.88+.22*st.y),texture2D(mist,st).a*opacity);
+          #include <colorspace_fragment>
+        }`
+    })
+    const count=Math.floor(length*.83)
+    const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
+    for(let i=0;i<count;i++){
+      const offset=(i/count-.5)*length
+      const px=x+(length<20?offset:Math.sin(i*9)*2)
       const pz=z+(length<20?Math.cos(i)*2:offset)
       const y=Math.max(0,chart.height(px,pz))+1+3*Math.sin(i*21)**2
-      const s=new T.Sprite(mat)
-      s.position.set(px,y,pz)
-      s.scale.set(10+i%4,4+i%7,1)
-      group.add(s)
-      puffs.push({s,px,y})
+      mesh.setMatrixAt(i,new T.Matrix4().makeScale(12+i%4,6+i%8,1).setPosition(px,y,pz))
     }
-    banks.push({bank:chart.clouds[banks.length],mat,puffs,zone:ZONES.find(v=>v.id===id),opacity:1})
+    group.add(mesh)
+    banks.push({bank:chart.clouds[banks.length],mesh,zone:ZONES.find(v=>v.id===id),opacity:1})
   }
   return (t,dt,day)=>{
     for(const b of banks){
       b.opacity=T.MathUtils.damp(b.opacity,isAccessible(state,b.zone.island,b.zone.id)?0:1,3,dt)
       b.bank.alpha=b.opacity
-      b.mat.opacity=b.opacity*.79
-      b.mat.color.setRGB(.24+.65*day,.29+.64*day,.55+.42*day)
-      b.puffs.forEach(({s,px,y},i)=>{
-        s.visible=b.opacity>.02
-        s.position.x=px+Math.sin(t*.51+i)*1.25
-        s.position.y=y+Math.cos(i*2+t*.65)*.61
-      })
+      b.mesh.visible=b.opacity>.02
+      const u=b.mesh.material.uniforms
+      u.opacity.value=b.opacity*.74
+      u.light.value=day
+      u.time.value=t
     }
   }
 }
@@ -76,7 +94,7 @@ export function mapView(root,state,chart,aerial,travel,close,settings){
   for(const i of ISLANDS){
     const b=document.createElement('button')
     const access=isAccessible(state,i.id,ZONES.find(z=>z.island===i.id).id)
-    b.innerHTML=(access?'':'⌑ ')+i.short+' · '+discoveryPercent(state,i.id)+'%<br><small>'+(i.id?'Lv '+i.level+'–'+i.maxLevel:'Sanctuary')+'</small>'
+    b.innerHTML=(access?'':'🔒 ')+i.short+' · '+discoveryPercent(state,i.id)+'%<br><small>'+(i.id?'Lv '+i.level+'–'+i.maxLevel:'Sanctuary')+'</small>'
     b.disabled=!access
     b.style.cssText='background:#102934ed;color:'+(access?'#ffe3a1':'#87a5ad')+';border:1px solid '+(chart.id===i.id?'#f4c97d':'#45616a')+';border-radius:14px;padding:9px 20px;cursor:pointer'
     b.onclick=()=>travel(i.id)
@@ -100,29 +118,30 @@ export function plot(c,chart,state,p,yaw,t,aerial=false){
     if(!alpha)continue
     const gate=!bank.length
     g.globalAlpha=alpha
-    const u=at(bank.x),v=at(bank.z)-(gate?n*.045:0),r=gate?n*.11:n*.16
+    const u=at(bank.x),v=at(bank.z)-(gate?n*.045:0),r=gate?n*.11:n*.105
     if(!gate){
       g.fillStyle='#87aec7ed'
-      g.fillRect(u,0,n,n)
+      g.fillRect(u,0,at(chart.edges.find(x=>x>bank.x)??chart.half)-u,n)
     }
     for(let i=0;i<(gate?7:48);i++){
-      const x=u+(gate?r*.4*Math.cos(i*5):n*(i%4)*.078)+.017*n*Math.sin(t+i)
+      const x=u+(gate?r*.4*Math.cos(i*5):n*(.075+.094*Math.sin(i*5.07+bank.x)))+.017*n*Math.sin(t+i)
       const y=gate?v+.018*n*Math.sin(i):n*((i*7)%47)/47
-      const grad=g.createRadialGradient(x,y,0,x,y,r)
-      grad.addColorStop(0,'#f8f3e8')
-      grad.addColorStop(.54,'#c4d8e7dd')
+      const grad=g.createRadialGradient(x,y,0,x,y,r*(.8+.18*Math.cos(i*1.08)))
+      grad.addColorStop(0,'#f0f5f9cd')
+      grad.addColorStop(.54,'#c4d8e796')
       grad.addColorStop(1,'#93b6db00')
       g.fillStyle=grad
       g.fillRect(x-r,y-r,r*2,r*2)
     }
     g.fillStyle='#25425d'
     g.font='bold '+(big?26:16)+'px Georgia'
-    g.fillText('⚿'+(big?' Lv '+zone.level:''),u+(gate?0:n*.07),v)
+    g.fillText('🔒'+(big?' Lv '+zone.level:''),u+(gate?0:n*.07),v)
   }
   g.globalAlpha=1
   g.strokeStyle='#132e39'
   g.lineWidth=big?8:5
   for(const pin of chart.pins){
+    if(!big && !pin.zone && chart.edges.some(x=>x<pin.x&&!isAccessible(state,chart.id,chart.zones[chart.edges.indexOf(x)+1].id)))continue
     if(pin.zone&&!isAccessible(state,chart.id,pin.zone))continue
     g.font='bold '+(big?40:21)+'px Georgia'
     g.fillStyle=pin.color||'#ffe19e'

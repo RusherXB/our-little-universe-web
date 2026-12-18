@@ -212,7 +212,7 @@ export function cottage(scene, height, obstacles, x, z, angle, trim, stucco, win
   return point
 }
 
-function windmill(scene, height, obstacles, x, z, windows, angle = 0.94) {
+export function windmill(scene, height, obstacles, x, z, windows, angle = 0.94) {
   const { group, solid, point } = site(scene, obstacles, x, height(x, z), z, angle)
   const fixed = modelKit(),
     rotor = modelKit()
@@ -560,7 +560,7 @@ function loftRibbon(kit, stations, halfWidth, yRangeFn, hexColor) {
 
 // Cohesive stylized stone arch bridge with continuous flagstone UVs, non-overlapping lofted parapets
 // & coping (zero shadow acne), 4 corner lantern pillars inside bridgeGroup, and solid parapet colliders.
-function stoneBridge(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
+export function stoneBridge(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
   const { ax, az, bx, bz, width, archRise } = spec
   const span = hypot(bx - ax, bz - az)
   const ux = (bx - ax) / span,
@@ -834,7 +834,7 @@ function stoneBridge(scene, height, obstacles, spec, lanternMaterials, haloTextu
 
 // Walkable weathered wooden pier where every plank, flush shore landing, under-deck piling,
 // corner bollard, lantern mesh, and halo Sprite are built cleanly inside the pier's local THREE.Group.
-function woodenPier(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
+export function woodenPier(scene, height, obstacles, spec, lanternMaterials, haloTexture) {
   const { x: ox, z: oz, dx: rawUx, dz: rawUz, length, width, deckY } = spec
   const dirLen = hypot(rawUx, rawUz) || 1
   const ux = rawUx / dirLen,

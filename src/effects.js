@@ -340,13 +340,13 @@ function windTrails(group, tips) {
 
 // Use a single instanced strip for all rising columns. Each ribbon fades
 // at its tips and both ends of its flight, so the loop wraps invisibly.
-function thermalRibbons(scene) {
+export function thermalRibbons(scene, jets = THERMALS) {
   const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, 36, 1))
-  const count = THERMALS.length * 5
+  const count = jets.length * 5
   const column = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
   const spiral = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
   for (let i = 0; i < count; i++) {
-    const { x, z, base, top, r } = THERMALS[Math.floor(i / 5)]
+    const { x, z, base, top, r } = jets[Math.floor(i / 5)]
     column.setXYZW(i, x, z, base, top)
     spiral.setXYZ(i, r * (0.58 + 0.19 * cos(i * 1.7)), i * 2.4, 0.2 * (i % 5))
   }
@@ -392,8 +392,8 @@ function thermalRibbons(scene) {
   return (time, motor) => {
     clock.value = time
     mesh.visible =
-      Boolean(motor.gliding || motor.flying) &&
-      THERMALS.some((s) => (s.x - motor.position.x) ** 2 + (s.z - motor.position.z) ** 2 < 170 ** 2)
+        !motor || Boolean(motor.gliding || motor.flying) &&
+        jets.some((s) => (s.x - motor.position.x) ** 2 + (s.z - motor.position.z) ** 2 < 170 ** 2)
   }
 }
 
