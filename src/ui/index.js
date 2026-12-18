@@ -50,7 +50,7 @@ function creator(state,saved){
 function hud(state){
   return `<aside class="crest glass">${btn('gear',portrait(state.appearance)+'<b></b>','avatar')}<div><strong>${esc(state.name)}</strong>
   ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
-  <div class="bearing"><div id="compass"></div><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
+  <div class="bearing"><div id="compass"></div><i class="navpip" hidden></i><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
   <div class="corner row"><span class="glass" id="region"></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}"`)).join('')}${btn('collapse','⌄','round glass','','title="Loot feed"')}</div>
   <div class="mini glass"><div></div><canvas id="minimap" width="372" height="372"></canvas></div>
   <div class="dock glass row">${btn('dash','<kbd>Shift</kbd>Dash')}${skillButtons}${btn('interact','<kbd>E</kbd>Interact')}</div>
@@ -140,6 +140,7 @@ export function createUI(root,emit){
       view=$('#screen');tip=$('#tip');feedEl=$('#feed');toastEl=$('#toast')
     }
     tip.hidden=true
+    if(next!=='play')toastEl.hidden=true
     feedEl.hidden=mode!=='play'||collapsed
     view.className='mode-'+mode
     view.innerHTML=screens[mode]?.()||''
@@ -147,6 +148,7 @@ export function createUI(root,emit){
     if(next==='play'){
       cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('circle'),num:el.querySelector('b')}))
       cache.compass=$('#compass')
+      cache.pip=$('.navpip')
       for(let i=-3;i<12;i++){
         const tick=document.createElement('b');tick.style.left=(i*84)+'px'
         tick.textContent=['N','E','S','W'][(i+4)%4];cache.compass.append(tick)
@@ -229,7 +231,7 @@ export function createUI(root,emit){
     if(id==='xp')el.title='EXP '+text
     else el.lastElementChild.textContent=text
   }
-  function update({state:s,region,day,yaw,boss,cooldowns}){
+  function update({state:s,region,day,yaw,boss,cooldowns,waypoint,position}){
     if(mode!=='play')return
     if(cache.level!==s.level){
       cache.level=s.level;cache.stats=stats(s)
@@ -240,6 +242,12 @@ export function createUI(root,emit){
     const label=(day>.5?'☀ ':'☽ ')+region
     if(label!==cache.label){$('#region').textContent=cache.label=label;$('.mini div').textContent=region.split(' ·')[0]}
     if(cache.yaw!==yaw){cache.yaw=yaw;cache.compass.style.setProperty("--scroll",`${-((yaw/(2*Math.PI)%1+1)%1)*336}px`)}
+    cache.pip.hidden=!waypoint
+    if(waypoint){
+      const bearing=Math.atan2(waypoint.x-position.x,position.z-waypoint.z)-yaw
+      cache.pip.style.left=(165+Math.atan2(Math.sin(bearing),Math.cos(bearing))*48)+'px'
+      cache.pip.textContent=waypoint.icon||'◆'
+    }
     if(cache.boss!==boss?.name){
       cache.boss=boss?.name
       $('#boss').hidden=!boss
@@ -257,6 +265,7 @@ export function createUI(root,emit){
     cache.mpValue=s.mp
   }
   function toast(text){
+    if(mode!=='play'&&mode!=='tools'&&mode!=='map')return
     toastEl.textContent='✦  '+text+'  ✦'
     toastEl.hidden=false;clearTimeout(timer)
     timer=setTimeout(()=>toastEl.hidden=true,2600)

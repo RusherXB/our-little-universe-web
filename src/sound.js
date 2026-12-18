@@ -824,10 +824,11 @@ export function createSound() {
     facing = yaw
     if (now > lastUpdate + 0.07) {
       lastUpdate = now
-      const shore = shoreProximity(position, heightFn)
+      const shore = sites?.enclosed ? 0 : shoreProximity(position, heightFn)
       const submerged = Boolean(swimming || (position && position.y < (sites?0:waterLevelAt(position.x, position.z)) - 0.25))
       const sheltered = position ? 1 - smoothstep(Math.hypot(position.x - 106, position.z - 98), 26, 65) : 0
       const wave = oceanWaveEnvelope(time, shore * (1 - 0.44 * sheltered))
+      if(sites?.enclosed)wave.swell=wave.surfL=wave.surfR=0
 
       ramp(swellGain.gain, wave.swell, 0.28, now)
       ramp(surfGainL.gain, wave.surfL * (1 - 0.32 * sheltered), 0.22, now)

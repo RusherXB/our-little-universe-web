@@ -164,3 +164,12 @@ body{margin:0;overflow:hidden;background:var(--bg-void);color:var(--cream);font:
 #ui #region{max-width:295px;text-align:center}
 #ui #heroName:invalid{border-color:var(--danger)}
 #ui .tools label{min-height:20px}
+.passage{pointer-events:none;position:fixed;inset:-75vmax;z-index:20;background:radial-gradient(circle,#fff0b7 0%,#6bdee5 4%,transparent 18%),repeating-conic-gradient(#101932de 0deg,#13849799 15deg,#18193be8 30deg);animation:vortex .85s both}
+@keyframes vortex{0%{opacity:0;transform:scale(.1) rotate(-70deg)}32%{opacity:1}100%{opacity:0;transform:scale(1.6) rotate(100deg)}}
+.bearing .navpip{position:absolute;top:15px;transform:translateX(-50%);font:14px Georgia;color:var(--gold);text-shadow:0 1px 4px #123,0 0 4px #123}
+#ui #boss{padding:6px 14px 9px;background:linear-gradient(90deg,transparent,#122334cf 15% 85%,transparent);color:#fce3b0}
+#boss .meter{margin-top:3px;border:1px solid #e8c58b88}
+#ui .mini{border-radius:17px}
+#ui #feed{max-width:310px;pointer-events:none}
+#ui #feed div{max-width:100%;overflow-wrap:anywhere}
+#ui #prompt{pointer-events:none}

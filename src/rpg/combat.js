@@ -43,6 +43,8 @@ export function createCombat(scene,state,sound,ui,camera){
     hero=player
     if(foes){
       skills.clear()
+      for(const f of floats)f.el.remove()
+      floats.length=0
       enemies=foes
       ally.shield=0
     }
@@ -54,18 +56,18 @@ export function createCombat(scene,state,sound,ui,camera){
     ally.heading=motor.heading
     state.mp=Math.min(ally.stats.maxMp,state.mp+dt*(6+ally.stats.maxMp*.026))
     skills.update(dt,allies,enemies)
-    for(const enemy of enemies)if(enemy.hit>0){
+    for(const enemy of enemies)if(!enemy.damage&&enemy.hit>0){
       enemy.hit=Math.max(0,enemy.hit-dt)
       enemy.root.rotation.x=-Math.sin(enemy.hit*23)*enemy.hit*.58
     }
     stop=Math.max(0,stop-dt)
   }
-  function lens(dt,time){
+  function lens(dt,time,space=scene){
     const u=skills.ultimate
     if(u>0){
       camera.translateZ(3*u)
       camera.position.y+=u*1.23
-      scene.fog.color.lerp(new T.Color(0x7368ae),u*.47)
+      space.fog?.color.lerp(new T.Color(0x7368ae),u*.47)
     }
     camera.position.y+=shake*Math.sin(time*94)
     shake*=Math.exp(-13*dt)

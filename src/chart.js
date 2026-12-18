@@ -69,14 +69,40 @@ const atlas=new Map()
 function illustration(chart){
   if(atlas.has(chart.id))return atlas.get(chart.id)
   const n=440,c=canvas(n),g=c.getContext('2d')
+  if(!chart.bed){
+    const gradient=g.createRadialGradient(220,220,0,220,220,208)
+    gradient.addColorStop(0,'#4a6776');gradient.addColorStop(1,'#1d3444')
+    g.fillStyle=gradient;g.fillRect(0,0,n,n)
+    g.lineWidth=3
+    for(const r of [46,130,186,195]){
+      g.beginPath();g.arc(220,220,r,0,Math.PI*2)
+      g.strokeStyle=r===195?'#edc581':'#749096';g.stroke()
+    }
+    atlas.set(chart.id,c)
+    return c
+  }
+  const {data,width}=chart.bed,offset=(width-1)/2
+  function height(x,z){
+    x+=offset;z+=offset
+    const i=Math.floor(z)*width+Math.floor(x),a=x%1,b=z%1
+    return (data[i]*(1-a)+data[i+1]*a)*(1-b)+(data[i+width]*(1-a)+data[i+width+1]*a)*b
+  }
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     let u=unproject(x/n,chart.half),v=unproject(y/n,chart.half)
-    let h=chart.height(u,v),shade=chart.height(u-.8,v-1)-h
+    let h=height(u,v),shade=height(u-.8,v-1)-h
     let color=h< -12?'#16425a':h< -6?'#1f5569':h< -2?'#236f7f':h<0?'#4fa69c':h<1?'#e2cd94':h>18?'#d0d4bc':h>9?'#769566':h>4?'#83ac76':'#a0c886'
     g.fillStyle=color
     g.fillRect(x,y,1,1)
     g.fillStyle=shade>.1?'#092c3b26':shade<-.15?'#fef2c525':'#072c3510'
     g.fillRect(x,y,1,1)
+  }
+  g.strokeStyle='#ffe999c9'
+  g.lineWidth=3
+  for(const b of chart.bridges||[]){
+    g.beginPath()
+    g.moveTo(n*project(b.ax,chart.half),n*project(b.az,chart.half))
+    g.lineTo(n*project(b.bx,chart.half),n*project(b.bz,chart.half))
+    g.stroke()
   }
   atlas.set(chart.id,c)
   return c
@@ -148,6 +174,12 @@ export function plot(c,chart,state,p,yaw,t,aerial=false){
     const x=at(pin.x),y=at(pin.z)
     g.strokeText(pin.icon,x,y)
     g.fillText(pin.icon,x,y)
+  }
+  if(!big){
+    g.fillStyle='#ffe7ad'
+    g.font='bold 22px Georgia'
+    g.strokeText('N',n-27,28);g.fillText('N',n-27,28)
+    g.fillText('♦',n-27,51)
   }
   g.translate(at(p.x),at(p.z))
   g.rotate(yaw)

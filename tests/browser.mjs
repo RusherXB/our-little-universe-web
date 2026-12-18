@@ -24,7 +24,7 @@ await page.addInitScript(()=>{
   window.AudioContext=class extends AudioContext{constructor(...args){super(...args);window.audio=this}}})
 await page.route(dev?'**/src/main.js*':url,async r=>{
  const f=await r.fetch(),code=await f.text()
- const hook='\nwindow.qa={get world(){return world},get motor(){return motor},get view(){return view},get chart(){return chart},get cursor(){return cursor},get mode(){return mode},state,emit,teleport,show,camera,renderer,settings,combat,get hero(){return hero},get preview(){return preview},get turn(){return turn},set spin(v){spin=v},get time(){return t}};\n'
+ const hook='\nwindow.qa={get world(){return world},get motor(){return motor},get view(){return view},get chart(){return chart},get cursor(){return cursor},get mode(){return mode},state,emit,teleport,show,camera,renderer,settings,combat,get room(){return room},get hero(){return hero},get preview(){return preview},get turn(){return turn},set spin(v){spin=v},get time(){return t}};\n'
  await r.fulfill({response:f,body:dev?code+hook:code.replace(/(<\/script>)/,hook+'$1')})
 })
 const run=f=>page.evaluate(f)
@@ -51,6 +51,9 @@ console.log(await run(()=>{
  const gl=qa.renderer.getContext()
  return [innerWidth,innerHeight,qa.settings.quality,gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)]
 }))
+if(process.env.ROOM||process.env.BENCH){
+ await click('new');await click('begin');await run(()=>qa.emit('unlock',true));await key('x')
+}else{
 if(!process.env.WORLD){
 await snap('title',1100)
 await click('new')
@@ -67,6 +70,11 @@ for(const [name,x,y,z,d] of [['front',0,.92,4.45,0],['angle',0,.92,4.45,.78],['b
 await click('begin')
 await run(()=>qa.world.ready)
 await snap('spawn',1050)
+await key('Control')
+assert.equal(await run(()=>qa.cursor),true)
+await key('Control')
+await wait(120)
+assert.equal(await run(()=>qa.cursor),false)
 await key('c');await snap('folio');await key('c')
 await key('x');await snap('tools');await key('x')
 await key('Escape');await snap('pause');await key('Escape')
@@ -118,6 +126,108 @@ for(let i=0;i<=5;i++){
     await run(()=>qa.emit('time',.19))
   }
 }
+}
+const enterRoom=async(zone,index,showCard=false)=>{
+ await page.evaluate(([zone,index])=>{
+   qa.emit('travel',zone)
+   const a=qa.chart.portals[index]
+   qa.teleport(a.x,a.z+2.65)
+ },[zone,index])
+ await run(()=>qa.world.ready)
+ const origin=await run(()=>[qa.motor.position.x,qa.motor.position.z])
+ if(showCard)await snap('portal',800)
+ await key('e')
+ assert.equal(await run(()=>qa.mode),'dungeon')
+ if(showCard)await snap('entry')
+ await click('enter')
+ await page.waitForFunction(()=>qa.room,null,{timeout:18000})
+ return origin
+}
+if(process.env.BENCH){
+ const measure=async label=>{
+   await wait(1150)
+   const [frames,ms]=await run(()=>new Promise(resolve=>{
+     const start=performance.now()
+     let frames=0
+     function sample(){
+       frames++
+       const elapsed=performance.now()-start
+       if(elapsed>=3000)resolve([frames,elapsed])
+       else requestAnimationFrame(sample)
+     }
+     requestAnimationFrame(sample)
+   }))
+   console.log('BENCH',label,frames,ms,(1000*frames/ms).toFixed(2))
+ }
+ for(const zone of ['haven','sunlit-1','emberleaf-1','azure-1','frostveil-1','tempest-1']){
+   await page.evaluate(id=>qa.emit('travel',id),zone)
+   await run(()=>qa.world.ready)
+   await measure(zone)
+ }
+ await enterRoom('sunlit-1',0)
+ await measure('grotto')
+}else{
+ // Drive the same public spell actions as the keyboard, respecting live
+ // mana and cooldowns throughout the level-one clear.
+ const defeat=async phase=>{
+   await page.waitForFunction(phase=>{
+     if(!qa.room)throw Error('Unexpected defeat')
+     const alive=qa.room.battle.enemies.filter(e=>e.hp>0)
+     if(!alive.length||phase==='pack'&&qa.room.battle.boss)return true
+     const near=alive.some(e=>e.position.distanceTo(qa.motor.position)<6)
+     const spells=[[2,26],[3,32],[1,22],[0,12]]
+     for(const [i,cost] of spells){
+       if(i===2&&qa.state.hp>55||i===1&&!near||qa.combat.skills.cooldowns[i]>0||qa.state.mp<cost)continue
+       qa.emit('cast',i)
+       break
+     }
+     return false
+   },phase,{polling:250,timeout:90000})
+ }
+ const origin=await enterRoom('sunlit-1',0,true)
+ await snap('grotto',1120)
+ await run(()=>qa.teleport(0,2.4))
+ await snap('telegraph',730)
+ await key('2');await snap('surge',460)
+ await key('1');await snap('loot',400)
+ await defeat('pack')
+ await page.waitForFunction(()=>qa.room.battle.enemies.some(e=>e.type==='golem'),null,{timeout:45000})
+ await snap('secondWave',390)
+ await key('4')
+ await snap('field',1250)
+ await key('1')
+ await defeat('pack')
+ await snap('levelup',1350)
+ await page.waitForFunction(()=>qa.room.battle.boss,null,{timeout:30000})
+ await snap('boss',910)
+ await page.waitForFunction(()=>qa.state.mp>=55&&qa.combat.skills.cooldowns[5]===0)
+ await key('q');await snap('celestial',1140)
+ await defeat('boss')
+ await snap('guardianLoot',980)
+ await run(()=>qa.teleport(0,2.6))
+ await snap('chest',980)
+ await key('e')
+ assert.ok(await run(()=>qa.room.run.opened))
+ await snap('reward',440)
+ await run(()=>qa.teleport(0,11.75,Math.PI))
+ await snap('exit',500)
+ await key('e')
+ assert.equal(await run(()=>!!qa.room),false)
+ assert.deepEqual(await run(()=>[qa.motor.position.x,qa.motor.position.z]),origin)
+ const inventory=await run(()=>[qa.state.level,qa.state.items.length,qa.state.gold])
+ assert.ok(inventory[0]>1&&inventory[1]>8&&inventory[2]>0)
+ console.log('Rewards',inventory)
+ await key('i');await snap('inventory',1150);await key('i')
+ await enterRoom('tempest-3',2)
+ await snap('crown',1350)
+ await run(()=>{qa.teleport(0,2)})
+ await key('5');await snap('crownBattle',950)
+ await page.waitForFunction(()=>!qa.room,null,{timeout:70000})
+ assert.equal(await run(()=>qa.state.island),0)
+ assert.deepEqual(await run(()=>[qa.state.level,qa.state.items.length,qa.state.gold]),inventory)
+ await snap('recovery',910)
+}
+
 console.log('Audio',await run(()=>audio.state))
 assert.equal(await run(()=>audio.state),'running')
 assert.equal(errors.length,0)

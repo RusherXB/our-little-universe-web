@@ -31,6 +31,7 @@ export async function loadMender(){
       o.frustumCulled=false
       o.material=o.material.clone()
       o.userData.base=o.material.color.clone()
+      o.userData.emission=o.material.emissive.clone()
     })
     let current,remaining=0,active='',weapon=true,air=false
     function apply(state){
@@ -43,6 +44,7 @@ export async function loadMender(){
           if(!o.isMesh)return
           const m=o.material
           m.color.copy(o.userData.base)
+          m.emissive.copy(o.userData.emission)
           if(item&&item.rarity!=='common'){
             const tint=new T.Color(RARITIES[item.rarity])
             m.color.lerp(tint,/Spark|Gold/.test(m.name)?.86:.2)

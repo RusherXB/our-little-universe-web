@@ -67,6 +67,7 @@ export function createFilm(renderer, sky, contacts) {
   `
   )
   const lens = {
+    enclosed: {value:false},
     depthMap: { value: color.depthTexture },
     unproject: { value: new T.Matrix4() },
     eye: { value: new T.Vector3() },
@@ -86,10 +87,12 @@ export function createFilm(renderer, sky, contacts) {
     `
     uniform sampler2D frame,glare;
     uniform float day;
+    uniform bool enclosed;
     ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
     void main(){
-      vec3 c=atmosphere(texture2D(frame,v).rgb);
+      vec3 c=texture2D(frame,v).rgb;
+      if(!enclosed)c=atmosphere(c);
       vec3 glow=texture2D(glare,v).rgb;
       vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
       c*=grade;
@@ -113,7 +116,8 @@ export function createFilm(renderer, sky, contacts) {
     renderer.render(screen, eye)
   }
   const film = { enabled: true, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
-  function draw(scene, camera, day) {
+  function draw(scene, camera, day, enclosed=false) {
+    lens.enclosed.value=enclosed
     if (!film.enabled) return direct(scene, camera)
     camera.updateMatrixWorld()
     lens.eye.value.copy(camera.position)

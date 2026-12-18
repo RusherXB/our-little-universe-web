@@ -51,7 +51,7 @@ export function loadPropTemplate(name) {
   if (cache.has(name)) return cache.get(name)
   const p = new Promise((resolve) => {
     getLoader().load(
-      `${PROP_BASE}${name}.glb`,
+      name === 'dungeon_portal' ? './models/dungeon_portal.glb' : `${PROP_BASE}${name}.glb`,
       (gltf) => {
         const root = gltf.scene
         root.updateMatrixWorld(true)
