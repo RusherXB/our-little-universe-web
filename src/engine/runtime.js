@@ -160,8 +160,8 @@ export function collectPerfSnapshot(renderer, extra = {}) {
   return {
     fps: Number.isFinite(extra.fps) ? Math.round(extra.fps * 10) / 10 : 0,
     frameMs: Number.isFinite(extra.frameMs) ? Math.round(extra.frameMs * 100) / 100 : 0,
-    calls: render.calls ?? 0,
-    tris: render.triangles ?? 0,
+    calls: Number.isFinite(extra.calls) ? extra.calls : (render.calls ?? 0),
+    tris: Number.isFinite(extra.tris) ? extra.tris : (render.triangles ?? 0),
     geoms: memory.geometries ?? 0,
     textures: memory.textures ?? 0,
     programs: Array.isArray(info.programs) ? info.programs.length : (info.programs ?? 0),

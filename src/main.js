@@ -737,7 +737,13 @@ function tickFrame({dt}){
     camera.position.set(x,half/fit/Math.tan(camera.fov*Math.PI/360),z+.001)
     camera.lookAt(x,0,z)
     camera.updateProjectionMatrix()
-  }else if(!studioHost.isStudioCameraActive())view.update(motor,dt,1,t,false)
+  }else if(!studioHost.isStudioCameraActive()){
+    view.update(motor,dt,1,t,false)
+    if(studioApi?.isOpen()){
+      const stFov=studioHost.getStudioCamera().fov
+      if(Math.abs(camera.fov-stFov)>0.01){camera.fov=stFov;camera.updateProjectionMatrix()}
+    }
+  }
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   const space=room?.scene??scene
   if(playing)combat.lens(dt,t,space)

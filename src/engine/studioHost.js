@@ -953,10 +953,13 @@ export function createStudioHost(deps = {}) {
 
   function getPerfSnapshot() {
     const runtimeMetrics = deps.runtime?.metrics?.() || {}
+    const stats = getFilm()?.lastRenderStats
     return collectPerfSnapshot(getRenderer(), {
       fps: runtimeMetrics.fps ?? 0,
       frameMs: runtimeMetrics.frameMs ?? 0,
       history: runtimeMetrics.history ?? [],
+      calls: stats && stats.calls > 0 ? stats.calls : undefined,
+      tris: stats && stats.triangles > 0 ? stats.triangles : undefined,
       cacheEntries: assets.stats().entries,
       islandId: getIslandId(),
       pos: getPlayerPos()

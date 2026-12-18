@@ -924,8 +924,8 @@
 /* Floating Placement Hint Pill */
 #olu-studio-root .olu-studio-hint {
   position: fixed;
-  bottom: 20px;
-  left: 50%;
+  bottom: 112px;
+  left: calc(50% - 172px);
   transform: translateX(-50%);
   max-width: min(560px, calc(100vw - 380px));
   padding: 7px 14px;
@@ -1015,7 +1015,7 @@
 /* Perf Sparkline Pill (top-left offset below player crest so zero HUD/Dock collision) */
 #olu-studio-root .olu-studio-perf {
   position: fixed;
-  top: 106px;
+  top: 122px;
   left: 20px;
   width: 242px;
   padding: 9px 11px;

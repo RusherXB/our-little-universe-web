@@ -10,16 +10,21 @@ export function createFilm(renderer, sky, contacts) {
     bloomThreshold: { value: 1.12 },
     causticsGain: { value: 1.0 }
   }
-  const direct = (scene, camera) => renderer.render(scene, camera)
+  const lastRenderStats = { calls: 0, triangles: 0 }
+  const direct = (scene, camera) => {
+    renderer.render(scene, camera)
+    lastRenderStats.calls = renderer.info?.render?.calls ?? 0
+    lastRenderStats.triangles = renderer.info?.render?.triangles ?? 0
+  }
   if (!renderer.isWebGLRenderer || !renderer.extensions.has('EXT_color_buffer_float')) {
-    return { enabled: false, draw: direct, uniforms: filmUniforms }
+    return { enabled: false, draw: direct, uniforms: filmUniforms, lastRenderStats }
   }
 
   const gl = renderer.getContext()
   const supported = gl.getInternalformatParameter?.(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)
-  if (!supported?.length) return { enabled: false, draw: direct, uniforms: filmUniforms }
+  if (!supported?.length) return { enabled: false, draw: direct, uniforms: filmUniforms, lastRenderStats }
   const samples = supported.includes(4) ? 4 : supported.includes(2) ? 2 : 0
-  if (!samples) return { enabled: false, draw: direct, uniforms: filmUniforms }
+  if (!samples) return { enabled: false, draw: direct, uniforms: filmUniforms, lastRenderStats }
   const color = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples })
   color.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType)
   const low = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
@@ -133,7 +138,7 @@ export function createFilm(renderer, sky, contacts) {
     renderer.setRenderTarget(target)
     renderer.render(screen, eye)
   }
-  const film = { enabled: true, uniforms: filmUniforms, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
+  const film = { enabled: true, uniforms: filmUniforms, lastRenderStats, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
   function draw(scene, camera, day, enclosed=false) {
     lens.enclosed.value=enclosed
     if (!film.enabled) return direct(scene, camera)
@@ -158,6 +163,8 @@ export function createFilm(renderer, sky, contacts) {
     }
     renderer.setRenderTarget(color)
     renderer.render(scene, camera)
+    lastRenderStats.calls = renderer.info?.render?.calls ?? 0
+    lastRenderStats.triangles = renderer.info?.render?.triangles ?? 0
     pass(isolate, a)
     blur.uniforms.delta.value.set(1.18 / a.width, 0)
     blur.uniforms.frame.value = a.texture
