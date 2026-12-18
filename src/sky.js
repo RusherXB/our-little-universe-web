@@ -51,7 +51,7 @@ function weatherNoise() {
 
 const lighting = /* glsl */ `
   uniform vec3 solar, lunar;
-  uniform float day, dusk, seconds, aerial, biome;
+  uniform float day, dusk, seconds, aerial, biome, influence;
   uniform sampler2D weather;
   const vec3 peach = vec3(1., .704, .453);
   const vec3 night = vec3(.165, .234, .405);
@@ -110,7 +110,7 @@ function makeSky(uniforms) {
             float belt = dot(d,vec3(.766,-.561,-.31))+(dust-.5)*.17;
             col += vec3(.109,.085,.197)*exp(-abs(belt)*7.)*dust*(1.-day)*smoothstep(.025,.53,h);
           }
-          float highland=(biome==4.?1.:smoothstep(16.,44.,cameraPosition.y))*(1.-aerial)*(1.-day);
+          float highland=(mix(smoothstep(16.,44.,cameraPosition.y),1.,biome==4.?influence:0.))*(1.-aerial)*(1.-day);
           if(highland>.001 && h>.06){
             float az=atan(d.x,d.z);
             float lat=h-.52+.14*sin(az*3.+seconds*.09)+.054*sin(az*8.-seconds*.12);
@@ -142,7 +142,7 @@ function makeSky(uniforms) {
           float lining=(1.-edge)*pow(facing,3.)*.34;
           clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
-          if(biome==2.) col*=mix(vec3(1.),vec3(1.16,.94,.79),day);
+          vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.16,.94,.79),day);
           if(biome==3.) col*=vec3(.86,1.06,1.04);
           if(biome==4.) col*=vec3(.89,1.,1.12);
           if(biome==5.){
@@ -157,7 +157,7 @@ function makeSky(uniforms) {
             float bolt=exp(-cut*172.)+.16*exp(-cut*16.);
             col+=vec3(1.27,.89,.57)*bolt*flash*smoothstep(.05,.16,h)*(1.-smoothstep(.3,.45,h));
           }
-          float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
+          col=mix(marine,col,influence); float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
           col += vec3(1.,.702,.502)*.162*day*smoothstep(.15,.43,h)*smoothstep(.522,.712,wisp);
           // Aerosol halo and hot core are kept separate for a crisp disc.
           col += vec3(.281,.092,.003)*glow*dusk*day;
@@ -188,7 +188,7 @@ function makeArchipelago(uniforms) {
     for (let i = 0; i <= 720; i++) {
       const angle = (i / 720) * TAU,
         a = angle + layer * 2.85
-      const r = 490 + 220 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
+      const r = 760 + 220 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
       const y =
         (14 +
           Math.sin(7 * a) * 17 +
@@ -261,7 +261,7 @@ function makeArchipelago(uniforms) {
 export function createSky(scene, renderer, camera, height, ponds) {
   const uniforms = {
     weather: { value: weatherNoise() },
-    biome: { value: 0 },
+    biome: { value: 0 }, influence:{value:1},
     icePool: { value: new THREE.Vector2() },
     seconds: { value: 0 },
     beaconLit: { value: 0 },
@@ -303,7 +303,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
     }
     uniforms.aerial.value = aerial
     hills.visible = aerial < .48
-    scene.fog.density = lerp(0.00134, 0.00018, aerial)
+    scene.fog.density = lerp(ponds?.length===0?0.00105:0.00134, 0.00018, aerial)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value

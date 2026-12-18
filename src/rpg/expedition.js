@@ -6,7 +6,7 @@ export const ARENA_RADIUS=16
 export function enterExpedition(state,zone,position,yaw){
   const dungeon=DUNGEONS.find(d=>d.id===zone)
   if(!dungeon||!isAccessible(state,state.island,zone))return null
-  return {dungeon,origin:{island:state.island,x:position.x,z:position.z,yaw},cleared:false,opened:false}
+  return {dungeon,origin:{island:state.island,x:position.x,z:position.z,...(Number.isFinite(position.y)?{y:position.y}:{}),yaw},cleared:false,opened:false}
 }
 export function resolveDamage(state,actor,raw){
   const damage=Math.max(1,Math.round(raw*100/(100+actor.stats.defense)))

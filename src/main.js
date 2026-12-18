@@ -1,3 +1,4 @@
+import {place,layout} from './world/layout.js'
 import {enterExpedition,contain,recover} from './rpg/expedition.js'
 import {loadMonsters} from './rpg/monsters.js'
 import {portal} from './world/arenas.js'
@@ -27,7 +28,7 @@ const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,4800)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,6200)
 const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
 const film=createFilm(renderer,sky,contacts)
@@ -131,31 +132,70 @@ function havenChart(){
     pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}],
     clouds:[{...gate,z:gate.z-4,id:'sunlit-1'}]}
 }
-function loadIsland(id=0){
+function loadIsland(id=0,rebuild=false){
+  if(!land||rebuild)buildWorld()
+  const c=chart.parts[id],spawn=c.point(c.spawn)
+  state.island=id
+  motor.setFlyMode(settings.fly)
+  const e=state.entrance
+  if(e&&e.island===id&&chart.cell(e.x,e.z)?.zone.island===id&&teleport(e.x,e.z,e.yaw))
+    motor.position.y=e.y
+  else teleport(spawn.x,spawn.z)
+  state.entrance=null
+  combat.bind(hero,motor,attributes,world.foes)
+}
+function buildWorld(){
   if(land)disposeObject(land)
   land=new T.Group()
-  land.userData.contacts=contacts
+  land.userData=scene.userData
   contacts.lamps.length=0
   scene.add(land)
-  state.island=id
-  chart=id?adventureChart(id):havenChart()
-  sky.uniforms.biome.value=id
-  const obstacles=[]
-  world=id?createAdventure(land,sky,obstacles,state,chart):createHaven(land,sky,obstacles,state)
-  world.portals=chart.portals.map(point=>{
-    const dungeon=DUNGEONS.find(d=>d.id===point.zone)
-    const y=chart.height(point.x,point.z)
-    point.y=y
-    for(const s of [-1,1])obstacles.push({x:point.x+2.03*s,z:point.z,r:.53,top:y+4.6})
-    return portal(land,dungeon,point)
-  })
-  const foes=id?[]:practice(land,training,obstacles)
-  const surface=world.surface||chart.height
+  const obstacles=[],trees=[],parts=[havenChart(),...[1,2,3,4,5].map(adventureChart)].map(place)
+  chart=layout(parts)
+  const foes=practice(land,training,obstacles)
+  for(const c of parts){
+    const group=new T.Group(),far=new T.Group(),local=[],lamps=[]
+    const {originX:x,originZ:z}=c
+    group.position.set(x,0,z)
+    far.position.copy(group.position)
+    land.add(group,far)
+    group.userData.contacts={...contacts,lamps,get quality(){return contacts.quality},
+      wet:{...contacts.wet,add:(u,y,v,s)=>contacts.wet.add(u+x,y,v+z,s)}}
+    const localSky={...sky,uniforms:{...sky.uniforms,biome:{value:c.id}}}
+    const grove=c.id?createAdventure(group,localSky,local,state,c):createHaven(group,localSky,local,state)
+    c.walk=grove.surface||c.height
+    for(const m of [...group.children])if(['Herb banks and shoals','Continental shelf','ferry','waystone'].includes(m.name))far.add(m)
+    c.updates=c.portals.map(point=>{
+      const y=point.y=c.height(point.x,point.z)
+      for(const s of [-1,1])local.push({x:point.x+2.03*s,z:point.z,r:.53,top:y+4.6})
+      return portal(group,DUNGEONS.find(d=>d.id===point.zone),point)
+    })
+    contacts.lamps.push(...lamps.map(c.point))
+    for(const o of local){
+      if(Number.isFinite(o.x)){o.x+=x;o.z+=z}
+      const b=o.rail||o.bridgeSpec
+      if(b){b.ax+=x;b.az+=z}
+      obstacles.push(o)
+    }
+    for(const tree of grove.trees)trees.push({...c.point(tree),source:tree,grove})
+    const focus=new T.Vector3()
+    c.tick=(time,dt,day,p)=>{
+      group.visible=c.distance(p.x,p.z)<105
+      if(!group.visible)return
+      grove.update(time,dt,day,focus.copy(p).sub(group.position))
+      for(const update of c.updates)update(time)
+    }
+  }
+  sky.uniforms.icePool.value.add(new T.Vector2(parts[4].originX,parts[4].originZ))
+  world={foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+    for(const c of parts)c.tick(time,dt,day,p)
+  }}
+  const surface=chart.surface
   motor=createMotor(surface,obstacles,()=>0,(x,y,z)=>{
-    for(const jet of chart.thermals||[])if(y<=jet.top&&Math.hypot(x-jet.x,z-jet.z)<jet.r)
+    for(const jet of chart.thermals)if(y<=jet.top&&Math.hypot(x-jet.x,z-jet.z)<jet.r)
       return T.MathUtils.smoothstep(jet.top-y,0,7)
     return 0
-  })
+  },chart.half)
   motor.setFlyMode(settings.fly)
   combat.bind(hero,motor,attributes,foes)
   view=createView(camera,surface,obstacles)
@@ -164,11 +204,11 @@ function loadIsland(id=0){
   sound.setSites(chart.sites)
   const bed=sky.sea.material.uniforms.bed
   bed.value.dispose()
-  bed.value=bathymetry(chart.height)
+  bed.value=bathymetry(chart.height,chart.half)
   chart.bed=bed.value.image
   scene.userData.envVersion=(scene.userData.envVersion||0)+1
   film.refreshLights?.()
-  teleport(chart.spawn.x,chart.spawn.z)
+
 }
 function teleport(x,z,yaw=0){
   if(room){
@@ -179,6 +219,7 @@ function teleport(x,z,yaw=0){
     return true
   }
   if(!permitted(state,chart,x,z)){ui.toast('Discover the preceding waystone first');return false}
+  state.island=chart.cell(x,z)?.zone.island??0
   motor.reset(x,z,999)
   motor.heading=yaw
   view.reset(motor.position,yaw,.21,5.3)
@@ -209,6 +250,8 @@ async function enter(){
         persist()
       }
     })
+    state.entrance=run.origin
+    persist()
     motor=room.motor
     view=room.view
     room.scene.add(hero.root,shade,effects)
@@ -232,13 +275,14 @@ function exitRoom(defeat=false){
   motor=returnView.motor
   view=returnView.view
   returnView=null
-  combat.bind(hero,motor,attributes,[])
+  state.entrance=null
+  combat.bind(hero,motor,attributes,world.foes)
   sound.setSites(chart.sites)
   if(defeat){
     recover(state)
     settings.fly=false
     loadIsland()
-  }else teleport(origin.x,origin.z,origin.yaw)
+  }else {teleport(origin.x,origin.z,origin.yaw);motor.position.y=origin.y}
   passage()
   show('play')
   sound.teleport()
@@ -291,7 +335,7 @@ function travel(id){
   if(!id)return
   const z=ZONES.find(v=>v.id===id)
   if(!z||!isAccessible(state,z.island,z.id))return ui.toast('Discover this waystone first')
-  if(z.island!==state.island)selectIsland(z.island)
+
   const point=chart.centers.find(v=>v.zone===id)
   teleport(point.x,point.z)
   persist()
@@ -306,7 +350,7 @@ function emit(action,value){
     case 'continue':
     case 'begin':
       if(action==='continue')Object.assign(state,readGame(),{unlockAllOverride:false})
-      started=true;dress();loadIsland(state.island);show('play');persist();sound.collect();break
+      started=true;dress();loadIsland(state.island,true);show('play');persist();sound.collect();break
     case 'title':
       persist();started=false;settings.fly=false;settings.speed=1
       Object.assign(state,createState(),{unlockAllOverride:false});loadIsland();show('title');break
@@ -431,6 +475,7 @@ function move(dt){
   const has=k=>Number(keys.has(k))
   const surge=dashUntil>t&&!motor.flyMode
   motor.speedMult=settings.speed*attributes.moveSpeed/5.2*(surge?2:1)
+  const oldX=motor.position.x,oldZ=motor.position.z
   const {jumped,opened,landed}=motor.advance(dt,{
     forward:surge?1:has('KeyW')-has('KeyS'),side:has('KeyD')-has('KeyA'),
     fast:has('ShiftLeft')||has('ShiftRight'),glide:has('Space'),flyDown:has('KeyZ')||has('KeyF'),jump
@@ -440,7 +485,9 @@ function move(dt){
   if(opened)sound.glide()
   if(landed)sound.land(motor.position.y<0)
   if(room){contain(motor.position);return}
-  const locked=confine(state,chart,motor.position)
+  const locked=chart.blocked(state,motor.position.x,motor.position.z)
+  if(locked){motor.position.x=oldX;motor.position.z=oldZ}
+  state.island=chart.cell(motor.position.x,motor.position.z)?.zone.island??0
   for(const gate of chart.ferries)if(!state.unlockAllOverride&&!state.discovered.includes(gate.zone)&&
     Math.abs(motor.position.x-gate.x)<3 && Math.abs(motor.position.z-gate.z)<.55){
     motor.position.z=gate.z+Math.sign(motor.position.z-gate.z||1)*.55
@@ -468,9 +515,12 @@ function loop(now){
   }
   if(room)day=.42
   else{
+    const near=chart.closest(p.x,p.z)
+    sky.uniforms.biome.value=near.id
+    sky.uniforms.influence.value=1-T.MathUtils.smoothstep(near.distance(p.x,p.z),0,24)
     day=sky.update(t,phase,p,top?1:0)
     world.update(t,dt,day,p)
-    for(const update of world.portals)update(t)
+
     fog(t,dt,day)
   }
   shade.visible=started&&motor.grounded&&p.y>=0
@@ -504,11 +554,11 @@ function loop(now){
   if(t-stamp>.055){
     stamp=t
     if(playing||mode==='tools'){
-      const zone=room?.run.dungeon??zoneAt(chart,p.x)
+      const zone=room?.run.dungeon??chart.cell(p.x,p.z)?.zone??{name:'Open Sea'}
       const waypoint=room?room.chart.pins[0]:
         chart.stones.find(s=>!state.discovered.includes(s.zone)&&!state.unlockAllOverride)||
         chart.pins.find(s=>s.zone===zone.id) || chart.ferries.at(-1)
-      ui.update({state,position:p,waypoint,region:zone.name+(chart.id?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns,boss:room?.battle.boss})
+      ui.update({state,position:p,waypoint,region:zone.name+(!zone.id?'':zone.island?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns,boss:room?.battle.boss})
     }
     if(room)room.mapPins()
     if(map||mini)plot(map||mini,room?.chart??chart,state,p,view.yaw,t,top)
