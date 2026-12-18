@@ -1,3 +1,7 @@
+import {berth,canBoard,navigable,landing,steer} from './world/sailing.js'
+import {prop} from './world/gardens.js'
+import {ripplePool} from './effects.js'
+import {ISLANDS} from './rpg/config.js'
 import {place,layout} from './world/layout.js'
 import {enterExpedition,contain,recover} from './rpg/expedition.js'
 import {loadMonsters} from './rpg/monsters.js'
@@ -132,6 +136,98 @@ function havenChart(){
     pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}],
     clouds:[{...gate,z:gate.z-4,id:'sunlit-1'}]}
 }
+const sailing=document.createElement('aside')
+sailing.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#102934e8;color:#ffe3a1;padding:9px 18px;border-radius:30px;pointer-events:none'
+sailing.hidden=true
+document.body.append(sailing)
+let boats=[],aboard,wakes,nextWake=0,nextSlap=0,nextCall=0,callSpot,oldZoom
+function dockBoats(){
+  boats=[]
+  aboard=callSpot=null
+  wakes=ripplePool(land,24)
+  for(const c of chart.parts){
+    const start=c.point(c.ferries[0])
+    const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,58)
+    if(b)boats.push({...b,island:c.id,mesh:prop(land,'wooden_rowboat',b.x,0,b.z)})
+  }
+}
+function release(){
+  if(!aboard)return
+  aboard.speed=0
+  aboard=null
+  view.zoom=oldZoom
+}
+function board(hit){
+  const p=motor.position
+  if(aboard){
+    const spot=landing(chart,state,world.obstacles,p)
+    if(!spot)return ui.toast('Move closer to a gently sloping shore')
+    release()
+    motor.reset(spot.x,spot.z,999)
+    motor.heading=view.yaw
+    return
+  }
+  const target=hit.target
+  if(!canBoard(p,target)||!navigable(chart,state,world.obstacles,target.x,target.z))return
+  const boat=target.mesh?target:boats.find(b=>b.island===state.island)
+  if(!boat)return
+  Object.assign(boat,target)
+  if(hit.action==='call'){sound.playFishSplash(p);return}
+  aboard=boat
+  oldZoom=view.zoom
+  view.zoom=9
+  view.yaw=boat.heading
+  motor.reset(boat.x,boat.z)
+  motor.position.y=.1
+  motor.swimming=false
+  motor.grounded=false
+  sound.playSurfaceStep('wood',motor.position,.2)
+}
+function sail(dt,has){
+  const b=aboard,turn=has('KeyD')-has('KeyA')
+  const ok=steer(b,dt,has('KeyW')-has('KeyS'),turn,has('ShiftLeft')||has('ShiftRight'),
+    (x,z)=>navigable(chart,state,world.obstacles,x,z))
+  if(!ok&&t>barrier){
+    const dir=has('KeyS')?-3:3
+    const zone=chart.blocked(state,b.x+dir*Math.sin(b.heading),b.z-dir*Math.cos(b.heading))
+    if(zone){ui.toast('Discover '+zone.name+' first');barrier=t+2}
+  }
+  view.yaw+=turn*dt*1.65
+  motor.position.set(b.x,.1,b.z)
+  state.island=chart.cell(b.x,b.z)?.zone.island??0
+  motor.heading=b.heading
+  b.bank=T.MathUtils.damp(b.bank||0,turn*b.speed*.007,5,dt)
+  if(Math.abs(b.speed)>1&&t>nextWake){
+    nextWake=t+.13
+    const x=Math.sin(b.heading),z=-Math.cos(b.heading)
+    wakes.emit(t,b.x+x,0,b.z+z,.62)
+    wakes.emit(t,b.x-1.4*x,0,b.z-1.4*z,1.05)
+    if(t>nextSlap){
+      sound.playSurfaceStep('water',motor.position,.4)
+      if(Math.abs(turn))sound.playSurfaceStep('wood',motor.position,.1)
+      nextSlap=t+1.2
+    }
+  }
+}
+function boatFrame(){
+  wakes.update(t,day)
+  for(const b of boats){
+    b.mesh.position.set(b.x,.028+.055*Math.sin(t*2+b.island),b.z)
+    b.mesh.rotation.set(.035*Math.sin(t*1.6),-b.heading,(b===aboard?b.bank||0:0)+.04*Math.cos(t*1.4),'YXZ')
+    contacts.wet.add(b.x,0,b.z,b===aboard?1.3:.32)
+  }
+  sailing.hidden=!aboard||mode!=='play'
+  if(!sailing.hidden&&t-stamp>.055){
+    const b=aboard
+    let name='Open sea',score=.7
+    for(const c of chart.parts){
+      const x=c.originX-b.x,z=c.originZ-b.z
+      const alignment=(x*Math.sin(b.heading)-z*Math.cos(b.heading))/Math.hypot(x,z)
+      if(alignment>score){score=alignment;name=ISLANDS[c.id].name}
+    }
+    sailing.textContent=Math.abs(b.speed).toFixed(1)+' m/s  ·  '+name+'  ·  [E] Disembark'
+  }
+}
 function loadIsland(id=0,rebuild=false){
   if(!land||rebuild)buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
@@ -190,6 +286,7 @@ function buildWorld(){
   world={foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
     for(const c of parts)c.tick(time,dt,day,p)
   }}
+  dockBoats()
   const surface=chart.surface
   motor=createMotor(surface,obstacles,()=>0,(x,y,z)=>{
     for(const jet of chart.thermals)if(y<=jet.top&&Math.hypot(x-jet.x,z-jet.z)<jet.r)
@@ -219,6 +316,8 @@ function teleport(x,z,yaw=0){
     return true
   }
   if(!permitted(state,chart,x,z)){ui.toast('Discover the preceding waystone first');return false}
+  release()
+  callSpot=null
   state.island=chart.cell(x,z)?.zone.island??0
   motor.reset(x,z,999)
   motor.heading=yaw
@@ -372,7 +471,7 @@ function emit(action,value){
       dress();hero.play("Victory_LevelUp");persist();show('tools');ui.toast('Level '+state.level);break
     case 'sample':addItem(state,makeGear(SLOTS[Math.floor(Math.random()*8)],state.level,'epic'));persist();ui.toast('Epic gear added');break
     case 'travel':travel(value);break
-    case 'cast':if(mode==='play')combat.cast(value);break
+    case 'cast':if(!aboard&&mode==='play')combat.cast(value);break
     case 'interact':interact();break
     case 'dash':dash();break
   }
@@ -380,6 +479,7 @@ function emit(action,value){
 function nearest(){
   if(room)return room.nearest()
   const p=motor.position
+  if(aboard)return {target:p,action:'board',label:''}
   let best=null,dist=3.3
   function consider(target,label,action){
     const d=Math.hypot(p.x-target.x,p.z-target.z,p.y-chart.height(target.x,target.z))
@@ -392,7 +492,15 @@ function nearest(){
   }
   for(const portal of chart.portals)consider(portal,'Enter Dungeon','portal')
   for(const tree of world.trees)if(!tree.felled)consider(tree,'Chop','tree')
-  return best
+  if(best)return best
+  for(const b of boats)if(canBoard(p,b)&&navigable(chart,state,world.obstacles,b.x,b.z))
+    return {target:b,label:'Board boat',action:'board'}
+  if(t>nextCall){
+    nextCall=t+.34
+    callSpot=p.y>=0&&p.y<2.6?berth(chart,state,world.obstacles,p):null
+  }
+  if(canBoard(p,callSpot))return {target:callSpot,label:'Call Boat',action:'call'}
+  return null
 }
 function interact(){
   const hit=nearest()
@@ -402,6 +510,7 @@ function interact(){
     else room.interact(hit.action)
     return
   }
+  if(['board','call'].includes(hit.action))return board(hit)
   if(hit.action==='portal'){
     selected=DUNGEONS.find(d=>d.id===hit.target.zone)
     show('dungeon')
@@ -423,7 +532,7 @@ function interact(){
   persist()
 }
 let dashUntil=0
-function dash(){if(t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
+function dash(){if(!aboard&&t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
 function keydown(e){
   const k=e.code
   ctrl.onKeyDown(k,e.repeat)
@@ -441,6 +550,7 @@ function keydown(e){
     aerial=k==='KeyM';show(same?'play':'map')
   }else if(mode==='play'){
     keys.add(k)
+    if(aboard){if(k==='KeyE')interact();return}
     if(/^Digit[1-6]$/.test(k)||k==='KeyQ')combat.cast(k==='KeyQ'?5:Number(k.slice(-1))-1)
     if(k==='Space')jump=true
     if(k==='KeyE')interact()
@@ -473,6 +583,7 @@ window.onresize=resize
 let barrier=0
 function move(dt){
   const has=k=>Number(keys.has(k))
+  if(aboard)return sail(dt,has)
   const surge=dashUntil>t&&!motor.flyMode
   motor.speedMult=settings.speed*attributes.moveSpeed/5.2*(surge?2:1)
   const oldX=motor.position.x,oldZ=motor.position.z
@@ -522,10 +633,11 @@ function loop(now){
     world.update(t,dt,day,p)
 
     fog(t,dt,day)
+    boatFrame()
   }
   shade.visible=started&&motor.grounded&&p.y>=0
   shade.position.set(p.x,p.y+.027,p.z)
-  hero.root.visible=started&&mode!=='create'
+  hero.root.visible=started&&!aboard&&mode!=='create'
   hero.root.position.copy(p)
   hero.root.rotation.y=-motor.heading
   hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room)
@@ -547,7 +659,7 @@ function loop(now){
     prompt=nearest()
     if(prompt){
       const {x,z}=prompt.target
-      screenPoint.set(x,(room?0:chart.height(x,z))+1.7,z).project(camera)
+      screenPoint.set(x,(room||prompt.action==='board'||prompt.action==='call'?0:chart.height(x,z))+1.7,z).project(camera)
     }
     ui.prompt(prompt&&screenPoint.z<1?prompt.label:'',(screenPoint.x+1)*innerWidth/2,(1-screenPoint.y)*innerHeight/2)
   }

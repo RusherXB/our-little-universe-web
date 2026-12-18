@@ -36,3 +36,33 @@ test('World entrance XYZ and yaw survive save, old saves default to island spawn
  delete state.entrance
  assert.equal(loadSave(serializeSave(state)).entrance,null)
 })
+
+import {berth,canBoard,landing,navigable,steer} from '../src/world/sailing.js'
+test('Every ferry has a boardable mooring with a safe dry exit',()=>{
+ const state={unlockAllOverride:true}
+ for(const c of parts)c.walk=c.surface||c.height
+ for(const c of parts){
+  const p=c.point(c.id?c.ferries[0]:{x:-5,z:-51})
+  const b=berth(sea,state,[],p,58)
+  assert.ok(b,'dock '+c.id)
+  const a=landing({...sea,surface:sea.height},state,[],b)
+  assert.ok(a.y>0&&canBoard(a,b))
+  assert.ok(!canBoard({...a,y:10},b))
+ }
+})
+test('Boost and reverse stay bounded, hull rejects shore, supports and undiscovered cells',()=>{
+ const b={x:0,z:0,heading:0,speed:0}
+ for(let i=0;i<150;i++)steer(b,.05,1,1,true,()=>true)
+ assert.ok(b.speed>18&&b.speed<=19&&b.heading>0)
+ for(let i=0;i<100;i++)steer(b,.05,-1,0,true,()=>true)
+ assert.ok(b.speed>=-4&&b.speed<0)
+ const x=b.x
+ steer(b,.05,1,0,false,()=>false)
+ assert.equal(b.x,x);assert.equal(b.speed,0)
+ const s=createState()
+ assert.ok(!navigable(sea,s,[],0,0))
+ assert.ok(!navigable(sea,s,[{x:1,z:120,r:.6}],0,120))
+ assert.ok(!navigable(sea,s,[],-305,160))
+ s.unlockAllOverride=true
+ assert.ok(navigable(sea,s,[],-305,160))
+})
