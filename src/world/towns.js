@@ -133,6 +133,7 @@ export function towns(group,sky,obstacles,chart){
     if(name==='lighthouse'){
       const mount=new T.Group(),viewer=new T.Vector3()
       const light=createBeacon(mount,tex)
+      mount.name="lighthouse"
       mount.position.set(x-26,y-18,z+19)
       group.add(mount)
       solid(0,0,3.25,17)

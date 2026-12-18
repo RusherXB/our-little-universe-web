@@ -20,7 +20,7 @@ export function thermalLift(x,y,z) {
 
 // A point on the ground, a capsule in the horizontal plane. Small steps
 // keep collision and jump timing consistent on slower devices.
-export function createMotor(height, obstacles, water = waterLevelAt, liftAt = thermalLift) {
+export function createMotor(height, obstacles, water = waterLevelAt, liftAt = thermalLift, bound = SWIM_BOUND) {
   const p = new Vector3()
   const m = { position: p, reset, advance, speedMult: 1, flyMode: false, flying: false, setFlyMode }
   let vx, vz, grace, queued
@@ -87,8 +87,8 @@ export function createMotor(height, obstacles, water = waterLevelAt, liftAt = th
         if (hypot(dx, dz) > 0.01) {
           m.heading += wrap(Math.atan2(dx, -dz) - m.heading) * (1 - Math.exp(-16 * delta))
         }
-        let x = clamp(p.x + delta * vx, -SWIM_BOUND, SWIM_BOUND)
-        let z = clamp(p.z + delta * vz, -SWIM_BOUND, SWIM_BOUND)
+        let x = clamp(p.x + delta * vx, -bound, bound)
+        let z = clamp(p.z + delta * vz, -bound, bound)
         const ground = max(height(x, z, p.y), water(x,z)-1.25)
         let y = p.y + delta * m.vy
         if (y <= ground) {
@@ -244,10 +244,10 @@ export function createMotor(height, obstacles, water = waterLevelAt, liftAt = th
           vz += tangent * a
         }
       }
-      if (Math.abs(x)>SWIM_BOUND) vx = 0
-      if (Math.abs(z)>SWIM_BOUND) vz = 0
-      x = clamp(x,-SWIM_BOUND,SWIM_BOUND)
-      z = clamp(z,-SWIM_BOUND,SWIM_BOUND)
+      if (Math.abs(x)>bound) vx = 0
+      if (Math.abs(z)>bound) vz = 0
+      x = clamp(x,-bound,bound)
+      z = clamp(z,-bound,bound)
       const floor = max(height(x, z, p.y), support)
       const wasWet = m.swimming
       const waterline = water(x,z)-1.25

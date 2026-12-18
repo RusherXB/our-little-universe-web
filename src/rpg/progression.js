@@ -19,7 +19,7 @@ export function createState(name = 'Zael') {
     materials: Object.fromEntries(Object.keys(MATERIALS).map((id) => [id, 0])),
     items,
     equipment: Object.fromEntries(items.map((item) => [item.slot, item.uid])),
-    island: 0,
+    island: 0, entrance:null,
     discovered: ['haven'],
     felled: []
   }
@@ -137,7 +137,7 @@ export function addGold(state, amount) {
 // Explicit allowlist keeps ephemeral combat and explorer overrides out of saves.
 const saveFields = [
   'version', 'name', 'appearance', 'level', 'exp', 'hp', 'mp', 'gold',
-  'materials', 'items', 'equipment', 'island', 'discovered', 'felled'
+  'materials', 'items', 'equipment', 'island', 'entrance', 'discovered', 'felled'
 ]
 function durable(state) {
   return Object.fromEntries(saveFields.map((key) => [key, state[key]]))
@@ -193,6 +193,8 @@ export function loadSave(json) {
   }
   data.discovered = [...unlocked]
   if (!ZONES.some((zone) => zone.island === data.island && unlocked.has(zone.id))) data.island = 0
+  const e=data.entrance
+  if(!e||e.island!==data.island||![e.x,e.y,e.z,e.yaw].every(Number.isFinite))data.entrance=null
   if (data.level === MAX_LEVEL) data.exp = 0
   clampVitals(data)
   return durable(data)

@@ -13,10 +13,10 @@ export function transmission(depth, cosine = 1, channel = 1) {
   return (1-fresnel)*Math.exp(-extinction[channel]*Math.max(depth,0)/Math.max(.48,angle))
 }
 
-export function bathymetry(height) {
-  const n = 2 * WORLD_HALF + 1
+export function bathymetry(height,half=WORLD_HALF) {
+  const n = 2 * half + 1
   const samples = new Float32Array(n * n)
-  for (let i = 0; i < samples.length; i++) samples[i] = height((i % n) - WORLD_HALF, Math.floor(i / n) - WORLD_HALF)
+  for (let i = 0; i < samples.length; i++) samples[i] = height((i % n) - half, Math.floor(i / n) - half)
   const tex = new T.DataTexture(samples, n, n, T.RedFormat, T.FloatType)
   tex.magFilter=tex.minFilter=T.LinearFilter
   tex.needsUpdate = true
@@ -27,8 +27,8 @@ export function bathymetry(height) {
 const sampleBed = /*glsl*/ `
   uniform sampler2D bed;
   float terrain(vec2 p){
-    vec2 q=p+${WORLD_HALF}.;
-    if(any(lessThan(q,vec2(0.)))||any(greaterThanEqual(q,vec2(${WORLD_HALF * 2}.))))return ${SEA_FLOOR}.;
+    float extent=float(textureSize(bed,0).x-1); vec2 q=p+.5*extent;
+    if(any(lessThan(q,vec2(0.)))||any(greaterThanEqual(q,vec2(extent))))return ${SEA_FLOOR}.;
     ivec2 i=ivec2(q);
     vec2 f=fract(q);
     float h10=texelFetch(bed,i+ivec2(1,0),0).r;
@@ -84,7 +84,7 @@ const fragment = /*glsl*/ `
     vec2 waves=(a.gb-.5)+.59*(b.bg-.5)+.26*(fine.gb-.5);
     // The sheltered glacial basin is calmer than the open coast. Keep
     // swimmer wakes independent of the reduced wind fetch.
-    float glacial=biome==4.?1.-smoothstep(8.,14.,distance(p,icePool)):0.;
+    float glacial=1.-smoothstep(8.,14.,distance(p,icePool));
     waves*=1.-.84*glacial;
     float wake=0.;
     if(dist<70.){
