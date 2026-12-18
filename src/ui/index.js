@@ -22,7 +22,50 @@ const paths = {
   fullscreen:'M6 15V6h9M25 6h9v9M34 25v9h-9M15 34H6v-9',
   pause:'M14 9v22M26 9v22'
 }
-const icon=id=>`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${paths[id]??paths.secondary}" fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`
+const enamel={
+  VoltArc:['#ffcd52','M21 7 13 20h10l-4 11 8-14h-8z','#fff4ac'],
+  StaticSurge:['#7aeaff','M6 21Q2 29 20 28Q37 28 34 21Q42 33 20 33Q-2 33 6 21','#ffc46d'],
+  MendingPulse:['#55dfa3','M17 16h6v4h4v5h-4v4h-6v-4h-4v-5h4z','#fff2b5'],
+  TempestPillar:['#ab9cff','M21 3 12 20h7l-2 14 12-20h-9z','#ffe18b'],
+  StormAegis:['#ffca62','M20 7 30 12Q29 25 20 32Q11 25 10 12Z M20 12l-3 6-4 2 4 2 3 6 3-6 4-2-4-2z','#469ce2'],
+  Ultimate:['#ffd577','M20 7 23 17 33 20 23 23 20 33 17 23 7 20 17 17z','#fff3cd'],
+  helm:['#ffc864','M20 14l4 7-4 5-4-5z','#29aba8'],
+  upper:['#52bdb4','M11 24h18v5H11z M15 7l5 6 5-6-5 13z'],
+  lower:['#7a92db','M10 8h20v4H10z M8 29h9v4H8z M23 29h9v4h-9z'],
+  gloves:['#cc7c56','M12 26h15v6H12z'],
+  shoes:['#b76e4e','M16 6h17v6H16z M6 29h25l-4 4H6z'],
+  backpack:['#da8a5a','M8 14Q20 24 32 14V10H8Z M15 25h10v7H15z'],
+  weapon:['#75dcf6','M6 36 4 34 21 16 24 19z M29 5l4 6-6 3z'],
+  secondary:['#b599ff','M8 14 20 6l12 8-12 14z','#87e6fb'],
+  gem:['#76dfce','M20 7 12 15 18 23 24 14z','#d1fff1'],
+  dash:['#85dcff','M17 8 29 20 17 32h8l12-12L25 8z'],
+  touch:['#ffd98b','M16 25h10v6H16z','#f59b77'],
+  drop:['#54c5ff','M11 22Q12 32 20 30Q14 28 14 21Z','#d2f4ff'],
+  leaf:['#80e499','M8 33 24 15 12 32z'],
+  coin:['#ffbf4e','M20 10 26 20 20 30 14 20z','#fff1a1']
+}
+Object.assign(paths,{
+  dash:'M3 11h8l9 9-9 9H3l9-9z',
+  touch:paths.gloves,gem:paths.secondary,
+  drop:'M20 3C17 12 7 17 8 25A12 12 0 0 0 32 25C33 17 23 12 20 3Z',
+  leaf:'M9 30Q0 10 34 5Q35 38 9 30Z',
+  coin:'M20 3a17 17 0 1 1 0 34 17 17 0 1 1 0-34'
+})
+function icon(id){
+  const [fill,trim,accent='#ffdc88']=enamel[id]||[]
+  return `<svg class="charm" viewBox="0 0 40 40" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+    <path d="${paths[id]??paths.secondary}" fill="${fill||'none'}" stroke="${fill?'#18374a':'currentColor'}" stroke-width="${fill?2:4}"/>
+    ${trim?`<path d="${trim}" fill="${accent}" fill-rule="evenodd"/><path d="M5 8h4M7 6v4" stroke="#fff1c6" stroke-width="2"/>`:''}</svg>`
+}
+const symbols={maxHp:'MendingPulse',maxMp:'drop',electricAtk:'VoltArc',healPower:'leaf',defense:'StormAegis',critRate:'Ultimate',critMult:'StaticSurge',moveSpeed:'shoes'}
+// Feather only bright, cool cloud banks, keeping the terrain and symbols sharp.
+const mistFilter=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="seaMist" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+  <feColorMatrix values="0 0 0 0 .99  0 0 0 0 .94  0 0 0 0 .83  4 2 3 0 -6.5" result="ivory"/>
+  <feGaussianBlur stdDeviation="3" result="soft"/>
+  <feComponentTransfer><feFuncA type="linear" slope=".53"/></feComponentTransfer>
+  <feComposite in2="SourceGraphic" operator="over"/>
+</filter></defs></svg>`
 const portrait=({hair,skin,scarf,coat})=>`<svg viewBox="0 0 60 60">
 <circle fill="${coat}" cx="30" cy="30" r="30"/><path fill="${scarf}" d="M5 60Q10 29 56 48L60 60Z"/>
 <ellipse fill="${skin}" cx="30" cy="29" rx="18" ry="19"/>
@@ -51,10 +94,10 @@ function hud(state){
   return `<aside class="crest glass">${btn('gear',portrait(state.appearance)+'<b></b>','avatar')}<div><strong>${esc(state.name)}</strong>
   ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
   <div class="bearing"><div id="compass"></div><i class="navpip" hidden></i><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
-  <div class="corner row"><span class="glass" id="region"></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}"`)).join('')}${btn('collapse','⌄','round glass','','title="Loot feed"')}</div>
+  <div class="corner row"><span class="glass" id="region">${icon("leaf")}<span></span></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}"`)).join('')}${btn('collapse','⌄','round glass','','title="Loot feed"')}</div>
   <div class="mini glass"><div></div><canvas id="minimap" width="372" height="372"></canvas></div>
-  <div class="dock glass row">${btn('dash','<kbd>Shift</kbd>Dash')}${skillButtons}${btn('interact','<kbd>E</kbd>Interact')}</div>
-  <div class="hints">${['Ctrl Cursor','C Gear','Tab Map','M View','X Tools'].map(p=>'<kbd>'+p.replace(' ','</kbd> ')).join(' ')}</div>
+  <div class="dock glass row">${btn('dash',icon('dash')+'<kbd>Shift</kbd>','buddy','','aria-label="Dash"')}${skillButtons}${btn('interact',icon('touch')+'<kbd>E</kbd>','buddy','','aria-label="Interact"')}</div>
+  <div class="hints">${['Ctrl Cursor','C Gear','Tab Map','M View','X Tools'].map(p=>'<span><kbd>'+p.replace(' ','</kbd> ')+'</span>').join(' ')}</div>
   <div id="prompt" class="glass" hidden></div>`
 }
 const descriptors={maxHp:'Max HP',maxMp:'Max MP',electricAtk:'Electric ATK',healPower:'Healing',defense:'Defense',critRate:'Crit rate',critMult:'Crit DMG',moveSpeed:'Speed'}
@@ -67,7 +110,7 @@ function compare(s,item){
   <div>Lv. ${item.level} · ${item.rarity} ${item===other?' / Equipped':''}</div>
   ${Object.entries(item.bonuses).map(([k,v])=>{
     const delta=v-(other?.bonuses[k]||0)
-    return `${descriptors[k]??esc(k)} ${stat(k,v)} ${delta?`<b style="color:var(--${delta>0?'hp':'danger'})">${delta>0?'▲ +':'▼ ' }${stat(k,delta)}</b>`:''} `
+    return `<span class="delta">${descriptors[k]??esc(k)} ${stat(k,v)} ${delta?`<b style="color:var(--${delta>0?'hp':'danger'})">${delta>0?'▲ +':'▼ ' }${stat(k,delta)}</b>`:''}</span> `
   }).join('')}</div>`
 }
 function cell(item,slot){
@@ -80,7 +123,7 @@ const folio=`<section class="card folio row">${close()}<div class="person"><h2><
 function fillBag(root,s,{tab,rarity,sort,page,uid}){
   const st=stats(s)
   root.querySelector('h2').textContent=s.name+' · Lv. '+s.level
-  root.querySelector('.stats').innerHTML=Object.entries(st).map(([k,v])=>`<div>${descriptors[k]} <b>${stat(k,v)}</b></div>`).join('')
+  root.querySelector('.stats').innerHTML=Object.entries(st).map(([k,v])=>`<div>${icon(symbols[k])}${descriptors[k]} <b>${stat(k,v)}</b></div>`).join('')
   root.querySelectorAll('.slots').forEach((el,i)=>el.innerHTML=(i?['lower','backpack','weapon','secondary']:['helm','upper','gloves','shoes']).map(slot=>cell(s.items.find(x=>x.uid===s.equipment[slot]),slot)).join(''))
   const ranks=Object.keys(RARITIES)
   const items=tab==='Materials'?[]:s.items.filter(i=>!equipped(s,i)&&(!rarity||i.rarity===rarity)).sort((a,b)=>sort?ranks.indexOf(b.rarity)-ranks.indexOf(a.rarity):b.level-a.level)
@@ -89,19 +132,22 @@ function fillBag(root,s,{tab,rarity,sort,page,uid}){
   page=Math.min(page,last)
   const item=s.items.find(i=>i.uid===uid)||items.find(i=>i.uid===uid)
   const worn=item&&equipped(s,item)
-  root.querySelector('#bag').innerHTML=`<h2>Inventory <small>✦ ${s.gold.toLocaleString()} gold</small></h2>
-  <div class="row tabs">${['Equipment','Materials','All'].map(t=>btn('tab',t,tab===t?'active':'',t)).join('')}
-  ${btn('sort',sort?'↓ Rarity':'↓ Lv.')}<select aria-label="Filter rarity" id="rarity"><option value="">Any tier</option>${ranks.map(r=>`<option ${rarity===r?'selected':''}>${r}</option>`).join('')}</select></div>
+  root.querySelector('#bag').innerHTML=`<h2>Inventory <small class="coins">${icon("coin")}${s.gold.toLocaleString()}</small></h2>
+  <div class="row tabs">${['Equipment','Materials','All'].map(t=>btn('tab',t==='Equipment'?'Gear':t,tab===t?'active':'',t)).join('')}
+  ${btn('sort',sort?'↓ Rarity':'↓ Lv.')}<details class="tiers"><summary>${rarity||'Any tier'} ▾</summary><div>${['',...ranks].map(r=>btn('tier',r||'Any tier',r===rarity?'active':'',r)).join('')}</div></details>
+  <select hidden aria-label="Filter rarity"  id="rarity"><option value="">Any tier</option>${ranks.map(r=>`<option ${rarity===r?'selected':''}>${r}</option>`).join('')}</select></div>
   <div class="cells">${Array.from({length:pageSize},(_,i)=>cell(items[page*pageSize+i])).join('')}</div>
   <div class="row pages">${btn('page','‹','',Math.max(0,page-1))} ${items.length} stored · ${page+1} / ${last+1} ${btn('page','›','',Math.min(last,page+1))}</div>
-  <div class="row detail">${item?.count?item.name+' × '+item.count:item?compare(s,item)+btn('wear',worn?'Unequip':'Equip','brass',uid,item.level>s.level?'disabled':'')+(worn?'':btn('discard','Discard','',uid)):'Select a piece to inspect or change equipment.'}</div>`
+  <div class="row detail">${item?.count?icon('gem')+item.name+' × '+item.count:item?compare(s,item)+btn('wear',worn?'Unequip':'Equip','brass',uid,item.level>s.level?'disabled':'')+(worn?'':btn('discard','Discard','',uid)):icon('backpack')+'<span>Choose an item to compare it with your gear.</span>'}</div>`
 }
 
 function settings({quality,channels,fromTitle}){
-  return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2><div class="row"><div><small>Controls</small>
+  return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2><div class="row"><div><small>${icon("dash")} Controls</small>
   ${[['W A S D','Move'],['Space','Jump · hold to glide'],['Shift','Dash'],['E','Interact'],['1 – 5 · Q','Storm arts'],['Tab · M','Chart · Aerial view'],['C · I','Equipment'],['Ctrl · X','Cursor · Explorer']].map(([k,t])=>`<p><kbd>${k}</kbd> ${t}</p>`).join('')}
-  <label>Graphics &nbsp;<select id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select></label>
-  </div><div><small>Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row">${k}<input type="range" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
+  <small>Graphics</small>
+  <div class="segments">${['performance','balanced','cinematic'].map((q,i)=>btn('preset',['Perf','Balanced','Cinematic'][i],'',q,`aria-pressed="${quality===q}"`)).join('')}</div>
+  <select hidden id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select>
+  </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row">${k}<input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
   ${btn('defaults','Reset Defaults')}</div></div>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
 }
@@ -110,7 +156,7 @@ function tools(state,{speed,fly}){
   <small>Waystones</small>
   <select aria-label="Travel" id="travel"><option value="">Travel to…</option>${ZONES.map(z=>`<option value="${z.id}" ${isAccessible(state,z.island,z.id)?'':'disabled'}>${z.name}</option>`).join('')}</select>
   <small>Time of day</small><div class="row">${['Dawn','Day','Golden','Night'].map((name,i)=>btn('time',name,'',[.023,.25,.46,.75][i])).join('')}</div>
-  <small>Movement</small><label class="row">Speed<input type="range" id="speed" value="${speed}" min="1" max="5" step=".5"><output>${speed}×</output></label>
+  <small>Movement</small><label class="row">Speed<input type="range" id="speed" style="--progress:${(speed-1)*25}%" value="${speed}" min="1" max="5" step=".5"><output>${speed}×</output></label>
   <label>Fly Mode <input type="checkbox" id="fly" ${fly?'checked':''}></label>
   <small>Progress</small><div class="row">${btn('exp','+ EXP')+btn('level','+ Level')+btn('sample','Sample Gear')}</div>
   <label>Unlock All Regions <input type="checkbox" id="unlock" ${state.unlockAllOverride?'checked':''}></label>
@@ -136,7 +182,7 @@ export function createUI(root,emit){
       create:()=>creator(s,o.saved),play:()=>hud(s),gear:()=>folio,tools:()=>tools(s,o),pause:()=>settings(o),dungeon:()=>dungeon(s,o.dungeon)
     }
     if(!view){
-      root.innerHTML='<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>'
+      root.innerHTML=mistFilter+'<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>'
       view=$('#screen');tip=$('#tip');feedEl=$('#feed');toastEl=$('#toast')
     }
     tip.hidden=true
@@ -146,7 +192,7 @@ export function createUI(root,emit){
     view.innerHTML=screens[mode]?.()||''
     if(next==='gear'){bag={tab:'Equipment',rarity:'',page:0};fill()}
     if(next==='play'){
-      cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('circle'),num:el.querySelector('b')}))
+      cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('.sweep circle'),num:el.querySelector('b')}))
       cache.compass=$('#compass')
       cache.pip=$('.navpip')
       for(let i=-3;i<12;i++){
@@ -160,6 +206,12 @@ export function createUI(root,emit){
     if(!b)return
     const {do:a,value:v}=b.dataset
     tip.hidden=true
+    if(a==='preset'||a==='tier'){
+      const control=$(a==='preset'?'#quality':'#rarity')
+      control.value=v
+      control.dispatchEvent(new Event('change',{bubbles:true}))
+      return
+    }
     if(a==='swatch'){
       const [k,col]=v.split(':')
       state.appearance[k]=col
@@ -191,11 +243,13 @@ export function createUI(root,emit){
     emit(a,a==='cast'||a==='time'?+v:v)
   })
   root.addEventListener('input',({target:t})=>{
+    if(t.type==='range')t.style.setProperty('--progress',100*(+t.value-Number(t.min))/(Number(t.max||100)-Number(t.min))+'%')
     if(t.dataset.bus){t.nextElementSibling.value=t.value;emit('audio',[t.dataset.bus,+t.value/100])}
     if(t.id==='heroName')$('[data-do="begin"]').disabled=t.value.trim().length<2
     if(t.id==='speed'){t.nextElementSibling.value=t.value+'×';emit('speed',+t.value)}
   })
   root.addEventListener('change',({target:t})=>{
+    if(t.id==='quality')for(const b of root.querySelectorAll('[data-do=preset]'))b.setAttribute('aria-pressed',b.dataset.value===t.value)
     if(t.id==='rarity'){bag.rarity=t.value;bag.page=0;fill()}
     if(t.id==='quality'||t.id==='travel'&&t.value)emit(t.id,t.value)
     if(t.id==='unlock'||t.id==='fly'){
@@ -240,7 +294,7 @@ export function createUI(root,emit){
     bar('hp',s.hp,cache.stats.maxHp);bar('mp',s.mp,cache.stats.maxMp)
     bar('xp',s.level===100?1:s.exp,s.level===100?1:expForLevel(s.level))
     const label=(day>.5?'☀ ':'☽ ')+region
-    if(label!==cache.label){$('#region').textContent=cache.label=label;$('.mini div').textContent=region.split(' ·')[0]}
+    if(label!==cache.label){$('#region span').textContent=cache.label=label;$('.mini').classList.toggle('night',day<=.5);$('.mini div').textContent=region.split(' ·')[0]}
     if(cache.yaw!==yaw){cache.yaw=yaw;cache.compass.style.setProperty("--scroll",`${-((yaw/(2*Math.PI)%1+1)%1)*336}px`)}
     cache.pip.hidden=!waypoint
     if(waypoint){
