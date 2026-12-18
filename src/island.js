@@ -298,7 +298,7 @@ function coreSurface(x, z) {
   const sea = 93 - hypot(x * 0.98, z) + 15 * noise(x * 0.032 + 3, z * 0.032) + crag
   const bay = (hypot((x + 62) / 66, (z - 5) / 35) - 1) * 42 + crag * 0.6
   const d = min(sea, bay)
-  if (d < -12) return -7
+  if (d < -32) return -7
   const headland = hillAt(x, z, 24, -21, 22, 24)
   const lookout = hillAt(x, z, 7, 54, 24, 14)
   const coast = clamp(
@@ -325,7 +325,7 @@ function coreSurface(x, z) {
   y *= 1 - 0.58 * hillAt(x, z, -20, -48, 14, 23)
   y = mix(y, 18, sstep((14 - hypot(x - 26, z + 19)) / 7))
   y = mix(y, 11.7 + 0.065 * (z - 49), sstep((10 - hypot(x - 8, z - 49)) / 8))
-  return max(y, -7)
+  return mix(max(y,-7),-7,sstep((-d-10)/22))
 }
 
 // Sculpted C2-continuous signed-distance expansion (~1.6x further footprint, ~3.6x core):
@@ -376,7 +376,7 @@ function regionSurface(x, z) {
   const dSe = smaxC2(smaxC2(smaxC2(seBody, seLink, 14), seIsletSouth, 12), seCape, 12)
   const outerD = smaxC2(smaxC2(smaxC2(dNw, dW, 18), smaxC2(dSw, dN, 18), 18), smaxC2(dE, dSe, 18), 18)
 
-  if (outerD < -16) return -7
+  if (outerD < -34) return -7
 
   // Ensure solid dry ground under all lagoon bridge endpoints, pier landings & central Lantern Islet.
   const structureSupports = max(
@@ -497,7 +497,7 @@ function regionSurface(x, z) {
     }
   }
 
-  return max(y, -7)
+  return mix(max(y,-7),-7,sstep((-outerD-14)/20))
 }
 
 export const DECKS = [GLIDE_DECK_SPEC, TIDEPOOL_DECK_SPEC, OBSERVATORY_DECK_SPEC]
@@ -581,9 +581,9 @@ function surface(x, z) {
     const profile = min(d,0)*0.42 + inland * ease(rise/(13+h*0.91))
     y = smaxC2(y,profile,2.1)
   }
-  if (x < -30 && x > -84 && abs(z)<22) {
+  if (abs(x+57)<40 && abs(z-1)<36) {
     const d = (1-hypot((x+57)/17,(z-1)/14))*14+warp*0.31
-    y = smaxC2(y, min(3.6,d*.45), 1.2)
+    y = mix(y,smaxC2(y, min(3.6,d*.45), 1.2),sstep((d+17)/7))
   }
   if (z < -168) {
     // The north approach climbs through the saddle. The bridge clears a real ravine.
@@ -683,11 +683,48 @@ for (let sweep=0; sweep<3; sweep++) {
   }
 }
 
+// Extend the shelf beyond the old seven-metre modelling floor. Propagate
+// the shallow profile outwards with a bounded slope, then soften the joins
+// with a separable Gaussian. Both the ground and the depth atlas read this
+// same field. Never relocate a shoreline, wading path or pond.
+export const SEA_FLOOR = -24
+function gradeShelf() {
+  const field = heights.slice()
+  for(let k=0;k<field.length;k++){
+    const d=-field[k]
+    field[k]=clamp((d-1.5)/5.5)**2*(SEA_FLOOR+7)+Math.min(-1.48,field[k])
+  }
+  for(const step of [1,-1]){
+    const row=step*N
+    for(let i=N+1;i<field.length-N-1;i++){
+      const k=step>0?i:field.length-1-i
+      if(k%N===0 || k%N===N-1)continue
+      field[k]=max(field[k],field[k-step]-.41,field[k-row]-.41,
+        field[k-row-1]-.58,field[k-row+1]-.58)
+    }
+  }
+  const temp=field.slice()
+  function blur(src,dst,step){
+    for(let j=2;j<N-2;j++)for(let k=j*N+2;k<(j+1)*N-2;k++){
+      dst[k]=(src[k-2*step]+4*src[k-step]+6*src[k]+4*src[k+step]+src[k+2*step])/16
+    }
+  }
+  for(let i=0;i<4;i++){
+    blur(field,temp,1)
+    blur(temp,field,N)
+  }
+  for(let i=0;i<field.length;i++){
+    const d=-heights[i]
+    if(d>1.48) heights[i]=mix(heights[i],field[i],sstep((d-1.48)/1.25))
+  }
+}
+gradeShelf()
+
 // Sample exactly the same two triangles that are sent to the GPU.
 export function height(x, z) {
   x = (x + HALF) / STEP
   z = (z + HALF) / STEP
-  if (x < 0 || z < 0 || x >= N - 1 || z >= N - 1) return -7
+  if (x < 0 || z < 0 || x >= N - 1 || z >= N - 1) return SEA_FLOOR
   const i = floor(x) + N * floor(z),
     a = x % 1,
     b = z % 1
@@ -1041,7 +1078,7 @@ function groundMesh(scene) {
     const a = geometry.index.array[i],
       b = geometry.index.array[i + 1],
       c = geometry.index.array[i + 2]
-    if (max(heights[a], heights[b], heights[c]) > -6.5) indices.push(a, b, c)
+    if (max(heights[a], heights[b], heights[c]) > SEA_FLOOR) indices.push(a, b, c)
   }
   geometry.setIndex(indices)
   const colors = new Float32Array(N * N * 3),
@@ -1112,6 +1149,14 @@ function groundMesh(scene) {
   ground.receiveShadow = true
   ground.name = 'West Inlet'
   scene.add(ground)
+  // A continuous opaque backing closes even oblique rays through distant
+  // flat cells omitted from the tessellated mesh. No coplanar triangles.
+  const floorMesh=new THREE.Mesh(new THREE.PlaneGeometry(5600,5600),
+    new THREE.MeshLambertMaterial({color:0x395566}))
+  floorMesh.name='Abyssal floor'
+  floorMesh.rotation.x=-PI/2
+  floorMesh.position.y=SEA_FLOOR-.12
+  scene.add(floorMesh)
 }
 
 let seed = 13497

@@ -93,38 +93,45 @@ vec3 atmosphere(vec3 c){
     vec3 receiver=p;
     if(depth>0. && eye.y>=line){
       receiver=mix(p,eye,depth/max(.001,eye.y-p.y));
-      if(depth<6. && range<105.){
+      // Keep cost bounds outside the support of every fade. The previous
+      // tint changed abruptly at 6 m depth and a camera range of 105 m.
+      if(depth<13. && range<172.){
+        float visibility=(1.-smoothstep(3.,13.,depth))*(1.-smoothstep(62.,172.,range));
         vec2 st=p.xz+vec2(.31,.46)*p.y;
         vec2 drift=time*vec2(.028,-.021);
         vec2 warp=texture2D(weather,st*.13+drift).gb-.5;
-        vec2 uv=v+warp*vec2(.0027,.0043)*smoothstep(.04,.75,depth);
+        vec2 offset=warp*vec2(.0027,.0043)*smoothstep(.04,.75,depth);
+        vec2 uv=clamp(v+offset,vec2(.001),vec2(.999));
         vec3 through=reconstruct(uv);
-        // Reject samples outside this body of water or across a dry silhouette.
-        if(through.y<line-.035 && abs(through.y-p.y)<.65 && abs(level(through.xz)-line)<.025)
-          c=mix(c,texture2D(frame,uv).rgb,.68);
+        vec2 border=min(uv,1.-uv);
+        float valid=smoothstep(.002,.03,min(border.x,border.y))
+          *smoothstep(.035,.22,line-through.y)
+          *(1.-smoothstep(.12,.65,abs(through.y-p.y)))
+          *(1.-smoothstep(.012,.04,abs(level(through.xz)-line)));
+        c=mix(c,texture2D(frame,uv).rgb,.68*valid*visibility);
         float glint=texture2D(cells,st*.119+drift*.41+.023*warp).r;
         if(quality>1.) {
           float second=texture2D(cells,st.yx*.156-drift*.62-.027*warp).r;
           glint=.51*(glint+second)+1.6*glint*second;
         }
         float light=glint*smoothstep(.02,.46,depth)*(1.-smoothstep(1.9,5.5,depth));
-        c*=mix(vec3(1.),vec3(.38,.969,1.14),smoothstep(0.,2.85,depth));
-        c+=vec3(.71,1.,.94)*light*(.011+.177*day)*smoothstep(.04,.48,c.g);
+        c*=mix(vec3(1.),vec3(.38,.969,1.14),visibility*smoothstep(0.,2.85,depth));
+        c+=vec3(.71,1.,.94)*light*visibility*(.011+.177*day)*smoothstep(.04,.48,c.g);
       }
     }
     if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));
-    if(day<.98){
+    if(day<1.){
       vec2 grid=2.*(receiver.xz+${WORLD_HALF}.);
       vec4 lamp=texture2D(lamps,grid/${4 * WORLD_HALF}.)*255.;
       if(lamp.a>0.){
         vec2 delta=((lamp.rb-128.)/11.+.5-fract(grid))*.5;
         float d=dot(delta,delta)+pow(abs(receiver.y+2.-lamp.g*.2)*.61,2.);
         float warmth=exp(-.32*d)*min(1.,lamp.a*.041);
-        c+=(1.-day)*warmth*vec3(.31,.116,.03)*(.97+.03*sin(time*4.6+lamp.g));
+        c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmth*vec3(.31,.116,.03)*(.97+.03*sin(time*4.6+lamp.g));
       }
     }
     float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
-    c*=1.-vec3(.135,.118,.061)*day*smoothstep(.38,.64,cloud);
+    c*=1.-vec3(.135,.118,.061)*day*smoothstep(.38,.64,cloud)*(1.-smoothstep(165.,235.,range));
   }
   if(shaftLight>.0 && range<450.){
     vec2 stepUV=(sunScreen-v)*(.32/shafts);
@@ -135,7 +142,7 @@ vec3 atmosphere(vec3 c){
       float z=texture2D(depthMap,uv).r;
       sum+=smoothstep(.996,1.,z)*(1.-float(i)/shafts);
     }
-    c+=vec3(1.,.71,.38)*(sum/shafts)*shaftLight*exp(-length(v-sunScreen)*2.1);
+    c+=vec3(1.,.71,.38)*(sum/shafts)*(1.-smoothstep(330.,450.,range))*shaftLight*exp(-length(v-sunScreen)*2.1);
   }
   return c;
 }
