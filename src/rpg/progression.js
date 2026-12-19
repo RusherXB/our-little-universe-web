@@ -1,4 +1,5 @@
 import { MATERIALS, RARITIES, SLOTS, starterGear, ZONES } from './config.js'
+import { HALF as WORLD_HALF, isValidWorldCoord } from '../world/layout.js'
 
 export const SAVE_KEY = 'ourLittleUniverse.save.v1'
 export const MAX_LEVEL = 100
@@ -194,10 +195,17 @@ export function loadSave(json) {
   data.discovered = [...unlocked]
   if (!ZONES.some((zone) => zone.island === data.island && unlocked.has(zone.id))) data.island = 0
   const e=data.entrance
-  if(!e||e.island!==data.island||![e.x,e.y,e.z,e.yaw].every(Number.isFinite))data.entrance=null
+  if(!e||e.island!==data.island||![e.x,e.y,e.z,e.yaw].every(Number.isFinite)||!isValidWorldCoord(e.x,e.z,WORLD_HALF))data.entrance=null
   if (data.level === MAX_LEVEL) data.exp = 0
   clampVitals(data)
   return durable(data)
+}
+
+export function migrateEntranceCoords(entrance, sea) {
+  if (!entrance || ![entrance.x, entrance.y, entrance.z, entrance.yaw].every(Number.isFinite)) return null
+  if (!isValidWorldCoord(entrance.x, entrance.z, WORLD_HALF)) return null
+  if (sea && sea.height(entrance.x, entrance.z) < 0) return null
+  return entrance
 }
 
 // Resolve localStorage inside the guard. Even reading the property can throw in sandboxed frames.

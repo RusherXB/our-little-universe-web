@@ -11,7 +11,7 @@ const {sin,cos,abs,PI,atan2,min,max}=Math
 
 // Seed in world space. A single pass supplies the local sky with flurries,
 // golden leaves, sakura petals or slowly ascending stars, even from a glider.
-function drift(group,sky,{id,centers,height}){
+function drift(group,sky,{id,centers,height,half}){
   const cold=id===4,storm=id===5
   const rand=seeded(id+4321)
   const xyz=[],colors=[],data=[]
@@ -20,9 +20,14 @@ function drift(group,sky,{id,centers,height}){
     [],[0xffccd6,0xfff1df],[0xff9224,0xd63b21,0xffd233],
     [0x86eaff,0xffefb6],[0xf2fcff,0xc9e7ff],[0xffd87f,0xccdaff]
   ][id]
-  for(let i=0;i<(cold?4900:2100);i++){
-    const {x,z,r}=id===1?centers[3]:centers[i%centers.length]
-    const px=x+64*(rand()-.5),pz=z+r*1.7*(rand()-.5),h=height(px,pz)
+  const scale=Math.max(1,(half||133)/(id===1?164:133))
+  const target=cold?5200:2400
+  const maxTries=target*4
+  for(let tries=0;tries<maxTries&&xyz.length/3<target;tries++){
+    const i=xyz.length/3
+    const {x,z,r}=id===1&&tries%3!==0?centers[3]:centers[tries%centers.length]
+    const spanX=Math.max(64*scale,r*2.2),spanZ=Math.max(64*scale,r*2.0)
+    const px=x+spanX*(rand()-.5),pz=z+spanZ*(rand()-.5),h=height(px,pz)
     if(h<0&&id!==3)continue
     if(id===3&&(h< -2.6||h>.25))continue
     xyz.push(px,max(h,0),pz)
@@ -54,7 +59,7 @@ function drift(group,sky,{id,centers,height}){
         p.z+=.68*cos(theta*.74);
         vec4 q=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*q;
-        fade=sin(cycle*3.14159265)*(1.-smoothstep(25.,55.,-q.z));
+        fade=sin(cycle*3.14159265)*(1.-smoothstep(32.,72.,-q.z));
         hue=tint;
         gl_PointSize=min(32.,max(1.,(biome==4.?35.:79.)*(.6+seed.z)/max(1.,-q.z)));
       }`,
@@ -134,8 +139,8 @@ function habitats(chart){
   const routes=[]
   for(const c of centers){
     let found=0
-    for(let j=0;j<220&&found<7;j++){
-      const x=c.x+42*(rand()-.5),z=c.z+40*(rand()-.5)
+    for(let j=0;j<300&&found<7;j++){
+      const x=c.x+64*(rand()-.5),z=c.z+60*(rand()-.5)
       const y=height(x,z)
       if(y<1||!clear(pads,x,z,3)||routes.some(r=>(x-r.x)**2+(z-r.z)**2<14))continue
       let safe=true

@@ -36,7 +36,7 @@ export function berth(sea,state,obstacles,p,range=6){
 }
 export function steer(b,dt,drive,turn,boost,allowed){
   b.heading+=turn*dt*1.65
-  b.speed=MathUtils.damp(b.speed,drive<0?-4:drive*(boost?19:11),drive?2.4:1.6,dt)
+  b.speed=MathUtils.damp(b.speed,drive<0?-4:drive*(boost?19:12.5),drive?2.4:1.6,dt)
   const x=b.x+sin(b.heading)*b.speed*dt,z=b.z-cos(b.heading)*b.speed*dt
   if(!allowed(x,z)){b.speed=0;return false}
   b.x=x;b.z=z

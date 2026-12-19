@@ -14,7 +14,7 @@ const palettes=[
   {light:0xabb996,cool:0x606a90,path:0xd5b997,grassTip:0xc2a1f1,grassBase:0x556a71,petals:[0xdeafff,0xc39cf6,0xffd472]}
 ]
 const species=[
-  null,(x,z,u)=>x>66?'sakura':u<.3?'birch':u<.75?'broadleaf':'pine',
+  null,(x,z,u)=>x>104?'sakura':u<.3?'birch':u<.75?'broadleaf':'pine',
   (x,z,u)=>u<.58?'maple':'birch',
   (x,z,u)=>u<.32?'broadleaf':null,()=>'pine',(x,z,u)=>u<.72?'pine':'birch'
 ]
@@ -22,8 +22,9 @@ const species=[
 export function createAdventure(group,sky,obstacles,state,chart){
   const {height,id,centers,half,pads,bridges,trail}=chart
   const layout={height,pads,trail,radius:half,seed:109*id,palette:palettes[id]}
-  const outer=id===1?184:152
-  shore(group,height,outer,trail,palettes[id],2*outer)
+  const outer=id===1?298:246
+  const steps=id===1?352:320
+  shore(group,height,outer,trail,palettes[id],steps)
   const halo=radialTexture(),lit={glass:new T.MeshBasicMaterial({color:0xffcd82})}
   for(const b of bridges)stoneBridge(group,height,obstacles,b,lit,halo)
   for(const f of chart.ferries){
@@ -39,11 +40,11 @@ export function createAdventure(group,sky,obstacles,state,chart){
   }
   const village=towns(group,sky,obstacles,chart)
   const grove=woodland(group,sky,obstacles,state,{...layout,species:species[id],
-    prefix:'isle'+id,density:id===2?1:.58,treeSize:id===2?1.34:1,
+    prefix:'isle'+id,density:id===2?.52:.30,treeSize:id===2?1.34:1,
     tint:id===4?{pine:0xb3dbff}:undefined,
-    exclude:(x,z)=>centers.some(p=>Math.abs(x-p.x)<7&&Math.abs(z-p.z)<15)
+    exclude:(x,z)=>centers.some(p=>Math.abs(x-p.x)<8&&Math.abs(z-p.z)<16)
   })
-  const grass=meadow(group,sky,{...layout,count:144000})
+  const grass=meadow(group,sky,{...layout,count:id===1?128000:112000})
   const life=weather(group,sky,chart)
   return {...grove,obstacles,
     surface:(x,z,feet)=>Math.max(chart.surface(x,z,feet),chart.townSurface?.(x,z,feet)??-Infinity),

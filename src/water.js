@@ -153,7 +153,7 @@ const fragment = /*glsl*/ `
       float beam=(1.-smoothstep(.0,1.,side/max(1.,run*.088)))*smoothstep(21.,45.,run)*(1.-smoothstep(143.,180.,run));
       col+=vec3(.84,.43,.13)*beam*smoothstep(.36,.79,fine.a)*(.91-.62*day);
     }
-    col=mix(col,horizon*alpha,.89*smoothstep(240.,1260.,dist)*(1.-.94*aerial));
+    col=mix(col,horizon*alpha,.89*smoothstep(340.,1780.,dist)*(1.-.94*aerial));
     // Return straight alpha to the renderer. Bed absorption and caustics
     // are computed from the resolved opaque depth in the optical pass.
     gl_FragColor=vec4(max(vec3(0.),col)/max(.0001,alpha),alpha*edge);

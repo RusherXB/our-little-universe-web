@@ -4,7 +4,7 @@ import { Scene, Vector3, Matrix4 } from 'three'
 import { createContacts } from '../src/quality.js'
 import { createState, serializeSave, loadSave } from '../src/rpg/progression.js'
 import { harvest } from '../src/rpg/travel.js'
-import { createHaven, havenHeight, HOME_PLOTS, training, gate } from '../src/world/haven.js'
+import { createHaven, havenHeight, HOME_PLOTS, training, gate, BROOK_SPAN, brookZ } from '../src/world/haven.js'
 import { clear } from '../src/world/gardens.js'
 
 function haven(state) {
@@ -33,9 +33,9 @@ test('Haven plots stay level and clear, with a continuous brook, pond and deep o
   })
   assert.ok(havenHeight(training.x,training.z)>1)
   assert.ok(havenHeight(gate.x,gate.z)>1)
-  assert.ok(havenHeight(-9,-4)<-1)
-  for(let x=-49;x<=-16;x+=.5) assert.ok(havenHeight(x,-5.2-2.15*Math.sin(.26*x+.7))<0)
-  for(let t=0;t<6.29;t+=.05)assert.equal(havenHeight(125*Math.cos(t),125*Math.sin(t)),-24)
+  assert.ok(havenHeight(-11,-4)<-1)
+  for(let x=BROOK_SPAN.x0;x<=BROOK_SPAN.x1-4;x+=.5) assert.ok(havenHeight(x,brookZ(x))<0,`brook dry at ${x}`)
+  for(let t=0;t<6.29;t+=.05)assert.equal(havenHeight(190*Math.cos(t),190*Math.sin(t)),-24)
 })
 
 test('one harvest yields one log, collapses the canopy and restores its stump and collider from save',()=>{

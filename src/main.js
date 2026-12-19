@@ -2,7 +2,7 @@ import {berth,canBoard,navigable,landing,steer} from './world/sailing.js'
 import {prop} from './world/gardens.js'
 import {ripplePool} from './effects.js'
 import {ISLANDS} from './rpg/config.js'
-import {place,layout} from './world/layout.js'
+import {place,layout,ISLAND_HALF,SEA_STACKS} from './world/layout.js'
 import {enterExpedition,contain,recover} from './rpg/expedition.js'
 import {loadMonsters} from './rpg/monsters.js'
 import {portal} from './world/arenas.js'
@@ -21,12 +21,13 @@ import {createCombat,practice} from './rpg/combat.js'
 import {bathymetry} from './water.js'
 import {adventureChart} from './world/charts.js'
 import {createAdventure} from './world/adventure.js'
-import {createHaven,havenHeight,HOME_PLOTS,gate,waystone,training} from './world/haven.js'
+import {createHaven,havenHeight,HOME_PLOTS,OVERLOOK,gate,waystone,training} from './world/haven.js'
 import {DUNGEONS,ZONES,makeGear,SLOTS} from './rpg/config.js'
-import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem} from './rpg/progression.js'
+import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem,migrateEntranceCoords} from './rpg/progression.js'
 import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
 import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
+import {createAmbientLife} from './world/ambientLife.js'
 import {assetCache} from './engine/assets.js'
 import {overlay} from './engine/overlay.js'
 import {createRuntime} from './engine/runtime.js'
@@ -36,7 +37,7 @@ const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,6200)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,7800)
 const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
 const film=createFilm(renderer,sky,contacts)
@@ -47,7 +48,7 @@ const state=createState()
 const settings={teleport:false,speed:1,fly:false,quality:localStorage.getItem('olu.quality')||'cinematic'}
 const keys=new Set(),ctrl=createCtrlTap()
 let mode='title',started=false,cursor=true,t=0,last=0,phase=.18,day=1,chart,land,world,motor,view
-let fog,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,aerial=false,prompt,jump=false,stamp=-1
+let fog,ambient,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,aerial=false,prompt,jump=false,stamp=-1
 const screenPoint=new T.Vector3()
 const shade=new T.Mesh(new T.PlaneGeometry(1.44,1.12).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
   map:radialTexture(),transparent:true,depthWrite:false,color:0x30192d,opacity:.8
@@ -198,10 +199,60 @@ function showcase(dt){
 }
 
 function havenChart(){
-  return {id:0,height:havenHeight,spawn:{x:0,z:8},half:90,zones:[ZONES[0]],edges:[],
+  return {id:0,height:havenHeight,spawn:{x:0,z:8},half:ISLAND_HALF[0],zones:[ZONES[0]],edges:[],
     centers:[{x:0,z:8,zone:'haven'}],stones:[{...waystone,zone:'sunlit-1'}],ferries:[{...gate,zone:'sunlit-1'}],portals:[],
-    sites:{BROOKS:[{x:-9,z:-4}],WETLANDS:[{x:-9,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],CAMPFIRE_SITES:[{x:4,z:1}]},
+    sites:{BROOKS:[{x:-11,z:-4}],WETLANDS:[{x:-11,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],
+      CAMPFIRE_SITES:[{x:4,z:1},{x:OVERLOOK.x-5.2,z:OVERLOOK.z-3.2}]},
     pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}]}
+}
+function buildSeaStacks(parent,obstacles){
+  if(!SEA_STACKS?.length)return
+  const n=SEA_STACKS.length
+  const spireGeo=new T.CylinderGeometry(.56,1.16,1,7,3)
+  const sp=spireGeo.attributes.position
+  for(let i=0;i<sp.count;i++){
+    const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i)
+    const warp=1+.16*Math.sin(y*6.2+Math.atan2(z,x)*3)+.09*Math.cos(y*11.3-Math.atan2(z,x)*2)
+    sp.setXYZ(i,x*warp,y,z*warp)
+  }
+  spireGeo.computeVertexNormals()
+  const collarGeo=new T.CylinderGeometry(1.06,1.38,.26,8)
+  const capGeo=new T.CylinderGeometry(.48,.62,.28,7)
+  const spires=new T.InstancedMesh(spireGeo,new T.MeshLambertMaterial({color:0x6e7b84}),n)
+  const collars=new T.InstancedMesh(collarGeo,new T.MeshLambertMaterial({color:0xc9c39c}),n)
+  const caps=new T.InstancedMesh(capGeo,new T.MeshLambertMaterial({color:0x7eb26b}),n)
+  spires.name='Open-sea basalt stacks'
+  collars.name='Sea stack shoal collars'
+  caps.name='Sea stack moss caps'
+  spires.castShadow=spires.receiveShadow=true
+  collars.receiveShadow=true
+  caps.castShadow=caps.receiveShadow=true
+  const pose=new T.Object3D(),tint=new T.Color()
+  for(let i=0;i<n;i++){
+    const st=SEA_STACKS[i],span=st.h+24.6
+    pose.position.set(st.x,st.h-span/2,st.z)
+    pose.rotation.set(.03*Math.sin(i*2.1),i*1.9,.03*Math.cos(i*1.7))
+    pose.scale.set(st.r,span,st.r)
+    pose.updateMatrix()
+    spires.setMatrixAt(i,pose.matrix)
+    spires.setColorAt(i,tint.setHex(i%2?0x6f7f8c:0x7e8388))
+    pose.position.set(st.x,-.4,st.z)
+    pose.rotation.set(0,i*1.3,0)
+    pose.scale.set(st.r*.98,4.2,st.r*.98)
+    pose.updateMatrix()
+    collars.setMatrixAt(i,pose.matrix)
+    pose.position.set(st.x,st.h+.05,st.z)
+    pose.rotation.set(0,i*1.9,0)
+    pose.scale.set(st.r,1.65,st.r)
+    pose.updateMatrix()
+    caps.setMatrixAt(i,pose.matrix)
+    obstacles.push({x:st.x,z:st.z,r:st.r*1.05,top:st.h+.5})
+  }
+  spires.instanceMatrix.needsUpdate=true
+  if(spires.instanceColor)spires.instanceColor.needsUpdate=true
+  collars.instanceMatrix.needsUpdate=true
+  caps.instanceMatrix.needsUpdate=true
+  parent.add(spires,collars,caps)
 }
 const sailing=document.createElement('aside')
 sailing.id='sailing'
@@ -214,7 +265,7 @@ function dockBoats(){
   wakes=ripplePool(land,24)
   for(const c of chart.parts){
     const start=c.point(c.ferries[0])
-    const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,58)
+    const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,75)
     if(b){
       const boat={...b,island:c.id,icon:'⛵',mesh:prop(land,'wooden_rowboat',b.x,0,b.z)}
       boats.push(boat)
@@ -309,7 +360,7 @@ function loadIsland(id=0,rebuild=false){
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
   motor.setFlyMode(settings.fly)
-  const e=state.entrance
+  const e=migrateEntranceCoords(state.entrance,chart)
   if(e&&e.island===id&&chart.cell(e.x,e.z)?.zone.island===id&&teleport(e.x,e.z,e.yaw))
     motor.position.y=e.y
   else teleport(spawn.x,spawn.z)
@@ -317,6 +368,7 @@ function loadIsland(id=0,rebuild=false){
   combat.bind(hero,motor,attributes,world.foes)
 }
 function buildWorld(){
+  if(ambient){ambient.dispose();ambient=null}
   if(land)disposeObject(land)
   land=new T.Group()
   land.userData=scene.userData
@@ -324,6 +376,7 @@ function buildWorld(){
   scene.add(land)
   const obstacles=[],trees=[],parts=[havenChart(),...[1,2,3,4,5].map(adventureChart)].map(place)
   chart=layout(parts)
+  buildSeaStacks(land,obstacles)
   const foes=practice(land,training,obstacles)
   sky.uniforms.icePool.value.set(0,0)
   for(const c of parts){
@@ -356,7 +409,9 @@ function buildWorld(){
     for(const tree of grove.trees)trees.push({...c.point(tree),source:tree,grove})
     const focus=new T.Vector3()
     c.tick=(time,dt,day,p)=>{
-      group.visible=c.distance(p.x,p.z)<105
+      const d=c.distance(p.x,p.z)
+      far.visible=d<780
+      group.visible=d<210
       if(!group.visible)return
       grove.update(time,dt,day,focus.copy(p).sub(group.position))
       for(const update of c.updates)update(time)
@@ -377,6 +432,7 @@ function buildWorld(){
   view=createView(camera,surface,obstacles)
   land.userData=scene.userData
   fog=clouds(land,chart,state)
+  ambient=createAmbientLife(land,sky,chart,state)
   sound.setSites(chart.sites)
   const bed=sky.sea.material.uniforms.bed
   bed.value.dispose()
@@ -720,6 +776,7 @@ function tickFrame({dt}){
 
     fog(t,dt,day)
     boatFrame()
+    ambient?.update(t,dt,day,p)
   }
   shade.visible=started&&motor.grounded&&p.y>=0
   shade.position.set(p.x,p.y+.027,p.z)

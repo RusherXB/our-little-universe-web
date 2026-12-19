@@ -22,4 +22,5 @@ import './expedition.mjs'
 import './monsters.mjs'
 
 import './unified.mjs'
+import './expansion.mjs'
 import './engine.mjs'

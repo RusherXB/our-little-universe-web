@@ -1,4 +1,5 @@
 import {ISLANDS,ZONES} from '../rpg/config.js'
+import {ISLAND_HALF} from './layout.js'
 import {townPads} from './towns.js'
 import {getBridgeSurfaceHeight} from '../landmarks.js'
 import {MathUtils} from 'three'
@@ -6,14 +7,14 @@ import {gradePad} from '../island.js'
 
 const {sin,cos,sqrt,min,max,abs}=Math
 const {lerp,smootherstep:ease}=MathUtils
-// x, z, elevation and depth of the back country for each village.
+// x, z, elevation and depth of the back country for each village (~1.68x linear scale).
 const chains=[
   null,
-  [[-108,12,3,45],[-36,-4,1.8,31],[36,9,3.1,51],[108,-12,3,42]],
-  [[-74,-9,6,46],[0,12,5,40],[74,-8,8,50]],
-  [[-72,19,1.7,34],[0,-18,1.4,31],[72,18,1.9,34]],
-  [[-74,1,6,55],[0,-13,3,47],[74,8,8,54]],
-  [[-74,7,9,43],[0,-9,14,41],[74,3,18,48]]
+  [[-174,16,3,80],[-58,-6,1.8,56],[58,12,3.1,88],[174,-16,3,76]],
+  [[-122,-13,6,80],[0,16,5,72],[122,-11,8,86]],
+  [[-118,25,1.7,59],[0,-22,1.4,54],[118,24,1.9,59]],
+  [[-122,2,6,90],[0,-17,3,78],[122,11,8,88]],
+  [[-122,9,9,76],[0,-12,14,72],[122,4,18,84]]
 ]
 const segment=(x,z,a,b)=>{
   const dx=b.x-a.x,dz=b.z-a.z
@@ -23,7 +24,7 @@ const segment=(x,z,a,b)=>{
 export function adventureChart(id){
   const zones=ZONES.filter(z=>z.island===id)
   const centers=chains[id].map(([x,z,y,r],i)=>({x,z,y,r,zone:zones[i].id}))
-  const half=id===1?164:133
+  const half=ISLAND_HALF[id]
   const falls=[],pools=[],thermals=[]
   const pond=[0,-1,1,-1,1,-1][id]
   if(id===1){
@@ -32,40 +33,39 @@ export function adventureChart(id){
     pools.push({x,z:z-14})
   }
   if(pond===1)pools.push({x:0,z:centers[1].z-14})
-  // Outlying reef, fjord and summit spurs. The necks join below a
-  // smooth maximum, away from the graded route and its bridge channels.
+  // Outlying reef, fjord and summit spurs (~1.7x spread, kept strictly inside envZ = 170).
   const spurs=[null,
-    [[-128,37,15,25,3],[-89,48,16,19,2],[-50,-36,14,23,2],[22,47,18,27,5],[123,-48,17,34,6]],
-    [[-91,-44,20,24,15],[-29,42,20,20,9],[0,56,21,31,13],[80,-51,13,29,12],[96,-37,17,24,11]],
-    [[-96,-6,14,19,1],[-51,-39,15,16,1],[-18,-57,20,16,2],[16,-57,15,13,1],[52,-34,12,17,2],[87,-8,19,16,1]],
-    [[-61,53,20,29,9],[16,-55,23,31,13],[-8,-65,15,27,12],[86,53,24,21,11]],
-    [[-83,47,22,29,14],[-8,-47,20,29,23],[71,-40,21,34,28],[97,30,21,29,20]]
+    [[-202,60,26,41,3],[-142,76,27,32,2],[-78,-58,24,38,2],[34,76,30,45,5],[196,-76,28,53,6]],
+    [[-148,-70,33,39,15],[-46,68,33,33,9],[0,88,35,48,13],[130,-80,23,45,12],[156,-60,29,39,11]],
+    [[-154,-10,23,31,1],[-82,-64,25,26,1],[-28,-90,32,26,2],[26,-90,25,22,1],[82,-56,21,28,2],[140,-12,31,26,1]],
+    [[-98,84,35,46,9],[26,-86,38,48,13],[-14,-98,27,42,12],[140,82,40,35,11]],
+    [[-136,76,36,47,14],[-14,-76,33,47,23],[116,-64,36,53,28],[158,50,36,47,20]]
   ][id]
-  const shoreEnd=id===3?62:56
+  const shoreEnd=id===3?104:99
   function natural(x,z){
-    if(abs(x)>half+60||abs(z)>135)return -24
+    if(abs(x)>half+36||abs(z)>195)return -24
     let y=-24
     for(let i=0;i<centers.length;i++){
       const c=centers[i],dx=x-c.x,dz=z-c.z
-      if(abs(dx)>shoreEnd+5||abs(dz)>115)continue
-      const a=sin(.12*z+.6*i)+.66*cos(.22*x+.09*z)+.32*sin(.43*x-.34*z)
-      const px=dx+1.72*a,pz=dz+2.61*sin(.12*x+i)+.94*cos(.37*z)
-      const d=sqrt(px*px+pz*pz*(33/c.r)**2+.01)
+      if(abs(dx)>shoreEnd+6||abs(dz)>185)continue
+      const a=sin(.075*z+.6*i)+.66*cos(.135*x+.056*z)+.32*sin(.26*x-.21*z)
+      const px=dx+2.7*a,pz=dz+4.1*sin(.075*x+i)+1.5*cos(.23*z)
+      const d=sqrt(px*px+pz*pz*(56/c.r)**2+.01)
       if(d>shoreEnd)continue
-      const ridge=ease(-dz,12,35)*(3+1.75*cos(dx*.31)+sin(.29*z))
-      const hills=c.y+.38*a+.3*cos(.19*x-.15*z)+ridge*(id===4||id===5?2.25:.6)
-      const shelf=-2.8-21.2*ease(d,38,shoreEnd)
-      let h=lerp(hills,shelf,ease(d,id===3?20:23,35))
+      const ridge=ease(-dz,19,56)*(3+1.75*cos(dx*.19)+sin(.18*z))
+      const hills=c.y+.4*a+.32*cos(.12*x-.095*z)+ridge*(id===4||id===5?2.25:.6)
+      const shelf=-2.8-21.2*ease(d,65,shoreEnd)
+      let h=lerp(hills,shelf,ease(d,id===3?34:39,60))
       if(id===3){
         // A crescent of shallow coral shoals around an inner tidal pool.
-        const basin=Math.hypot(dx+.7*sin(z*.3),(dz+14)*.84)
-        h=lerp(h,-2.1,1-ease(basin,4,11))
+        const basin=Math.hypot(dx+.9*sin(z*.2),(dz+14)*.84)
+        h=lerp(h,-2.1,1-ease(basin,5,14))
       }
       y=(y+h+Math.sqrt((y-h)**2+.0001))*.5
     }
     for(const [cx,cz,rx,rz,h] of spurs){
       if(abs(x-cx)>rx*1.9||abs(z-cz)>rz*1.9)continue
-      const d=Math.hypot((x-cx)/rx,(z-cz)/rz)+.063*sin(z*.42+x*.16)+.039*cos(x*.37-z*.28)
+      const d=Math.hypot((x-cx)/rx,(z-cz)/rz)+.063*sin(z*.26+x*.1)+.039*cos(x*.23-z*.17)
       const bank=h*(1-ease(d,.02,1.03))-2.7*ease(d,.77,1.24)-21.3*ease(d,1.21,1.78)
       const k=max(0,2-abs(y-bank))
       y=max(y,bank)+.125*k*k
@@ -92,13 +92,13 @@ export function adventureChart(id){
     pad(c,6,5,c.y)
     paths.push([c,portal])
     if(i===0){
-      const home={x:c.x-15,z:c.z+11,zone:'haven'}
+      const home={x:c.x-22,z:c.z+16,zone:'haven'}
       ferries.push(home)
       paths.push([home,c]);pad(home,8,6,c.y)
     }
     if(i===centers.length-1&&id<5){
       const next=ZONES.find(v=>v.island===id+1).id
-      const ferry={x:c.x+15,z:c.z+11,zone:next}
+      const ferry={x:c.x+22,z:c.z+16,zone:next}
       ferries.push(ferry)
       paths.push([ferry,c]);pad(ferry,8,6,c.y)
       clouds.push({...ferry,z:ferry.z-4,id:next})
@@ -107,7 +107,7 @@ export function adventureChart(id){
     if(!i)continue
     const prev=centers[i-1],ux=c.x-prev.x,uz=c.z-prev.z
     const span=Math.hypot(ux,uz),u=ux/span,v=uz/span
-    const reach=id===3?23:25
+    const reach=id===3?49:id===1?46:48
     const a={x:prev.x+reach*u,z:prev.z+reach*v}
     const b={x:c.x-reach*u,z:c.z-reach*v}
     const x=(prev.x+c.x)/2,z=(prev.z+c.z)/2
@@ -117,7 +117,7 @@ export function adventureChart(id){
     bridges.push({id:'pass-'+id+'-'+i,ax:a.x,az:a.z,bx:b.x,bz:b.z,width:4.1,archRise:id===3?.46:1.27,timber:id===2||id===3||id===1&&i===3})
     pad(a,7,8,prev.y);pad(b,7,8,c.y)
     stones.push({x:a.x-3*u-2.4*v,z:a.z-3*v+2.4*u,zone:c.zone})
-    if(id===3)thermals.push({x,z:z-10,r:5,base:0,top:35})
+    if(id===3)thermals.push({x,z:z-14,r:5.5,base:0,top:38})
   }
   for(const s of stones){
     pins.push({...s,zone:null,icon:'◆'})
@@ -141,7 +141,7 @@ export function adventureChart(id){
     for(const p of plot)p.y=level
   }
   function height(x,z){
-    if(abs(x)>half+60||abs(z)>135)return -24
+    if(abs(x)>half+36||abs(z)>195)return -24
     let y=natural(x,z)
     let restore=false
     for(const p of pads){

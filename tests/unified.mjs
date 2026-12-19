@@ -1,19 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {adventureChart} from '../src/world/charts.js'
-import {layout,place,HALF} from '../src/world/layout.js'
-import {havenHeight} from '../src/world/haven.js'
+import {layout,place,HALF,ISLAND_HALF,ISLAND_Z_HALF,ISLAND_ENVELOPE_X} from '../src/world/layout.js'
+import {havenHeight,gate} from '../src/world/haven.js'
 import {createState,serializeSave,loadSave} from '../src/rpg/progression.js'
 import {enterExpedition} from '../src/rpg/expedition.js'
 import {ZONES} from '../src/rpg/config.js'
-const parts=[{id:0,half:90,height:havenHeight,zones:[ZONES[0]],sites:{},edges:[]},...[1,2,3,4,5].map(adventureChart)].map(place)
+const parts=[{id:0,half:ISLAND_HALF[0],zHalf:ISLAND_Z_HALF[0],height:havenHeight,zones:[ZONES[0]],sites:{},edges:[]},...[1,2,3,4,5].map(adventureChart)].map(place)
 const sea=layout(parts)
 test('Translated coast envelopes leave open channels and a continuous deep floor',()=>{
  for(const a of parts){
   assert.ok(Math.abs(a.originX)+a.half+36<HALF)
+  assert.ok(Math.abs(a.originZ)+(a.zHalf??ISLAND_Z_HALF[a.id])+36<HALF)
   for(const b of parts.slice(a.id+1)){
    const dx=Math.abs(a.originX-b.originX)-a.half-b.half
-   const dz=Math.abs(a.originZ-b.originZ)-200
+   const dz=Math.abs(a.originZ-b.originZ)-(a.zHalf??ISLAND_Z_HALF[a.id])-(b.zHalf??ISLAND_Z_HALF[b.id])
    assert.ok(Math.max(dx,dz)>35)
   }
   for(const p of a.portals||[]){
@@ -42,8 +43,8 @@ test('Every ferry has a boardable mooring with a safe dry exit',()=>{
  const state={unlockAllOverride:true}
  for(const c of parts)c.walk=c.surface||c.height
  for(const c of parts){
-  const p=c.point(c.id?c.ferries[0]:{x:-5,z:-51})
-  const b=berth(sea,state,[],p,58)
+  const p=c.point(c.id?c.ferries[0]:gate)
+  const b=berth(sea,state,[],p,75)
   assert.ok(b,'dock '+c.id)
   const a=landing({...sea,surface:sea.height},state,[],b)
   assert.ok(a.y>0&&canBoard(a,b))
@@ -60,11 +61,13 @@ test('Boost and reverse stay bounded, hull rejects shore, supports and undiscove
  steer(b,.05,1,0,false,()=>false)
  assert.equal(b.x,x);assert.equal(b.speed,0)
  const s=createState()
+ const locked=sea.clouds.find(b=>b.id==='sunlit-1')
+ const lx=(locked.left+locked.right)/2,lz=locked.z+locked.depth-2
  assert.ok(!navigable(sea,s,[],0,0))
- assert.ok(!navigable(sea,s,[{x:1,z:120,r:.6}],0,120))
- assert.ok(!navigable(sea,s,[],-305,160))
+ assert.ok(!navigable(sea,s,[{x:1,z:190,r:.6}],0,190))
+ assert.ok(!navigable(sea,s,[],lx,lz))
  s.unlockAllOverride=true
- assert.ok(navigable(sea,s,[],-305,160))
+ assert.ok(navigable(sea,s,[],lx,lz))
 })
 
 import {mapFocus,mapPoint} from '../src/chart.js'
@@ -129,8 +132,8 @@ test('Inter-island channels and all four sea borders close cleanly at -24m',()=>
   assert.ok(Number.isFinite(h)&&h>=-24,`valid bed at ${x},${z}`)
  }
  // Verify every island's transition band [36, 40] hits -24 cleanly in open directions.
- assert.equal(sea.height(0,110),-24)
- assert.equal(sea.height(-106,32.5)< -23.9,true)
+ assert.equal(sea.height(0,190),-24)
+ assert.equal(sea.height(-ISLAND_ENVELOPE_X[0]-35.5,0)< -23.9,true)
 })
 
 test('Frostveil icePool stays pinned at world coordinates across repeated builds and sailing HUD uses CSS class',()=>{
@@ -159,8 +162,8 @@ test('Frostveil icePool stays pinned at world coordinates across repeated builds
 test('Shore skirts omit deep coplanar tris, Continental shelf spawns once, and pebble/glass shadow invariants hold',()=>{
  const origin=new Scene(),translated=new Scene()
  translated.position.set(parts[1].originX,0,parts[1].originZ)
- shore(origin,havenHeight,126,havenTrail,{},64)
- shore(translated,parts[1].height,152,parts[1].trail,{},64)
+ shore(origin,havenHeight,176,havenTrail,{},64)
+ shore(translated,parts[1].height,parts[1].half+25,parts[1].trail,{},64)
  assert.ok(origin.getObjectByName('Continental shelf'))
  assert.equal(origin.getObjectByName('Continental shelf').position.y,-24.09)
  assert.equal(translated.getObjectByName('Continental shelf'),undefined)
@@ -188,7 +191,7 @@ test('Sailing rejects cloud-locked cells and only disembarks onto dry gentle sho
  const seaWithSurface={...sea,surface:sea.height}
  assert.equal(landing(seaWithSurface,s,[],{x:locked.left+20,z:locked.z+10}),undefined)
  // Open Haven shore returns a dry, gentle, clear landing.
- const dock=berth(sea,{unlockAllOverride:true},[],{x:-5,z:-51},58)
+ const dock=berth(sea,{unlockAllOverride:true},[],gate,75)
  const spot=landing(seaWithSurface,s,[],dock)
  assert.ok(spot&&spot.y>=.08&&spot.y<=2.6)
  for(const [u,v] of [[-.4,0],[.4,0],[0,-.4],[0,.4]])assert.ok(Math.abs(sea.height(spot.x+u,spot.z+v)-spot.y)<.45)

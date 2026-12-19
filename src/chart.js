@@ -39,21 +39,22 @@ export function clouds(group,chart,state){
       fragmentShader:`
         varying vec2 st;uniform sampler2D mist;uniform float opacity,light;
         void main(){
-          vec3 fog=mix(vec3(.09,.14,.32),vec3(.76,.87,1.),light);
-          gl_FragColor=vec4(fog*(.88+.22*st.y),texture2D(mist,st).a*opacity);
+          vec3 fog=mix(vec3(.11,.16,.34),vec3(.86,.91,.98),light);
+          gl_FragColor=vec4(fog*(.9+.18*st.y),texture2D(mist,st).a*opacity);
           #include <colorspace_fragment>
         }`
     })
-    const cols=Math.max(3,Math.round(width/26)),rows=Math.max(3,Math.round((depth*2)/28))
+    const cols=Math.min(8,Math.max(3,Math.round(width/32))),rows=Math.min(10,Math.max(4,Math.round((depth*2)/36)))
     const count=cols*rows
+    const stepX=width/cols,stepZ=(depth*2)/rows
     const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
     for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
       const i=r*cols+col
       const u=(col+.5)/cols,v=(r+.5)/rows
-      const px=left+u*width+Math.sin(i*2.17+z*.05)*10.5
-      const pz=z-depth+v*depth*2+Math.cos(i*1.83+left*.05)*11.5
+      const px=left+u*width+Math.sin(i*2.17+z*.05)*Math.min(12,stepX*.28)
+      const pz=z-depth+v*depth*2+Math.cos(i*1.83+left*.05)*Math.min(12,stepZ*.28)
       const y=Math.max(0,chart.height(px,pz))+5+6*Math.sin(i*2.7)**2
-      const sx=44+(i%5)*8,sy=38+(i%4)*7
+      const sx=Math.max(48,stepX*2.15+(i%4)*6),sy=Math.max(42,stepZ*2.0+(i%3)*6)
       mesh.setMatrixAt(i,new T.Matrix4().makeScale(sx,sy,1).setPosition(px,y,pz))
     }
     group.add(mesh)
@@ -93,15 +94,33 @@ function illustration(chart){
     const i=Math.floor(z)*width+Math.floor(x),a=x%1,b=z%1
     return (data[i]*(1-a)+data[i+1]*a)*(1-b)+(data[i+width]*(1-a)+data[i+width+1]*a)*b
   }
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    let u=unproject(x/n,chart.half),v=unproject(y/n,chart.half)
-    let h=height(u,v),shade=height(u-.8,v-1)-h
-    let color=h< -12?'#16425a':h< -6?'#1f5569':h< -2?'#236f7f':h<0?'#4fa69c':h<1?'#e2cd94':h>18?'#d0d4bc':h>9?'#769566':h>4?'#83ac76':'#a0c886'
-    g.fillStyle=color
-    g.fillRect(x,y,1,1)
-    g.fillStyle=shade>.1?'#092c3b26':shade<-.15?'#fef2c525':'#072c3510'
-    g.fillRect(x,y,1,1)
+  const img=g.createImageData(n,n),px=img.data
+  for(let y=0;y<n;y++){
+    const v=unproject(y/n,chart.half)
+    for(let x=0;x<n;x++){
+      const u=unproject(x/n,chart.half)
+      const h=height(u,v),shade=height(u-.8,v-1)-h
+      let r,gr,b
+      if(h< -12){r=0x16;gr=0x42;b=0x5a}
+      else if(h< -6){r=0x1f;gr=0x55;b=0x69}
+      else if(h< -2){r=0x23;gr=0x6f;b=0x7f}
+      else if(h<0){r=0x4f;gr=0xa6;b=0x9c}
+      else if(h<1){r=0xe2;gr=0xcd;b=0x94}
+      else if(h>18){r=0xd0;gr=0xd4;b=0xbc}
+      else if(h>9){r=0x76;gr=0x95;b=0x66}
+      else if(h>4){r=0x83;gr=0xac;b=0x76}
+      else{r=0xa0;gr=0xc8;b=0x86}
+      if(chart.parts&&h>=-0.45&&h<0.12){r=Math.min(255,r+38);gr=Math.min(255,gr+30);b=Math.min(255,b+22)}
+      const k=shade>.1?[-0.15,9,44,59]:shade<-.15?[0.15,254,242,197]:[-0.06,7,44,53]
+      const a=Math.abs(k[0])
+      const idx=(y*n+x)*4
+      px[idx]=Math.round(r*(1-a)+k[1]*a)
+      px[idx+1]=Math.round(gr*(1-a)+k[2]*a)
+      px[idx+2]=Math.round(b*(1-a)+k[3]*a)
+      px[idx+3]=255
+    }
   }
+  g.putImageData(img,0,0)
   g.lineCap='round'
   g.lineJoin='round'
   for(const b of chart.bridges||[]){
@@ -194,15 +213,15 @@ function drawPadlock(g,cx,cy,s,color,keyhole){
   g.beginPath();g.arc(cx,cy+s*.18,s*.13,0,Math.PI*2);g.fill()
   g.restore()
 }
-function drawLockBadge(g,cx,cy,level,big,night,compact=false){
+function drawLockBadge(g,cx,cy,level,big,night,compact=false,farOut=false){
   g.save()
   const showText=big
-  const h=big?(compact?28:38):24
-  const padX=big?(compact?7:14):0
-  const iconS=big?(compact?9.5:14):10
-  const gap=compact?4:8
+  const h=big?(farOut?26:compact?28:38):20
+  const padX=big?(farOut?6:compact?7:14):0
+  const iconS=big?(farOut?8.5:compact?9.5:14):8.5
+  const gap=farOut?3:compact?4:8
   const text='Lv '+level
-  g.font=(big?(compact?'700 12px':'700 20px'):'700 12px')+" 'Segoe UI Variable','Segoe UI',sans-serif"
+  g.font=(big?(farOut?'700 11px':compact?'700 12px':'700 20px'):'700 11px')+" 'Segoe UI Variable','Segoe UI',sans-serif"
   const tw=showText?g.measureText(text).width:0
   const w=showText?padX*2+iconS*1.12+gap+tw:h
   const x=cx-w/2,y=cy-h/2
@@ -233,7 +252,7 @@ function drawLockBadge(g,cx,cy,level,big,night,compact=false){
 export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   const g=c.getContext('2d'),n=c.width,big=n>500
   const frame=c.frame||mapFocus(chart),scale=n/(2*frame.half)
-  const worldOut=frame.half>250
+  const worldOut=frame.half>250,farOut=frame.half>600
   const X=x=>n/2+(x-frame.x)*scale,Y=z=>n/2+(z-frame.z)*scale
   const night=day!==undefined?day<=.5:!!(c.closest?.('.mini.night')||(typeof document!=='undefined'&&document.getElementById('ui')?.dataset?.sky==='night'))
   const pal=night
@@ -287,12 +306,12 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
         drawPuff(g,x,y,pr*1.12,pr*.94,col[0],col[1],col[2])
       }
     }
-    drawLockBadge(g,u,v,zone.level,big,night,worldOut)
+    drawLockBadge(g,u,v,zone.level,big,night,worldOut,farOut)
   }
   g.globalAlpha=1
   g.lineJoin='round'
   g.miterLimit=2
-  const pinSize=big?(worldOut?22:34):20
+  const pinSize=big?(farOut?20:worldOut?24:34):18
   g.font='bold '+pinSize+"px 'Segoe UI Emoji','Segoe UI Symbol',Georgia,sans-serif"
   g.strokeStyle='#132e39'
   g.lineWidth=big?(worldOut?4:6):3
@@ -323,7 +342,7 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   g.fillStyle='#8df6ff'
   g.strokeStyle='#132e39'
   g.lineWidth=big?4:3
-  const a=big?(worldOut?18:22):13
+  const a=big?(farOut?17:worldOut?18:22):13
   g.beginPath();g.moveTo(0,-a);g.lineTo(a,a);g.lineTo(0,a*.6);g.lineTo(-a,a);g.closePath();g.stroke();g.fill()
   g.restore()
 }

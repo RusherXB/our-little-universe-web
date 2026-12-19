@@ -51,7 +51,7 @@ export function shore(scene, height, radius, trail, palette={}, steps=384) {
   m.name='Herb banks and shoals'
   scene.add(m)
   if(scene.position.x||scene.position.z)return
-  const bed = new T.Mesh(new T.PlaneGeometry(6000,6000).rotateX(-PI/2),new T.MeshLambertMaterial({color:sea}))
+  const bed = new T.Mesh(new T.PlaneGeometry(7600,7600).rotateX(-PI/2),new T.MeshLambertMaterial({color:sea}))
   bed.position.y=-24.09
   bed.name='Continental shelf'
   scene.add(bed)
@@ -177,19 +177,19 @@ export function woodland(scene,sky,obstacles,state,{
   const side=()=>radius*(rand()*2-1)
   const open=(x,z,r)=>clear(pads,x,z,r)&&trail(x,z)>r&&!exclude(x,z)&&
     !obstacles.some(o=>o.r && (x-o.x)**2+(z-o.z)**2<(r+o.r)**2)
-  for(let i=0;i<radius*radius*density*.16;i++){
+  for(let i=0;i<Math.min(3400,radius*radius*density*.16);i++){
     const x=side(),z=side(),y=height(x,z)
     if(y<.92||!open(x,z,3.05))continue
     const kind=species(x,z,rand())
     if(kind)place(x,z,(4.2+4.1*rand())*treeSize,kind)
   }
-  for(let i=0;i<radius*radius*.25;i++){
+  for(let i=0;i<Math.min(4800,radius*radius*.11);i++){
     const x=side(),z=side(),y=height(x,z),r=.43+rand()*.65
     if(y<.67||!open(x,z,r+.6))continue
     shrubs.push({x,y:y-.1,z,r,variant:floor(rand()*4),heightRatio:.76+rand()*.26,
       yaw:rand()*6.28,tiltX:0,tiltZ:0,color:new T.Color(0xd8e6c8)})
   }
-  for(let i=0;i<radius*radius*.46;i++) {
+  for(let i=0;i<Math.min(7200,radius*radius*.18);i++) {
     const x=side(),z=side(),y=height(x,z)
     if(y < -2.9 || !open(x,z,.68))continue
     const r=rand()**2*(y<.6&&y>-.43?.96:.53)+.075,h=r*(.4+.53*rand())

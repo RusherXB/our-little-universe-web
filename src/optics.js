@@ -31,27 +31,30 @@ export function causticMap(n = 256) {
   return map
 }
 
-// Cache the nearest emitter in each half-metre cell. The shader evaluates
-// distance in 3D so a light below a bridge won't illuminate the roof above.
+// Cache the nearest emitter in each 1 m cell (1920x1920 = 14.7 MB at HALF=960).
+// The shader evaluates 3D distance so a light below a bridge won't illuminate the roof above.
 export function lightAtlas(points) {
-  const n = 4 * WORLD_HALF
+  const n = 2 * WORLD_HALF
   const data = new Uint8Array(n * n * 4)
   for (const p of points) {
-    const x = (p.x + WORLD_HALF) * 2,
-      z = (p.z + WORLD_HALF) * 2
-    for (let j = Math.floor(z) - 11; j <= z + 11; j++)
-      for (let i = Math.floor(x) - 11; i <= x + 11; i++) {
+    const x = p.x + WORLD_HALF,
+      z = p.z + WORLD_HALF
+    for (let j = Math.floor(z) - 6; j <= z + 6; j++) {
+      if (j < 0 || j >= n) continue
+      for (let i = Math.floor(x) - 6; i <= x + 6; i++) {
+        if (i < 0 || i >= n) continue
         const u = x - i - 0.5,
           v = z - j - 0.5
-        const power = Math.round(255 * Math.max(0, 1 - (u * u + v * v) / 121))
+        const power = Math.round(255 * Math.max(0, 1 - (u * u + v * v) / 36))
         const k = (j * n + i) * 4
         if (power > data[k + 3]) {
-          data[k] = 128 + u * 11
-          data[k + 1] = Math.min(255, (p.y + 2) * 5)
-          data[k + 2] = 128 + v * 11
+          data[k] = Math.round(128 + u * 20)
+          data[k + 1] = Math.min(255, Math.max(0, Math.round((p.y + 2) * 5)))
+          data[k + 2] = Math.round(128 + v * 20)
           data[k + 3] = power
         }
       }
+    }
   }
   const map = new T.DataTexture(data, n, n)
   map.needsUpdate = true
@@ -124,10 +127,10 @@ vec3 atmosphere(vec3 c){
     }
     if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));
     if(day<1.){
-      vec2 grid=2.*(receiver.xz+${WORLD_HALF}.);
-      vec4 lamp=texture2D(lamps,grid/${4 * WORLD_HALF}.)*255.;
+      vec2 grid=receiver.xz+${WORLD_HALF}.;
+      vec4 lamp=texture2D(lamps,grid/${2 * WORLD_HALF}.)*255.;
       if(lamp.a>0.){
-        vec2 delta=((lamp.rb-128.)/11.+.5-fract(grid))*.5;
+        vec2 delta=(lamp.rb-128.)/20.+.5-fract(grid);
         float d=dot(delta,delta)+pow(abs(receiver.y+2.-lamp.g*.2)*.61,2.);
         float warmth=exp(-.32*d)*min(1.,lamp.a*.041);
         c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmth*vec3(.31,.116,.03)*(.97+.03*sin(time*4.6+lamp.g));

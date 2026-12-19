@@ -1,6 +1,7 @@
 // Procedural Web Audio synthesizer: physically shaped ocean waves, resonant
 // liquid water bubbles, anti-masking EQ, dynamic music ducking, and 6-bus mixer.
 import { BLOSSOM_POND, ORCHARD_POND, CAMPFIRE_SITES, FALLS, waterLevelAt } from './island.js'
+import { SEA_STACKS } from './world/layout.js'
 const { sin, cos, min, max, pow, random, PI } = Math
 const hz = (key) => 440 * 2 ** ((key - 69) / 12)
 const clamp01 = (v) => min(1, max(0, v))
@@ -226,7 +227,9 @@ export function createSound() {
   let listener,
     facing = 0,
     mist,
-    mistPan
+    mistPan,
+    alpineWind,
+    surfHush
 
   function ramp(param, value, tau, now = ctx?.currentTime ?? 0) {
     param.cancelScheduledValues?.(now)
@@ -454,6 +457,12 @@ export function createSound() {
     mistPan = pan(waterFilter, 0)
     mist = gain(mistPan, 0)
     hiss(filter(filter(mist, 'lowpass', 1120, 0.64), 'bandpass', 740, 0.8), now, 0, pinkNoise, 0.91)
+    // Extra spatial layers attach strictly to existing windCap/oceanNotch buses
+    // after mist so mixer gain indices stay stable.
+    alpineWind = gain(windCap, 0)
+    hiss(filter(alpineWind, 'bandpass', 720, 1.35), now, 0, pinkNoise, 1.08)
+    surfHush = gain(oceanNotch, 0)
+    hiss(filter(surfHush, 'lowpass', 360, 0.72), now, 0, brownNoise, 0.85)
     if (ctx.createDelay) {
       const echo = ctx.createDelay(1)
       echo.delayTime.value = 0.317
@@ -572,9 +581,9 @@ export function createSound() {
     nextBar = t + measure
   }
 
-  // A rising cry with a quavering fall. Shorter calls at night.
+  // A rising cry with a quavering fall. Gentle grove song by morning, cricket shimmer after dusk.
   function birds(now, day, position, yaw) {
-    if (now < nextCall) return
+    if (now < nextCall || sites?.enclosed) return
     const harbor = sourceMix(position, yaw, local('HARBORS',HARBORS), 51)
     const side = harbor?.side ?? random() * 1.4 - 0.7
     if (day > 0.35 && harbor) {
@@ -590,6 +599,14 @@ export function createSound() {
         tone(gain(o.frequency, 28), t, 0.61, 22, 8)
       }
       nextCall = now + 8 + random() * 11
+    } else if (day > 0.45) {
+      const dest = pan(natureBus, side)
+      const root = 1480 + random() * 140
+      const phrase = [[0, 0.19, 0.011, 1.0, 1.26], [0.22, 0.16, 0.009, 1.33, 1.18], [0.46, 0.24, 0.008, 1.5, 1.42]]
+      for (const [offset, dur, vol, s0, s1] of phrase) {
+        tone(envelope(dest, now + offset, 0.022, dur, vol), now + offset, dur, root * s0, root * s1)
+      }
+      nextCall = now + 7.5 + random() * 10
     } else if (day > 0.35) {
       const dest = pan(natureBus, side)
       tone(envelope(dest, now, 0.019, 0.24, 0.012), now, 0.24, 1580, 2240)
@@ -597,17 +614,23 @@ export function createSound() {
       nextCall = now + 9 + random() * 13
     } else {
       const dest = pan(natureBus, side)
-      for (let i = 0; i < 4; i++) {
-        const t = now + i * 0.083
-        tone(envelope(dest, t, 0.013, 0.064, 0.006), t, 0.065, 3830, 3990)
+      const pulse = 3 + Math.floor(random() * 2)
+      for (let i = 0; i < pulse; i++) {
+        const t = now + i * 0.088
+        tone(envelope(dest, t, 0.014, 0.068, 0.0055), t, 0.068, 3780, 3960)
       }
-      nextCall = now + 0.72 + random() * 2.5
+      const echo = pan(natureBus, -side * 0.65)
+      for (let i = 0; i < 3; i++) {
+        const t = now + 0.34 + i * 0.095
+        tone(envelope(echo, t, 0.014, 0.06, 0.0042), t, 0.062, 4120, 4280)
+      }
+      nextCall = now + 0.85 + random() * 2.2
     }
   }
 
   function localAmbience(now, time, position, yaw, daylight) {
     if (position && now >= nextLapping && channels.water) {
-      const near = sourceMix(position, yaw, local('BROOKS',BROOKS), 21)
+      const near = sourceMix(position, yaw, local('BROOKS',BROOKS), 30)
       nextLapping = now + 0.55 + random() * 1.6
       if (near) {
         waterRipples(now, 0.21 * near.gain, 3, near.side)
@@ -843,6 +866,18 @@ export function createSound() {
       const breezeGain = (0.02 + 0.035 * gust) * (0.45 + 0.55 * (1 - shore))
       ramp(wind.gain, breezeGain, 0.45, now)
       ramp(windBand.frequency, 320 + 360 * gust, 0.45, now)
+
+      const alpine = !sites?.enclosed && position && position.y > 9 ? smoothstep(position.y, 9, 26) : 0
+      ramp(alpineWind.gain, alpine * (0.018 + 0.016 * gust), 0.55, now)
+
+      const stackNear = !sites?.enclosed && position
+        ? (sourceMix(position, yaw, local('SEA_STACKS', SEA_STACKS), 48)?.gain ?? 0)
+        : 0
+      const openSea = !sites?.enclosed && position && typeof heightFn === 'function' && position.y < 6
+        ? smoothstep(-heightFn(position.x, position.z), 2.5, 16)
+        : 0
+      const hushLevel = sites?.enclosed ? 0 : max(stackNear * 0.065, openSea * 0.042) * (0.78 + 0.22 * sin(0.19 * time))
+      ramp(surfHush.gain, hushLevel, 0.65, now)
 
       const rush = gliding || motor?.flying ? min(1, speed / 11.8) : 0
       const flutter = 0.88 + 0.09 * sin(11 * time) + 0.03 * sin(21 * time)

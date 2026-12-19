@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createWater } from './water.js'
 import { createContacts } from './quality.js'
+import { HALF as WORLD_HALF } from './world/layout.js'
 
 const TAU = 2 * Math.PI
 const { lerp, smoothstep } = THREE.MathUtils
@@ -71,7 +72,7 @@ const lighting = /* glsl */ `
 
 function makeSky(uniforms) {
   const globe = new THREE.Mesh(
-    new THREE.SphereGeometry(2200, 36, 18),
+    new THREE.SphereGeometry(3400, 36, 18),
     new THREE.ShaderMaterial({
       uniforms,
       depthWrite: false,
@@ -195,12 +196,13 @@ function makeSky(uniforms) {
 // by distance, altitude and the same light as the playable island.
 function makeArchipelago(uniforms) {
   const p = []
+  const baseRing = Math.round(WORLD_HALF * 1.48)
   for (let layer = 0; layer < 2; layer++) {
     let last
     for (let i = 0; i <= 720; i++) {
       const angle = (i / 720) * TAU,
         a = angle + layer * 2.85
-      const r = 760 + 220 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
+      const r = baseRing + 280 * layer + Math.sin(6 * a) * 48 + Math.cos(19 * a) * 14
       const y =
         (14 +
           Math.sin(7 * a) * 17 +
@@ -255,7 +257,7 @@ function makeArchipelago(uniforms) {
       varying vec3 vPos,vNormal;
       void main() {
         vec3 d = vPos-cameraPosition;
-        float haze = smoothstep(380.,1320.,length(d));
+        float haze = smoothstep(550.,2100.,length(d));
         float sunward = pow(max(dot(normalize(d),solar),0.),5.);
         float light = abs(dot(normalize(vNormal),solar));
         vec3 base = mix(vec3(.032,.052,.129),mix(vec3(.245,.406,.568),vec3(.352,.288,.445),dusk),day);
@@ -327,7 +329,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
     }
     uniforms.aerial.value = aerial
     hills.visible = aerial < .48
-    scene.fog.density = lerp(ponds?.length===0?0.00105:0.00134, 0.00018, aerial) * uniforms.fogDensityMult.value
+    scene.fog.density = lerp(ponds?.length===0?0.00074:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value
