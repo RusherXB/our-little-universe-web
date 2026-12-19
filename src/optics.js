@@ -39,25 +39,27 @@ export function lightAtlas(points) {
   for (const p of points) {
     const x = p.x + WORLD_HALF,
       z = p.z + WORLD_HALF
-    for (let j = Math.floor(z) - 6; j <= z + 6; j++) {
+    for (let j = Math.floor(z) - 6; j <= Math.floor(z) + 6; j++) {
       if (j < 0 || j >= n) continue
-      for (let i = Math.floor(x) - 6; i <= x + 6; i++) {
+      for (let i = Math.floor(x) - 6; i <= Math.floor(x) + 6; i++) {
         if (i < 0 || i >= n) continue
         const u = x - i - 0.5,
           v = z - j - 0.5
         const power = Math.round(255 * Math.max(0, 1 - (u * u + v * v) / 36))
         const k = (j * n + i) * 4
         if (power > data[k + 3]) {
-          data[k] = Math.round(128 + u * 20)
+          data[k] = Math.min(255, Math.max(0, Math.round(128 + u * 18)))
           data[k + 1] = Math.min(255, Math.max(0, Math.round((p.y + 2) * 5)))
-          data[k + 2] = Math.round(128 + v * 20)
+          data[k + 2] = Math.min(255, Math.max(0, Math.round(128 + v * 18)))
           data[k + 3] = power
         }
       }
     }
   }
   const map = new T.DataTexture(data, n, n)
-  map.magFilter = map.minFilter = T.LinearFilter
+  // Never hardware-filter packed (dx, y, dz, power) offsets against empty (0,0,0,0) cells.
+  map.magFilter = map.minFilter = T.NearestFilter
+  map.generateMipmaps = false
   map.wrapS = map.wrapT = T.ClampToEdgeWrapping
   map.needsUpdate = true
   return map
@@ -87,6 +89,18 @@ float level(vec2 point){
 vec3 reconstruct(vec2 uv){
   vec4 p=unproject*vec4(uv*2.-1.,texture2D(depthMap,uv).r*2.-1.,1.);
   return p.xyz/p.w;
+}
+float lampGlow(vec2 cell,vec2 grid,vec3 receiver){
+  const float n=${2 * WORLD_HALF}.;
+  if(cell.x<0.||cell.y<0.||cell.x>=n||cell.y>=n)return 0.;
+  vec4 t=texture2D(lamps,(cell+.5)/n)*255.;
+  if(t.a<=0.)return 0.;
+  vec2 em=cell+.5+(t.rb-128.)/18.;
+  vec2 delta=em-grid;
+  float dy=receiver.y+2.-t.g*.2;
+  float d=dot(delta,delta)+pow(abs(dy)*.61,2.);
+  float edge=smoothstep(0.,.14,t.a/255.);
+  return exp(-.32*d)*edge*(.97+.03*sin(time*4.6+t.g));
 }
 vec3 atmosphere(vec3 c){
   if(aerial>.5)return c;
@@ -132,13 +146,15 @@ vec3 atmosphere(vec3 c){
     if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));
     if(day<1.){
       vec2 grid=receiver.xz+${WORLD_HALF}.;
-      vec4 lamp=texture2D(lamps,grid/${2 * WORLD_HALF}.)*255.;
-      if(lamp.a>0.){
-        vec2 delta=(lamp.rb-128.)/20.+.5-fract(grid);
-        float d=dot(delta,delta)+pow(abs(receiver.y+2.-lamp.g*.2)*.61,2.);
-        float warmth=exp(-.32*d)*min(1.,lamp.a*.041);
-        c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmth*vec3(.31,.116,.03)*(.97+.03*sin(time*4.6+lamp.g));
-      }
+      vec2 base=floor(grid-.5);
+      vec2 f=grid-.5-base;
+      vec2 s=f*f*(3.-2.*f);
+      float w00=lampGlow(base,grid,receiver);
+      float w10=lampGlow(base+vec2(1.,0.),grid,receiver);
+      float w01=lampGlow(base+vec2(0.,1.),grid,receiver);
+      float w11=lampGlow(base+vec2(1.,1.),grid,receiver);
+      float warmth=mix(mix(w00,w10,s.x),mix(w01,w11,s.x),s.y);
+      c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmth*vec3(.31,.116,.03);
     }
     float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
     c*=1.-vec3(.055,.058,.062)*day*smoothstep(.42,.68,cloud)*(1.-smoothstep(165.,235.,range));
