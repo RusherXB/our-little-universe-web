@@ -4,6 +4,7 @@ import { cottage, windmill } from '../landmarks.js'
 import { rail } from '../joinery.js'
 import { prop } from './gardens.js'
 import { spawnPropInstances } from '../propsLoader.js'
+import { makeLamp } from './lighting.js'
 
 const {sin,cos,abs,PI,max,min}=Math
 
@@ -132,14 +133,14 @@ export function towns(group,sky,obstacles,chart){
   const floors=[],moving=[],instances=new Map()
   const windows=(w,h,p,a,pitch=0)=>{
     panes.box(0xffeed5,w,h,.04,p.x,p.y,p.z,pitch,a)
-    lamps.push(p)
+    lamps.push(makeLamp(p.x,p.y,p.z,'window'))
   }
-  function shine(x,y,z,color=0xffc56c,r=2.6){
+  function shine(x,y,z,color=0xffc56c,r=2.6,kind='lantern'){
     const sprite=glow(tex,color,r)
     sprite.position.set(x,y,z)
     group.add(sprite)
-    lamps.push({x,y,z})
-    moving.push((t,day)=>{sprite.material.opacity=(.86-.69*day)*(.96+.04*sin(t*4+x))})
+    lamps.push(makeLamp(x,y,z,kind))
+    moving.push((t,day)=>{sprite.material.opacity=(.66-.53*day)*(.96+.04*sin(t*4+x))})
     return sprite
   }
   function batch(name,x,y,z,a,s){
@@ -178,7 +179,7 @@ export function towns(group,sky,obstacles,chart){
     }
     if(name==='obelisk'){
       const tower=prop(group,name,x,y,z,a,s)
-      const halo=shine(x,y+2.7*s,z,0x99e8ff,4.3*s)
+      const halo=shine(x,y+2.7*s,z,0x99e8ff,4.3*s,'arcane')
       moving.push(t=>{
         tower.position.y=y+s*(.77+.34*sin(t*1.4+x))
         tower.rotation.y=a+t*.37
@@ -190,13 +191,14 @@ export function towns(group,sky,obstacles,chart){
     batch(name,x,y,z,a,s)
     if(name==='tea_pavilion'){
       solid(0,0,1.05,1.2)
+      lamps.push(makeLamp(x,y+2.25*s,z,'pavilion'))
       const pillar=b=>at(cos(b)*4.35,sin(b)*4.35,.42)
       for(let i=0;i<8;i++){
         const b=PI/8+i*PI/4
         solid(cos(b)*4.35,sin(b)*4.35,.24,3.82)
         if(i%2===0)rail(obstacles,pillar(b),pillar(b+PI/4),.8*s,.085*s)
         const p=at(5.05*cos(b),5.05*sin(b),3.22)
-        shine(p.x,p.y,p.z)
+        shine(p.x,p.y,p.z,0xffcf82,1.65,'pavilion_eave')
       }
       floors.push((u,v)=>{
         const dx=abs(u-x),dz=abs(v-z)
@@ -206,22 +208,26 @@ export function towns(group,sky,obstacles,chart){
     }else if(['torii_gate','ruin','storm_arch'].includes(name)){
       const storm=name==='storm_arch'
       for(const side of [-1,1])solid(side*(storm?3.5:1.9),0,storm?1.05:name==='ruin'?.89:.36,storm?9:5)
-      if(storm)shine(x,y+7*s,z,0x7ad6ff,6*s)
+      if(storm)shine(x,y+7*s,z,0x7ad6ff,6*s,'arcane')
     }else if(['boat_house','orchard_barn','coastal_bakery'].includes(name)){
       for(const u of [-1.85,0,1.85])for(const v of [-1.38,0,1.38])solid(u,v,1.21,5.8)
       const p=at(-1.312,2.856,2.263)
-      shine(p.x,p.y,p.z)
+      shine(p.x,p.y,p.z,0xffc56c,2.1,'door')
     }else if(name==='campfire_hearth'){
       solid(0,0,.87,1.52)
-      const fire=shine(x,y+.58,z,0xff792a,2.3)
-      moving.push(t=>{fire.material.opacity=.91+.08*sin(14*t)})
+      const fire=shine(x,y+.62,z,0xff792a,2.2,'campfire')
+      moving.push(t=>{fire.material.opacity=.84+.09*sin(14*t)})
     }else if(name==='stone_lantern'){
       solid(0,0,.35,1.7)
-      shine(x,y+1.18,z)
+      shine(x,y+1.18,z,0xffbb68,1.55,'lantern')
     }else if(name.startsWith('market_stall')){
       for(const u of [-1,0,1])solid(u,0,.73,2.5)
-      shine(x,y+1.92,z+.61)
+      shine(x,y+1.92,z+.61,0xffbc62,1.85,'stall')
     }else{
+      if(name==='bistro_set'){
+        const p=at(0,-.085,1.02)
+        lamps.push(makeLamp(p.x,p.y,p.z,'candle'))
+      }
       const [r,h]={
         wishing_well:[1.05,2.8],harbor_barrel:[.32,.73],hay_bale:[.52,1],
         explorer_tent:[1.32,1.8],observatory_telescope:[.49,1.63],woodlog:[.32,.45],
@@ -258,7 +264,7 @@ export function towns(group,sky,obstacles,chart){
     return floor
   }
   return (t,dt,day,focus)=>{
-    glass.color.set(0xffce81).multiplyScalar(2.5-1.88*day)
+    glass.color.set(0xffca72).multiplyScalar(1.6-1.06*day)
     for(const animate of moving)animate(t,day,focus)
   }
 }

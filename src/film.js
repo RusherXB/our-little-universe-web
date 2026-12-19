@@ -6,8 +6,8 @@ import * as T from 'three'
 export function createFilm(renderer, sky, contacts) {
   const filmUniforms = {
     exposure: { value: 1.0 },
-    bloomStrength: { value: 1.0 },
-    bloomThreshold: { value: 1.12 },
+    bloomStrength: { value: 0.78 },
+    bloomThreshold: { value: 1.22 },
     causticsGain: { value: 1.0 }
   }
   const lastRenderStats = { calls: 0, triangles: 0 }
@@ -57,7 +57,7 @@ export function createFilm(renderer, sky, contacts) {
     vec3 bright(vec2 p) {
       vec3 c=texture2D(frame,p).rgb;
       float l=dot(c,vec3(.24,.69,.07));
-      return min(c,vec3(3.))*smoothstep(bloomThreshold,bloomThreshold+.46,l);
+      return min(c,vec3(2.2))*smoothstep(bloomThreshold,bloomThreshold+.42,l);
     }
     void main(){
       vec2 u=vec2(px.x,-px.y);
@@ -86,6 +86,7 @@ export function createFilm(renderer, sky, contacts) {
     unproject: { value: new T.Matrix4() },
     eye: { value: new T.Vector3() },
     sunScreen: { value: new T.Vector2() },
+    px: { value: step },
     shaftLight: { value: 0 },
     shafts: { value: 0 },
     quality: { value: 0 },
@@ -123,7 +124,7 @@ export function createFilm(renderer, sky, contacts) {
       c=mix(vec3(luma),c,1.+day*.076);
       c=max(c,vec3(0.));
       c*=mix(vec3(.93,.99,1.075),vec3(1.034,1.006,.984),smoothstep(.06,.66,luma));
-      c=filmic(c+glow*mix(.46,.24,day)*bloomStrength);
+      c=filmic(c+glow*mix(.34,.22,day)*bloomStrength);
       vec2 d=v-.5;
       c*=1.-.125*smoothstep(.08,.55,dot(d,d));
       c=sRGBTransferOETF(vec4(c,1.)).rgb;

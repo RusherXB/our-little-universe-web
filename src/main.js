@@ -28,6 +28,7 @@ import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
 import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
 import {createAmbientLife} from './world/ambientLife.js'
+import {createLampPool} from './world/lighting.js'
 import {spawnPropInstances} from './propsLoader.js'
 import {assetCache} from './engine/assets.js'
 import {overlay} from './engine/overlay.js'
@@ -41,6 +42,7 @@ renderer.shadowMap.type=T.PCFSoftShadowMap
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.4,5200)
 const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
+const lampPool=createLampPool(scene)
 const film=createFilm(renderer,sky,contacts)
 const sound=createSound()
 contacts.fishSplash=sound.playFishSplash
@@ -748,7 +750,7 @@ function tickFrame({dt}){
     contacts.dry.add(p.x,p.y,p.z)
     if(p.y<0)contacts.wet.add(p.x,0,p.z,.25+motor.speed*.08)
   }
-  if(room)day=.42
+  if(room){day=.42;lampPool.clear()}
   else{
     const near=chart.closest(p.x,p.z)
     sky.uniforms.biome.value=near.id
@@ -760,6 +762,10 @@ function tickFrame({dt}){
     fog(t,dt,day)
     boatFrame()
     ambient?.update(t,dt,day,p)
+    const lampFocus=studioHost.isStudioCameraActive()
+      ? screenPoint.set(0,0,-1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position)
+      : p
+    lampPool.update(contacts.lamps,lampFocus,day,t,started&&!aboard?p:null,!top)
   }
   shade.visible=started&&motor.grounded&&p.y>=0
   shade.position.set(p.x,p.y+.027,p.z)

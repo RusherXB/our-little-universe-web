@@ -317,7 +317,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
   const fogColor = color(0xffcd9b),
     groundColor = color(0xdbabbb)
   const axisU=new THREE.Vector3(),axisV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
-  const midnight=color(0x93aefe),bounce=color(0x927fb1),nightFog=color(0x253968)
+  const midnight=color(0x7698ee),bounce=color(0x6b6391),nightFog=color(0x1c2f59)
   const warmSunTint=color(0xffaa55),coolSunTint=color(0x9fd4ff)
   const axes=[axisU,axisV]
   function update(time, phase, playerPosition, aerial = 0) {
@@ -362,8 +362,8 @@ export function createSky(scene, renderer, camera, height, ponds) {
     sun.color.set(0xfff9ed).lerp(sunColor, dusk)
     sun.intensity = (2.72 + dusk * 0.49) * smoothstep(solar.y, -0.025, 0.107)
     if (key === lunar) {
-      sun.color.set(0x8ebeff)
-      sun.intensity = 1.26 * smoothstep(lunar.y, 0.01, 0.096)
+      sun.color.set(0x7faef8)
+      sun.intensity = 1.05 * smoothstep(lunar.y, 0.01, 0.096)
     }
     const warmth = uniforms.sunWarmth.value
     if (warmth > 0) sun.color.lerp(warmSunTint, Math.min(1, warmth) * 0.55)
@@ -377,7 +377,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
       .set(0xc4bbd2)
       .lerp(groundColor, dusk)
       .lerp(bounce, 1 - day)
-    hemi.intensity = lerp(0.94, 1.77, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
+    hemi.intensity = lerp(0.76, 1.77, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
     scene.fog.color
       .set(0xd9efff)
       .lerp(fogColor, dusk)

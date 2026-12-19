@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { HALF as WORLD_HALF } from './world/layout.js'
 import { BLOSSOM_POND, ORCHARD_POND } from './island.js'
+import { emitterProfile } from './world/lighting.js'
 
 // Tileable Voronoi edge distances. Two animated projections share a single
 // mipmapped texture instead of searching nine neighbouring cells per pixel.
@@ -31,33 +32,49 @@ export function causticMap(n = 256) {
   return map
 }
 
-// Cache the nearest emitter in each 1 m cell (1920x1920 = 14.7 MB at HALF=960).
-// The shader evaluates 3D distance so a light below a bridge won't illuminate the roof above.
+// Cache the strongest emitter in each 1 m cell (1920x1920 = 14.7 MB at HALF=960).
+// Channel A packs 4 color temperature bands + 60 smooth strength bins:
+//   0 = empty, otherwise 1 + colorIdx * 60 + bin (max 240).
+// Hardware stays NearestFilter so packed offsets never smear into empty cells.
 export function lightAtlas(points) {
   const n = 2 * WORLD_HALF
   const data = new Uint8Array(n * n * 4)
+  const best = new Float32Array(n * n)
   for (const p of points) {
+    const prof = emitterProfile(p)
+    const rad = p.atlasRadius ?? prof.atlasRadius ?? 5.0
+    const str = p.atlasStrength ?? prof.atlasStrength ?? 0.5
+    const colorIdx = p.colorIdx ?? prof.colorIdx ?? 1
+    if (rad <= 0 || str <= 0) continue
+    const pad = Math.min(6, Math.ceil(rad))
+    const rad2 = rad * rad
     const x = p.x + WORLD_HALF,
       z = p.z + WORLD_HALF
-    for (let j = Math.floor(z) - 6; j <= Math.floor(z) + 6; j++) {
+    for (let j = Math.floor(z) - pad; j <= Math.floor(z) + pad; j++) {
       if (j < 0 || j >= n) continue
-      for (let i = Math.floor(x) - 6; i <= Math.floor(x) + 6; i++) {
+      for (let i = Math.floor(x) - pad; i <= Math.floor(x) + pad; i++) {
         if (i < 0 || i >= n) continue
         const u = x - i - 0.5,
           v = z - j - 0.5
-        const power = Math.round(255 * Math.max(0, 1 - (u * u + v * v) / 36))
-        const k = (j * n + i) * 4
-        if (power > data[k + 3]) {
+        const d2 = u * u + v * v
+        if (d2 >= rad2) continue
+        const fall = 1 - d2 / rad2
+        const score = str * fall * fall
+        const idx = j * n + i
+        if (score > best[idx]) {
+          best[idx] = score
+          const k = idx * 4
           data[k] = Math.min(255, Math.max(0, Math.round(128 + u * 18)))
           data[k + 1] = Math.min(255, Math.max(0, Math.round((p.y + 2) * 5)))
           data[k + 2] = Math.min(255, Math.max(0, Math.round(128 + v * 18)))
-          data[k + 3] = power
+          const bin = Math.min(59, Math.max(0, Math.round(Math.min(1, score) * 59)))
+          data[k + 3] = 1 + colorIdx * 60 + bin
         }
       }
     }
   }
   const map = new T.DataTexture(data, n, n)
-  // Never hardware-filter packed (dx, y, dz, power) offsets against empty (0,0,0,0) cells.
+  // Never hardware-filter packed (dx, y, dz, meta) offsets against empty (0,0,0,0) cells.
   map.magFilter = map.minFilter = T.NearestFilter
   map.generateMipmaps = false
   map.wrapS = map.wrapT = T.ClampToEdgeWrapping
@@ -71,7 +88,7 @@ const pondTest = (p) =>
 export const optics = /*glsl*/ `
 uniform mat4 unproject;
 uniform vec3 eye;
-uniform vec2 sunScreen;
+uniform vec2 sunScreen,px;
 uniform float time,shafts,quality,aerial,shaftLight,causticsGain;
 uniform sampler2D depthMap,cells,weather,lamps;
 float level(vec2 point){
@@ -90,17 +107,40 @@ vec3 reconstruct(vec2 uv){
   vec4 p=unproject*vec4(uv*2.-1.,texture2D(depthMap,uv).r*2.-1.,1.);
   return p.xyz/p.w;
 }
-float lampGlow(vec2 cell,vec2 grid,vec3 receiver){
+vec3 surfaceNormal(vec2 uv,vec3 p){
+  vec3 pxR=reconstruct(min(uv+vec2(px.x,0.),vec2(.999)));
+  vec3 pxU=reconstruct(min(uv+vec2(0.,px.y),vec2(.999)));
+  vec3 dx=pxR-p,dy=pxU-p;
+  if(dot(dx,dx)>.64||dot(dy,dy)>.64)return vec3(0.,1.,0.);
+  vec3 n=cross(dx,dy);
+  float len=length(n);
+  if(len<.00001)return vec3(0.,1.,0.);
+  n/=len;
+  return dot(n,eye-p)<0.?-n:n;
+}
+vec3 lampBounce(vec2 cell,vec2 grid,vec3 receiver,vec3 N){
   const float n=${2 * WORLD_HALF}.;
-  if(cell.x<0.||cell.y<0.||cell.x>=n||cell.y>=n)return 0.;
+  if(cell.x<0.||cell.y<0.||cell.x>=n||cell.y>=n)return vec3(0.);
   vec4 t=texture2D(lamps,(cell+.5)/n)*255.;
-  if(t.a<=0.)return 0.;
-  vec2 em=cell+.5+(t.rb-128.)/18.;
-  vec2 delta=em-grid;
-  float dy=receiver.y+2.-t.g*.2;
-  float d=dot(delta,delta)+pow(abs(dy)*.61,2.);
-  float edge=smoothstep(0.,.14,t.a/255.);
-  return exp(-.32*d)*edge*(.97+.03*sin(time*4.6+t.g));
+  if(t.a<.5)return vec3(0.);
+  float meta=t.a-1.;
+  float ci=floor(meta/60.);
+  float pwr=mod(meta,60.)/59.;
+  vec2 emXZ=cell+.5+(t.rb-128.)/18.;
+  float emY=t.g*.2-2.;
+  vec3 toLight=vec3(emXZ.x-grid.x,emY-receiver.y,emXZ.y-grid.y);
+  float d2=dot(toLight,toLight);
+  // Steep inverse-square-inspired falloff, windowed smoothly to zero before cell edge.
+  float atten=1./(1.+d2*.92);
+  float edge=smoothstep(0.,.18,pwr);
+  float horiz2=dot(toLight.xz,toLight.xz);
+  // Suppress flat wash across vertical stone lantern shafts/roof tops directly around the firebox.
+  float nearShaft=mix(.14,1.,smoothstep(.22,.92,horiz2));
+  vec3 L=toLight/sqrt(max(d2,.0001));
+  float facing=clamp(dot(N,L)*.76+.24,.10,1.);
+  vec3 tint=ci<.5?vec3(1.,.38,.09):ci<1.5?vec3(1.,.58,.20):ci<2.5?vec3(1.,.66,.30):vec3(.36,.88,.80);
+  float flk=ci<.5?(.93+.07*sin(time*7.3+t.g)):(.97+.03*sin(time*4.2+t.g));
+  return tint*atten*edge*facing*nearShaft*pwr*flk;
 }
 vec3 atmosphere(vec3 c){
   if(aerial>.5)return c;
@@ -149,12 +189,25 @@ vec3 atmosphere(vec3 c){
       vec2 base=floor(grid-.5);
       vec2 f=grid-.5-base;
       vec2 s=f*f*(3.-2.*f);
-      float w00=lampGlow(base,grid,receiver);
-      float w10=lampGlow(base+vec2(1.,0.),grid,receiver);
-      float w01=lampGlow(base+vec2(0.,1.),grid,receiver);
-      float w11=lampGlow(base+vec2(1.,1.),grid,receiver);
-      float warmth=mix(mix(w00,w10,s.x),mix(w01,w11,s.x),s.y);
-      c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmth*vec3(.31,.116,.03);
+      float nAtlas=${2 * WORLD_HALF}.;
+      float hasAny=texture2D(lamps,(base+.5)/nAtlas).a
+        +texture2D(lamps,(base+vec2(1.5,.5))/nAtlas).a
+        +texture2D(lamps,(base+vec2(.5,1.5))/nAtlas).a
+        +texture2D(lamps,(base+vec2(1.5,1.5))/nAtlas).a;
+      if(hasAny>.001){
+        vec3 N=surfaceNormal(v,receiver);
+        vec3 l00=lampBounce(base,grid,receiver,N);
+        vec3 l10=lampBounce(base+vec2(1.,0.),grid,receiver,N);
+        vec3 l01=lampBounce(base+vec2(0.,1.),grid,receiver,N);
+        vec3 l11=lampBounce(base+vec2(1.,1.),grid,receiver,N);
+        vec3 bounce=mix(mix(l00,l10,s.x),mix(l01,l11,s.x),s.y);
+        // Albedo-multiplied warm bounce (no milky cream decal wash); restrained ~38% strength
+        // because the 6 pooled PBR PointLights carry near-field crisp lighting & shadow fill.
+        float luma=dot(c,vec3(.24,.69,.07));
+        vec3 albedoProxy=mix(vec3(luma),c,.55);
+        vec3 warmFill=bounce*(albedoProxy*1.32+vec3(.014,.010,.007));
+        c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmFill*.36;
+      }
     }
     float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
     c*=1.-vec3(.055,.058,.062)*day*smoothstep(.42,.68,cloud)*(1.-smoothstep(165.,235.,range));

@@ -67,7 +67,7 @@ export function portal(group,dungeon,point,returning=false){
   lens.position.y=1.62
   root.add(lens)
   const specks=motes(root,52,color,2.4,4.7)
-  group.userData.contacts?.lamps.push({...point,y:point.y+2})
+  group.userData.contacts?.lamps.push({...point,y:point.y+2,kind:'portal'})
   const update=t=>{
     if(label)label.position.y=4.46+.09*sin(2*t)
     uniforms.t.value=t

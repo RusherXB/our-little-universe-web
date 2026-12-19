@@ -6,6 +6,7 @@ import { createSheep, duckFlock, finishBatch, animalBatch } from '../animals.js'
 import { updatePropLanternGlass, spawnPropInstances, loadPropTemplate } from '../propsLoader.js'
 import { radialTexture, glow, modelKit } from '../beacon.js'
 import { shore, meadow, woodland, prop } from './gardens.js'
+import { makeLamp } from './lighting.js'
 
 const { exp, sin, cos, abs, min, hypot, PI }=Math
 const { lerp, smootherstep }=T.MathUtils
@@ -98,7 +99,7 @@ function welcome(scene,obstacles) {
   const at=(x,z,r,h)=>obstacles.push({x,z,r,top:havenHeight(x,z)+h})
   cottage(scene,havenHeight,obstacles,6,-9,-.35,0x268c88,0xffedcc,(w,h,p,angle)=>{
     panes.box(0xffeed5,w,h,.04,p.x,p.y,p.z,0,angle)
-    lamps.push(p)
+    lamps.push(makeLamp(p.x,p.y,p.z,'window'))
   })
   const windows=panes.finish()
   windows.castShadow=false
@@ -117,29 +118,33 @@ function welcome(scene,obstacles) {
   beacon.add(wisp)
   const fire=place('campfire_hearth',4,1)
   at(4,1,.88,1.62)
-  const heart=glow(tex,0xff762a,3,2.4,.94)
+  const heart=glow(tex,0xff762a,2.6,2.1,.86)
   heart.position.y=.54
   fire.add(heart)
-  lamps.push({x:4,y:2.17,z:1})
+  lamps.push(makeLamp(4,havenHeight(4,1)+.66,1,'campfire'))
 
   // Picnic bluff & lantern overlook micro-POI (SE ridge) + west ridge camp
   const ovx=OVERLOOK.x, ovz=OVERLOOK.z, ovy=havenHeight(ovx,ovz)
-  place('tea_pavilion',ovx+3,ovz-1,0,.85)
-  at(ovx+3,ovz-1,1.0,1.2)
+  const pavX=ovx+3, pavZ=ovz-1, pavS=.85, pavY=havenHeight(pavX,pavZ)
+  place('tea_pavilion',pavX,pavZ,0,pavS)
+  at(pavX,pavZ,1.0,1.2)
+  lamps.push(makeLamp(pavX,pavY+2.25*pavS,pavZ,'pavilion'))
   for(let i=0;i<8;i++){
     const a=PI/8+i*PI/4
-    at(ovx+3+cos(a)*3.7,ovz-1+sin(a)*3.7,.22,3.4)
+    at(pavX+cos(a)*3.7,pavZ+sin(a)*3.7,.22,3.4)
+    lamps.push(makeLamp(pavX+cos(a)*5.05*pavS,pavY+3.22*pavS,pavZ+sin(a)*5.05*pavS,'pavilion_eave'))
   }
   place('bistro_set',ovx-5,ovz+4,.45)
   at(ovx-5,ovz+4,.86,.95)
+  lamps.push(makeLamp(ovx-5-sin(.45)*.085,havenHeight(ovx-5,ovz+4)+1.02,ovz+4-cos(.45)*.085,'candle'))
   place('split_log_bench',ovx-2,ovz+6,1.15)
   at(ovx-2,ovz+6,.57,.44)
   const ovFire=place('campfire_hearth',ovx-5.2,ovz-3.2)
   at(ovx-5.2,ovz-3.2,.88,1.52)
-  const ovHeart=glow(tex,0xff762a,2.6,2.1,.9)
+  const ovHeart=glow(tex,0xff762a,2.4,1.9,.84)
   ovHeart.position.y=.54
   ovFire.add(ovHeart)
-  lamps.push({x:ovx-5.2,y:ovy+.62,z:ovz-3.2})
+  lamps.push(makeLamp(ovx-5.2,ovy+.66,ovz-3.2,'campfire'))
   place('explorer_tent',-46,-43,.6)
   at(-46,-43,1.32,1.8)
   place('split_log_bench',-43,-39.5,-.3)
@@ -161,7 +166,7 @@ function welcome(scene,obstacles) {
     lanternPose.updateMatrix()
     lanternMats.push(lanternPose.matrix.clone())
     at(x,z,.29,1.65)
-    lamps.push({x,y:ly+1.18,z})
+    lamps.push(makeLamp(x,ly+1.18,z,'lantern'))
   }
   spawnPropInstances(scene,'stone_lantern',lanternMats)
   place('split_log_bench',6,1.36,1.32)
@@ -174,17 +179,13 @@ function welcome(scene,obstacles) {
   embers.frustumCulled=false
   const dummy=new T.Object3D()
   fire.add(embers)
-  const aura=new T.PointLight(0xff8426,3.6,5.1)
-  aura.position.y=.77
-  fire.add(aura)
   let embersReady=false
   return (t,day,focus)=>{
     wisp.material.opacity=.76+.21*sin(t*2.2)
-    windows.material.color.set(0xffc365).multiplyScalar(2.45-1.91*day)
+    windows.material.color.set(0xffca72).multiplyScalar(1.58-1.05*day)
     updatePropLanternGlass(day)
-    heart.material.opacity=.89+.08*sin(t*14)
-    ovHeart.material.opacity=.87+.09*sin(t*13+1.4)
-    aura.intensity=5.3-2.41*day+.75*sin(t*12)
+    heart.material.opacity=.84+.09*sin(t*14)
+    ovHeart.material.opacity=.82+.1*sin(t*13+1.4)
     if(embersReady&&focus){
       const dx=focus.x-4,dz=focus.z-1
       if(dx*dx+dz*dz>48*48)return

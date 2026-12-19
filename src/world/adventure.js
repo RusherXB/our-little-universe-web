@@ -35,7 +35,7 @@ export function createAdventure(group,sky,obstacles,state,chart){
   for(const s of chart.stones){
     const y=height(s.x,s.z)
     prop(group,'waystone',s.x,y,s.z)
-    group.userData.contacts.lamps.push({x:s.x,z:s.z,y:y+1.65})
+    group.userData.contacts.lamps.push({x:s.x,z:s.z,y:y+1.65,kind:'arcane'})
     obstacles.push({x:s.x,z:s.z,r:.52,top:y+2})
   }
   const village=towns(group,sky,obstacles,chart)

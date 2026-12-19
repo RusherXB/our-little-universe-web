@@ -150,7 +150,7 @@ export async function spawnPropGroup(name, onRegister) {
 }
 
 const GLASS_DAY_COLOR = new THREE.Color(0xd2bfa0)
-const GLASS_NIGHT_COLOR = new THREE.Color(0xffda8a).multiplyScalar(2.6)
+const GLASS_NIGHT_COLOR = new THREE.Color(0xffcf7a).multiplyScalar(1.48)
 let lastGlassDay = NaN
 let lastGlassCount = 0
 
