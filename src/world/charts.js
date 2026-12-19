@@ -54,8 +54,9 @@ export function adventureChart(id){
       if(d>shoreEnd)continue
       const ridge=ease(-dz,19,56)*(3+1.75*cos(dx*.19)+sin(.18*z))
       const hills=c.y+.4*a+.32*cos(.12*x-.095*z)+ridge*(id===4||id===5?2.25:.6)
-      const shelf=-2.8-21.2*ease(d,65,shoreEnd)
-      let h=lerp(hills,shelf,ease(d,id===3?34:39,60))
+      const shelfT=MathUtils.clamp((d-(id===3?32:37))/(shoreEnd-(id===3?32:37)),0,1)
+      const shelf=-24*Math.pow(shelfT,1.22)
+      let h=lerp(hills,shelf,ease(d,id===3?30:35,58))
       if(id===3){
         // A crescent of shallow coral shoals around an inner tidal pool.
         const basin=Math.hypot(dx+.9*sin(z*.2),(dz+14)*.84)
@@ -66,7 +67,8 @@ export function adventureChart(id){
     for(const [cx,cz,rx,rz,h] of spurs){
       if(abs(x-cx)>rx*1.9||abs(z-cz)>rz*1.9)continue
       const d=Math.hypot((x-cx)/rx,(z-cz)/rz)+.063*sin(z*.26+x*.1)+.039*cos(x*.23-z*.17)
-      const bank=h*(1-ease(d,.02,1.03))-2.7*ease(d,.77,1.24)-21.3*ease(d,1.21,1.78)
+      const bankT=MathUtils.clamp((d-.78)/1.0,0,1)
+      const bank=h*(1-ease(d,.02,1.02))-24*Math.pow(bankT,1.28)
       const k=max(0,2-abs(y-bank))
       y=max(y,bank)+.125*k*k
     }

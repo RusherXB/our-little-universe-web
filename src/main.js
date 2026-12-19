@@ -28,6 +28,7 @@ import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
 import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
 import {createAmbientLife} from './world/ambientLife.js'
+import {spawnPropInstances} from './propsLoader.js'
 import {assetCache} from './engine/assets.js'
 import {overlay} from './engine/overlay.js'
 import {createRuntime} from './engine/runtime.js'
@@ -37,7 +38,7 @@ const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.22,7800)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.4,5200)
 const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
 const film=createFilm(renderer,sky,contacts)
@@ -207,94 +208,27 @@ function havenChart(){
 }
 function buildSeaStacks(parent,obstacles){
   if(!SEA_STACKS?.length)return
-  const n=SEA_STACKS.length
-  // Sculpted asymmetric basalt monolith with horizontal strata ledges & tapered peak.
-  const spireGeo=new T.CylinderGeometry(.38,1.18,1,11,7)
-  const sp=spireGeo.attributes.position
-  const sCol=new Float32Array(sp.count*3)
-  const cBase=new T.Color(0x4b626f),cMid=new T.Color(0x6e7d87),cRim=new T.Color(0x8e9a9e),cTop=new T.Color(0x7ca669),cTmp=new T.Color()
-  for(let i=0;i<sp.count;i++){
-    const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i)
-    const ang=Math.atan2(z,x),u=y+.5
-    const ridge=1+.2*Math.sin(ang*3+u*2.4)+.14*Math.cos(ang*5-u*4.1)
-    const ledge=1+.11*Math.sin(u*19+ang*1.2)*(1-u*.5)
-    const leanX=.12*u*u,leanZ=-.08*u*u
-    const taper=u>.86?1-(u-.86)*.5:1
-    sp.setXYZ(i,x*ridge*ledge*taper+leanX,y,z*ridge*ledge*taper+leanZ)
-    if(u>.86)cTmp.copy(cTop).multiplyScalar(.92+.12*Math.sin(ang*4))
-    else if(u>.55)cTmp.copy(cMid).lerp(cRim,(u-.55)/.31)
-    else cTmp.copy(cBase).lerp(cMid,u/.55)
-    cTmp.multiplyScalar(.9+.12*Math.cos(ang*3+u*7)).toArray(sCol,i*3)
-  }
-  spireGeo.setAttribute('color',new T.BufferAttribute(sCol,3))
-  spireGeo.computeVertexNormals()
-  // Rounded craggy shoulder buttresses & companion sea rocks.
-  const rockGeo=new T.DodecahedronGeometry(1,1)
-  const rp=rockGeo.attributes.position
-  for(let i=0;i<rp.count;i++){
-    const x=rp.getX(i),y=rp.getY(i),z=rp.getZ(i)
-    const w=1+.14*Math.sin(x*4.1+z*3.3)+.1*Math.cos(y*5.2)
-    rp.setXYZ(i,x*w,y*(y<0?.6:.92)*w,z*w)
-  }
-  rockGeo.computeVertexNormals()
-  const collarGeo=new T.DodecahedronGeometry(1.02,1)
-  const cp=collarGeo.attributes.position
-  for(let i=0;i<cp.count;i++){
-    const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i)
-    const w=1+.16*Math.sin(Math.atan2(z,x)*5)
-    cp.setXYZ(i,x*w,y*.26,z*w)
-  }
-  collarGeo.computeVertexNormals()
-  const spires=new T.InstancedMesh(spireGeo,new T.MeshLambertMaterial({vertexColors:true,flatShading:true}),n)
-  const buttress=new T.InstancedMesh(rockGeo,new T.MeshLambertMaterial({color:0x687b86,flatShading:true}),n*3)
-  const crowns=new T.InstancedMesh(rockGeo,new T.MeshLambertMaterial({color:0x7eb46a,flatShading:true}),n*2)
-  const collars=new T.InstancedMesh(collarGeo,new T.MeshLambertMaterial({color:0xcfc7a0}),n)
-  spires.name='Open-sea basalt stacks'
-  buttress.name='Sea stack rock shoulders'
-  crowns.name='Sea stack moss tufts'
-  collars.name='Sea stack shoal collars'
-  spires.castShadow=spires.receiveShadow=true
-  buttress.castShadow=buttress.receiveShadow=true
-  crowns.castShadow=crowns.receiveShadow=true
-  collars.receiveShadow=true
-  const pose=new T.Object3D(),tint=new T.Color()
-  for(let i=0;i<n;i++){
-    const st=SEA_STACKS[i],span=st.h+24.6,ang=i*1.9
-    pose.position.set(st.x,st.h-span/2,st.z)
-    pose.rotation.set(.04*Math.sin(i*2.1),ang,.04*Math.cos(i*1.7))
-    pose.scale.set(st.r,span,st.r*.88)
-    pose.updateMatrix()
-    spires.setMatrixAt(i,pose.matrix)
-    pose.position.set(st.x,-.18,st.z)
-    pose.rotation.set(0,i*1.3,0)
-    pose.scale.set(st.r*1.12,3.4,st.r*1.04)
-    pose.updateMatrix()
-    collars.setMatrixAt(i,pose.matrix)
-    for(let b=0;b<3;b++){
-      const ba=ang+b*2.15+.4,dist=st.r*(b===0?.58:.82)
-      const bh=b===0?st.h*.52:1.6+(i+b)%3*.9
-      pose.position.set(st.x+Math.cos(ba)*dist,bh*.32-.3,st.z+Math.sin(ba)*dist)
-      pose.rotation.set(.12*b,ba,.1*Math.sin(i+b))
-      pose.scale.set(st.r*(b===0?.52:.34),bh*.65,st.r*(b===0?.46:.28))
+  // 100% real sculpted sea_arch.glb coastal outcrops (zero hand-coded primitives,
+  // zero flat waterline sand pads, bases sunk deeply below y <= -4m).
+  const archMats=[]
+  const pose=new T.Object3D()
+  for(let i=0;i<SEA_STACKS.length;i++){
+    const st=SEA_STACKS[i],ang=i*1.9
+    const variants=[
+      {dx:0,dz:0,yaw:ang,rx:.04*Math.sin(i*2.1),rz:.03*Math.cos(i*1.7),sx:.68+.06*(i%3),sy:.76+.08*(i%2),sz:.95,y:-2.1},
+      {dx:Math.cos(ang+1.2)*2.6,dz:Math.sin(ang+1.2)*2.6,yaw:ang+1.18,rx:-.05,rz:.04,sx:.52+.05*((i+1)%3),sy:.56+.06*((i+1)%2),sz:.85,y:-2.4},
+      {dx:Math.cos(ang-1.1)*3.4,dz:Math.sin(ang-1.1)*3.4,yaw:ang+2.25,rx:.03,rz:-.05,sx:.44,sy:.42+.05*(i%3),sz:.78,y:-2.6}
+    ]
+    for(const v of variants){
+      pose.position.set(st.x+v.dx,v.y,st.z+v.dz)
+      pose.rotation.set(v.rx,v.yaw,v.rz,'YXZ')
+      pose.scale.set(v.sx,v.sy,v.sz)
       pose.updateMatrix()
-      buttress.setMatrixAt(i*3+b,pose.matrix)
-      buttress.setColorAt(i*3+b,tint.setHex(b%2?0x667a86:0x78858b))
+      archMats.push(pose.matrix.clone())
     }
-    for(let m=0;m<2;m++){
-      const ma=ang+m*2.7+.6,off=m?st.r*.12:0
-      pose.position.set(st.x+Math.cos(ma)*off+st.r*.1,st.h*(m?.91:.97)-.35,st.z+Math.sin(ma)*off-st.r*.06)
-      pose.rotation.set(0,ma,0)
-      pose.scale.set(st.r*(m?.26:.34),m?1.2:1.7,st.r*(m?.23:.31))
-      pose.updateMatrix()
-      crowns.setMatrixAt(i*2+m,pose.matrix)
-      crowns.setColorAt(i*2+m,tint.setHex(m?0x6da15e:0x86bc6d))
-    }
-    obstacles.push({x:st.x,z:st.z,r:st.r*1.08,top:st.h+.5})
+    obstacles.push({x:st.x,z:st.z,r:Math.max(10.5,st.r*1.12),top:Math.max(8,st.h*.65)})
   }
-  spires.instanceMatrix.needsUpdate=buttress.instanceMatrix.needsUpdate=crowns.instanceMatrix.needsUpdate=collars.instanceMatrix.needsUpdate=true
-  if(buttress.instanceColor)buttress.instanceColor.needsUpdate=true
-  if(crowns.instanceColor)crowns.instanceColor.needsUpdate=true
-  parent.add(spires,buttress,crowns,collars)
+  spawnPropInstances(parent,'sea_arch',archMats,{castShadow:true,receiveShadow:true})
 }
 const sailing=document.createElement('aside')
 sailing.id='sailing'

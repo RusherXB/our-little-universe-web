@@ -27,14 +27,15 @@ export function shore(scene, height, radius, trail, palette={}, steps=384) {
   const p = g.attributes.position, colors = new Float32Array(p.count*3)
   const c = new T.Color(), light = new T.Color(palette.light ?? 0xc9cf60)
   const cool = new T.Color(palette.cool ?? 0x70ab60), path = new T.Color(palette.path ?? 0xe9ba79)
-  const sand = new T.Color(palette.sand ?? 0xffdfa5), sea = new T.Color(0x8bac9d)
+  const sand = new T.Color(palette.sand ?? 0xffdfa5), sea = new T.Color(0x527f84), deepBed = new T.Color(0x284e5c)
   for(let i=0;i<p.count;i++) {
     const x=p.getX(i), z=p.getZ(i), y=height(x,z)
     p.setY(i,y)
     const wave=sin(x*.21+sin(z*.45))+cos(z*.35+x*.1)+.38*sin(1.4*x-1.89*z)
     c.copy(cool).lerp(light,.49+.19*wave)
     if(y>0) c.lerp(path,.93*(1-smoothstep(trail(x,z)+.13*wave,.48,1.68)))
-    c.lerp(sand,1-smoothstep(y,.16,.97+.13*wave)).lerp(sea,smoothstep(-y,.35,4))
+    c.lerp(sand,1-smoothstep(y,.16,.97+.13*wave)).lerp(sea,smoothstep(-y,.2,5.5))
+    if(y<0)c.lerp(deepBed,smoothstep(-y,.6,9.5))
     c.multiplyScalar(.96+.022*wave+.027*sin(x*4.9+z*3.7)).toArray(colors,3*i)
   }
   g.setAttribute('color', new T.BufferAttribute(colors,3))

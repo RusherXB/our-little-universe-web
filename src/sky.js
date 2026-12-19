@@ -148,13 +148,13 @@ function makeSky(uniforms) {
           float edge = smoothstep(.453,.598,density);
           float lower = texture2D(weather,uv*1.053-drift*.053).r;
           float bright = clamp(.94-edge+max(0.,a-lower)*5.4,0.,1.);
-          vec3 clouds = mix(vec3(.781,.855,.949),vec3(1.,.975,.91),bright);
+          vec3 clouds = mix(vec3(.781,.855,.949),vec3(.94,.975,1.),bright);
           clouds = mix(clouds,mix(vec3(.615,.376,.502),vec3(1.,.757,.542),bright),dusk);
           clouds = mix(vec3(.078,.113,.246),clouds,day);
           float lining=(1.-edge)*pow(facing,3.)*.34;
           clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
-          vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.16,.94,.79),day);
+          vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.07,.97,.91),day);
           if(biome==3.) col*=vec3(.86,1.06,1.04);
           if(biome==4.) col*=vec3(.89,1.,1.12);
           if(biome==5.){
@@ -170,7 +170,7 @@ function makeSky(uniforms) {
             col+=vec3(1.27,.89,.57)*bolt*flash*smoothstep(.05,.16,h)*(1.-smoothstep(.3,.45,h));
           }
           col=mix(marine,col,influence); float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
-          col += vec3(1.,.702,.502)*.162*day*smoothstep(.15,.43,h)*smoothstep(.522,.712,wisp);
+          col += mix(vec3(.92,.96,1.),vec3(1.,.73,.52),dusk)*.13*day*smoothstep(.15,.43,h)*smoothstep(.54,.73,wisp);
           // Aerosol halo and hot core are kept separate for a crisp disc.
           col += vec3(.281,.092,.003)*glow*dusk*day;
           col += vec3(1.,.235,.036)*exp(-ds*9.)*day;

@@ -57,6 +57,8 @@ export function lightAtlas(points) {
     }
   }
   const map = new T.DataTexture(data, n, n)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.wrapS = map.wrapT = T.ClampToEdgeWrapping
   map.needsUpdate = true
   return map
 }
@@ -101,8 +103,8 @@ vec3 atmosphere(vec3 c){
       receiver=mix(p,eye,depth/max(.001,eye.y-p.y));
       // Keep cost bounds outside the support of every fade. The previous
       // tint changed abruptly at 6 m depth and a camera range of 105 m.
-      if(depth<13. && range<172.){
-        float visibility=(1.-smoothstep(3.,13.,depth))*(1.-smoothstep(62.,172.,range));
+      if(depth<24. && range<220.){
+        float visibility=exp(-max(depth,0.)*.16)*(1.-smoothstep(90.,220.,range));
         vec2 st=p.xz+vec2(.31,.46)*p.y;
         vec2 drift=time*vec2(.028,-.021);
         vec2 warp=texture2D(weather,st*.13+drift).gb-.5;
@@ -120,9 +122,11 @@ vec3 atmosphere(vec3 c){
           float second=texture2D(cells,st.yx*.156-drift*.62-.027*warp).r;
           glint=.51*(glint+second)+1.6*glint*second;
         }
-        float light=glint*smoothstep(.02,.46,depth)*(1.-smoothstep(1.9,5.5,depth));
-        c*=mix(vec3(1.),vec3(.38,.969,1.14),visibility*smoothstep(0.,2.85,depth));
-        c+=vec3(.71,1.,.94)*light*visibility*(.011+.177*day)*smoothstep(.04,.48,c.g)*causticsGain;
+        float light=glint*smoothstep(.02,.46,depth)*exp(-max(depth,0.)*.55);
+        // Pure Beer-Lambert attenuation tames bright snow/sand shelves smoothly into deep teal.
+        vec3 bedAtten=exp(-vec3(.66,.28,.17)*max(depth,0.));
+        c=mix(c,c*bedAtten,visibility);
+        c+=vec3(.68,.95,.92)*light*visibility*(.011+.15*day)*smoothstep(.04,.48,c.g)*causticsGain;
       }
     }
     if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));
@@ -137,7 +141,7 @@ vec3 atmosphere(vec3 c){
       }
     }
     float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
-    c*=1.-vec3(.135,.118,.061)*day*smoothstep(.38,.64,cloud)*(1.-smoothstep(165.,235.,range));
+    c*=1.-vec3(.055,.058,.062)*day*smoothstep(.42,.68,cloud)*(1.-smoothstep(165.,235.,range));
   }
   if(shaftLight>.0 && range<450.){
     vec2 stepUV=(sunScreen-v)*(.32/shafts);

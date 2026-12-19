@@ -19,6 +19,7 @@ export function bathymetry(height,half=WORLD_HALF) {
   for (let i = 0; i < samples.length; i++) samples[i] = height((i % n) - half, Math.floor(i / n) - half)
   const tex = new T.DataTexture(samples, n, n, T.RedFormat, T.FloatType)
   tex.magFilter=tex.minFilter=T.LinearFilter
+  tex.wrapS=tex.wrapT=T.ClampToEdgeWrapping
   tex.needsUpdate = true
   return tex
 }
@@ -114,13 +115,13 @@ const fragment = /*glsl*/ `
     float sunlit=.25+.75*shadow;
     float optical=depth/max(.48,nv);
     vec3 attenuation=exp(-extinction*optical);
-    // Exponential extinction gives the body its colour. Multiple scattering
-    // progressively hides the bed at depth, independently of the viewing angle.
-    float body=1.-attenuation.g*exp(-.032*pow(max(depth-1.6,0.),2.));
-    float blue=smoothstep(.18,.84,1.-attenuation.b);
-    vec3 aquamarine=mix(vec3(.18,.58,.52),vec3(.012,.49,.465),1.-attenuation.r);
-    vec3 sea=mix(aquamarine,vec3(.009,.069,.221),blue);
-    sea=mix(sea,vec3(.23,.58,.79),glacial*.72);
+    // Smooth continuous Beer-Lambert absorption & scattering across all depths
+    // (no flat Gaussian opacity cliff or narrow cyan-to-royal-blue band).
+    float body=1.-exp(-max(depth,0.)*.28);
+    float blue=1.-exp(-max(depth,0.)*.155);
+    vec3 shallowTint=mix(vec3(.09,.44,.47),vec3(.03,.32,.43),1.-attenuation.r);
+    vec3 sea=mix(shallowTint,vec3(.012,.082,.238),blue);
+    sea=mix(sea,vec3(.21,.52,.72),glacial*.65);
     sea*=mix(vec3(.098,.186,.38),vec3(.98,1.,1.),day);
     sea*=mix(vec3(.34,.5,.69),vec3(1.),shadow);
     vec3 horizon=mix(vec3(.028,.056,.137),mix(vec3(.67,.827,1.),vec3(1.,.483,.238),dusk),day);
@@ -129,6 +130,11 @@ const fragment = /*glsl*/ `
     float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
     float valid=hasMirror*smoothstep(.002,.083,border)*smoothstep(.01,.5,mirror.w);
     vec3 reflected=mix(sky,texture2D(mirrorSampler,clamp(uv,.002,.998)).rgb,valid);
+    // Keep neutral daytime cloud reflections airy blue-white without dimming sunset or saturated island reflections.
+    float reflLuma=dot(reflected,vec3(.299,.587,.114));
+    float reflSat=max(reflected.r,max(reflected.g,reflected.b))-min(reflected.r,min(reflected.g,reflected.b));
+    float cloudRefl=valid*day*(1.-dusk)*smoothstep(.34,.72,reflLuma)*(1.-smoothstep(.16,.38,reflSat));
+    reflected=mix(reflected,vec3(reflLuma*.91,reflLuma*.98,reflLuma*1.09),cloudRefl*.72);
     fresnel=mix(fresnel,.045,aerial);
     float ripple=sin(depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r);
     float foam=(1.-smoothstep(.036,.27,depth+.09*sin(seconds*1.5+4.*a.r)+.22*(fine.r-.44)));

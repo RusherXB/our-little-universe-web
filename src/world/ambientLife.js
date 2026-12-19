@@ -2,6 +2,7 @@ import * as T from 'three'
 import { assetCache } from '../engine/assets.js'
 import { origins, ISLAND_HALF, ISLAND_Z_HALF, SEA_CHANNELS, SEA_STACKS } from './layout.js'
 import { seeded } from './gardens.js'
+import { loadPropTemplate, updatePropLanternGlass } from '../propsLoader.js'
 
 const { sin, cos, abs, max, min, hypot, atan2, PI, sqrt } = Math
 const TAU = PI * 2
@@ -87,49 +88,8 @@ function buildButterflyGeometry() {
   return geo
 }
 
-// Cozy turned cedar-wood channel buoy body with teal stripe & brass collar.
-function buildBuoyBodyGeometry() {
-  const profile = [
-    new T.Vector2(0.0, -0.55),
-    new T.Vector2(0.42, -0.45),
-    new T.Vector2(0.58, -0.08),
-    new T.Vector2(0.62, 0.14),
-    new T.Vector2(0.48, 0.34),
-    new T.Vector2(0.24, 0.44),
-    new T.Vector2(0.11, 0.56),
-    new T.Vector2(0.095, 1.38),
-    new T.Vector2(0.24, 1.44),
-    new T.Vector2(0.28, 1.52),
-    new T.Vector2(0.0, 1.54)
-  ]
-  const geo = new T.LatheGeometry(profile, 14)
-  const p = geo.attributes.position
-  const colors = new Float32Array(p.count * 3)
-  const cKeel = new T.Color(0x286772)
-  const cWood = new T.Color(0xa66f46)
-  const cBand = new T.Color(0xe1b45a)
-  const cTrim = new T.Color(0x4b3529)
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i)
-    const src = y < 0.06 ? cKeel : y < 0.24 ? cBand : y < 0.52 ? cWood : y < 1.39 ? cTrim : cBand
-    colors[i * 3] = src.r
-    colors[i * 3 + 1] = src.g
-    colors[i * 3 + 2] = src.b
-  }
-  geo.setAttribute('color', new T.BufferAttribute(colors, 3))
-  geo.computeVertexNormals()
-  geo.computeBoundingSphere()
-  return geo
-}
-
-// Faceted warm amber lantern cage globe sitting atop each buoy post.
-function buildBuoyLanternGeometry() {
-  const geo = new T.OctahedronGeometry(0.21, 1)
-  geo.scale(0.92, 1.18, 0.92)
-  geo.translate(0, 1.72, 0)
-  geo.computeBoundingSphere()
-  return geo
-}
+// Channel guides use real sculpted public/models/props/water_lantern.glb assets
+// (zero hand-coded stick/cylinder buoys or bare floating dots).
 
 // Stylized silver-coral leaping reef fish with tapered tail fan.
 function buildFishGeometry() {
@@ -690,21 +650,25 @@ export function createAmbientLife(scene, sky, chart, state) {
   emberPoints.raycast = () => {}
   group.add(emberPoints)
 
-  // 5. Open-Sea Channel Buoys / Sea Lanterns (visual only — zero blocking collisions)
+  // 5. Open-Sea Channel Beacons (real floating water_lantern.glb lotus lanterns — zero stick pins)
   const buoyData = gatherBuoys(chart)
-  const buoyBodyGeo = getSharedGeo('ambient:buoyBodyGeo', buildBuoyBodyGeometry)
-  const buoyLanternGeo = getSharedGeo('ambient:buoyLanternGeo', buildBuoyLanternGeometry)
-  const buoyBodyMat = new T.MeshLambertMaterial({ vertexColors: true })
-  const buoyLanternMat = new T.MeshBasicMaterial({ color: 0xffd078 })
-  ownedMats.push(buoyBodyMat, buoyLanternMat)
-  const buoyBodyMesh = new T.InstancedMesh(buoyBodyGeo, buoyBodyMat, max(1, buoyData.length))
-  const buoyLanternMesh = new T.InstancedMesh(buoyLanternGeo, buoyLanternMat, max(1, buoyData.length))
-  buoyBodyMesh.name = 'Ambient channel buoys'
-  buoyLanternMesh.name = 'Ambient channel buoy lanterns'
-  buoyBodyMesh.frustumCulled = buoyLanternMesh.frustumCulled = false
-  buoyBodyMesh.raycast = buoyLanternMesh.raycast = () => {}
-  group.add(buoyBodyMesh, buoyLanternMesh)
-  meshes.push(buoyBodyMesh, buoyLanternMesh)
+  const buoyMeshes = []
+  let disposed = false
+  loadPropTemplate('water_lantern').then((parts) => {
+    if (disposed || !parts || !parts.length || !buoyData.length) return
+    for (const part of parts) {
+      const im = new T.InstancedMesh(part.geo, part.mat, buoyData.length)
+      im.name = `Ambient channel beacon:${part.name}`
+      im.frustumCulled = false
+      im.castShadow = false
+      im.receiveShadow = !part.isGlass
+      im.raycast = () => {}
+      group.add(im)
+      buoyMeshes.push(im)
+      meshes.push(im)
+    }
+    update(lastTime, 0, lastDay, lastFocus)
+  })
 
   // 6. Leaping Reef Fish & Expanding Water Ring Hints
   const leapSites = gatherLeapSites(chart)
@@ -769,12 +733,13 @@ export function createAmbientLife(scene, sky, chart, state) {
       varying float vPhase;
       void main() {
         float ang = atan(vUv.y, vUv.x);
-        float d = length(vUv) + 0.045 * sin(ang * 5.0 + uTime * 0.7 + vPhase) + 0.025 * cos(ang * 9.0 - uTime * 0.5);
-        float band = 1.0 - smoothstep(0.03, 0.16, abs(d - 0.78));
-        float pulse = 0.42 + 0.58 * (0.5 + 0.5 * sin(uTime * 0.95 + vPhase));
-        vec3 col = mix(vec3(0.46, 0.74, 0.88), vec3(0.84, 0.98, 1.0), uDay);
-        float alpha = band * pulse * 0.34;
-        if (alpha <= 0.005) discard;
+        float d = length(vUv) + 0.055 * sin(ang * 5.0 + uTime * 0.7 + vPhase) + 0.032 * cos(ang * 9.0 - uTime * 0.5);
+        float band = 1.0 - smoothstep(0.015, 0.075, abs(d - 0.80));
+        float breakup = smoothstep(0.38, 0.78, sin(ang * 7.0 + uTime * 0.45 + vPhase) * 0.5 + cos(ang * 13.0 - uTime * 0.35 - vPhase) * 0.5 + 0.5);
+        float pulse = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * 0.95 + vPhase));
+        vec3 col = mix(vec3(0.55, 0.74, 0.90), vec3(0.88, 0.97, 1.0), uDay);
+        float alpha = band * breakup * pulse * mix(0.035, 0.065, uDay);
+        if (alpha <= 0.004) discard;
         gl_FragColor = vec4(col, alpha);
         #include <colorspace_fragment>
       }`
@@ -788,11 +753,12 @@ export function createAmbientLife(scene, sky, chart, state) {
   group.add(surfMesh)
   meshes.push(surfMesh)
 
-  let disposed = false
+  let lastTime = 0, lastDay = 1, lastFocus = null
 
   function update(t = 0, dt = 0, day = 1, focus = null) {
     if (disposed) return
     void dt
+    lastTime = t; lastDay = day; lastFocus = focus
     const time = Number.isFinite(t) ? t : 0
     const d = Number.isFinite(day) ? clamp(day, 0, 1) : 1
     const hasFocus = !!focus && Number.isFinite(focus.x) && Number.isFinite(focus.z)
@@ -868,34 +834,32 @@ export function createAmbientLife(scene, sky, chart, state) {
     smokePoints.visible = smokePos.length > 0
     emberPoints.visible = emberPos.length > 0
 
-    // Open-sea channel buoys
-    const lanternGlow = 1.0 - smoothstep(d, 0.25, 0.68)
-    _color.setRGB(
-      0.92 + 0.55 * lanternGlow,
-      0.72 + 0.35 * lanternGlow,
-      0.42 + 0.12 * lanternGlow
-    )
-    buoyLanternMat.color.copy(_color)
-    let byn = 0
-    for (let i = 0; i < buoyData.length; i++) {
-      const b = buoyData[i]
-      if (hasFocus) {
-        const dx = b.x - fx, dz = b.z - fz
-        if (dx * dx + dz * dz > BUOY_CULL_SQ) continue
+    // Open-sea floating lotus water_lantern.glb channel beacons
+    updatePropLanternGlass(d)
+    if (buoyMeshes.length) {
+      let byn = 0
+      for (let i = 0; i < buoyData.length; i++) {
+        const b = buoyData[i]
+        if (hasFocus) {
+          const dx = b.x - fx, dz = b.z - fz
+          if (dx * dx + dz * dz > BUOY_CULL_SQ) continue
+        }
+        const heave = 0.04 + 0.08 * sin(time * 1.45 + b.phase)
+        const roll = 0.06 * sin(time * 1.25 * b.tilt + b.phase)
+        const pitch = 0.05 * cos(time * 1.05 * b.tilt + b.phase * 0.7)
+        _obj.position.set(b.x, heave, b.z)
+        _obj.rotation.set(pitch, b.yaw + time * 0.06 * (i % 2 ? 1 : -1), roll, 'YXZ')
+        _obj.scale.setScalar(2.9)
+        _obj.updateMatrix()
+        for (let m = 0; m < buoyMeshes.length; m++) {
+          buoyMeshes[m].setMatrixAt(byn, _obj.matrix)
+        }
+        byn++
       }
-      const heave = 0.11 * sin(time * 1.45 + b.phase)
-      const roll = 0.08 * sin(time * 1.25 * b.tilt + b.phase)
-      const pitch = 0.06 * cos(time * 1.05 * b.tilt + b.phase * 0.7)
-      _obj.position.set(b.x, heave, b.z)
-      _obj.rotation.set(pitch, b.yaw, roll, 'YXZ')
-      _obj.scale.setScalar(1)
-      _obj.updateMatrix()
-      buoyBodyMesh.setMatrixAt(byn, _obj.matrix)
-      buoyLanternMesh.setMatrixAt(byn, _obj.matrix)
-      byn++
+      for (let m = 0; m < buoyMeshes.length; m++) {
+        markInstanceCount(buoyMeshes[m], byn)
+      }
     }
-    markInstanceCount(buoyBodyMesh, byn)
-    markInstanceCount(buoyLanternMesh, byn)
 
     // Leaping reef fish & splash rings
     let fn = 0, rn = 0
