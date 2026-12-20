@@ -71,10 +71,11 @@ try{
    sheet('turnaround',[0,arc,-arc,Math.PI,.66].map((angle,i)=>({angle,elev:i===4?.68:.03,label:['Front','Left','Right','Back','High'][i]})),5,350,456)
    const idle=assets[0].animations.find(c=>c.name==='Idle_Calm').duration
    sheet('face_hair_macro',[0,.63,arc,0,0,0].map((angle,i)=>({face:true,angle,elev:i===3?1.56:0,t:i<4?0:(i===4?1.95:2)/idle,label:['Front','Three quarter','Side','Crown','Half','Blink'][i]})),3,444,425)
-   sheet('hands_fingers_macro',['Open_Palm','Closed_Fist','Idle_Calm','Idle_Calm'].flatMap((clip,i)=>['StaffSocket','LanternSocket'].map((hand,j)=>({hand,clip,hide:i<2,t:i<2?.5:0,angle:(j?1:-1)*(i===3?2.08:i===0?1.25:.22),elev:i===3?-.4:.25,label:hand+' / '+['Spread','Fist','Equipped','Reverse'][i]}))),2,480,350)
+   sheet('hands_fingers_macro',['Open_Palm','Closed_Fist','Idle_Calm','Idle_Calm'].flatMap((clip,i)=>['StaffSocket','LanternSocket'].map((hand,j)=>({hand,clip,hide:i<2,t:i<2?.5:0,angle:(j?1:-1)*(i===3?2.08:i===0?1.43:-.45),elev:i===3?-.4:i===0?.58:.19,label:hand+' / '+['Spread','Fist','Equipped','Reverse'][i]}))),2,480,350)
    sheet('anims_filmstrip',assets[0].animations.map(a=>a.name).filter(n=>!['Open_Palm','Closed_Fist'].includes(n)).flatMap(clip=>Array.from({length:6},(_,i)=>({clip,t:i/6,label:clip+' '+i+'/6',angle:-.64,elev:.1}))),6,170,170)
   }
   return out
  },{worker,rows})
  for(const [k,b] of Object.entries(output))writeFileSync(dir+'/'+worker+'_'+k+'.png',Buffer.from(b,'base64'))
 }finally{await browser.close()}
+

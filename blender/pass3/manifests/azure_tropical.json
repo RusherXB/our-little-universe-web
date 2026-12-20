@@ -1,0 +1,374 @@
+[
+  {
+    "id": "palm_tall",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "trees",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3602,
+    "size": [
+      6.8168,
+      9.156,
+      7.5176
+    ],
+    "bounds": [
+      [
+        -2.188,
+        -0.0,
+        -3.1523
+      ],
+      [
+        4.6288,
+        9.156,
+        4.3653
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "palm_curved",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "trees",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3678,
+    "size": [
+      6.5776,
+      7.0292,
+      5.5224
+    ],
+    "bounds": [
+      [
+        -0.4911,
+        -0.0,
+        -3.8489
+      ],
+      [
+        6.0865,
+        7.0292,
+        1.6735
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "palm_cluster",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "trees",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 5298,
+    "size": [
+      7.9641,
+      6.6355,
+      7.0383
+    ],
+    "bounds": [
+      [
+        -3.7369,
+        -0.0,
+        -3.4147
+      ],
+      [
+        4.2272,
+        6.6355,
+        3.6236
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "beach_cabana",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 6722,
+    "size": [
+      3.7976,
+      3.8528,
+      3.0892
+    ],
+    "bounds": [
+      [
+        -1.8988,
+        0.0,
+        -1.5446
+      ],
+      [
+        1.8988,
+        3.8528,
+        1.5446
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "beach_chair_deck",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2244,
+    "size": [
+      2.6806,
+      2.58,
+      2.3606
+    ],
+    "bounds": [
+      [
+        -1.6946,
+        -0.0,
+        -1.6076
+      ],
+      [
+        0.986,
+        2.58,
+        0.753
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "coral_fan_set",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "flora",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Cozy",
+    "tris": 2852,
+    "size": [
+      1.9566,
+      1.8813,
+      1.13
+    ],
+    "bounds": [
+      [
+        -0.9772,
+        -0.0,
+        -0.5287
+      ],
+      [
+        0.9794,
+        1.8813,
+        0.6014
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "giant_clam_shell",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2900,
+    "size": [
+      1.8589,
+      1.6236,
+      1.8138
+    ],
+    "bounds": [
+      [
+        -0.9292,
+        -0.0,
+        -1.0852
+      ],
+      [
+        0.9297,
+        1.6236,
+        0.7286
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "driftwood_arch",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2910,
+    "size": [
+      5.0987,
+      4.1739,
+      1.6109
+    ],
+    "bounds": [
+      [
+        -2.5486,
+        0.0,
+        -0.6293
+      ],
+      [
+        2.5502,
+        4.1739,
+        0.9816
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "tiki_lantern_post",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2604,
+    "size": [
+      1.2106,
+      2.709,
+      0.9661
+    ],
+    "bounds": [
+      [
+        -0.6053,
+        0.0,
+        -0.4831
+      ],
+      [
+        0.6053,
+        2.709,
+        0.4831
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "anemone_glow_cluster",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "flora",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "spores",
+    "light": "arcane",
+    "budget": 3200,
+    "materials": "Cozy",
+    "tris": 3098,
+    "size": [
+      1.2799,
+      1.2337,
+      0.8563
+    ],
+    "bounds": [
+      [
+        -0.6259,
+        0.0,
+        -0.4558
+      ],
+      [
+        0.654,
+        1.2337,
+        0.4006
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "starfish_shell_bed",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1370,
+    "size": [
+      1.414,
+      0.2709,
+      0.9834
+    ],
+    "bounds": [
+      [
+        -0.707,
+        0.0,
+        -0.4917
+      ],
+      [
+        0.707,
+        0.2709,
+        0.4917
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "surfboard_rack",
+    "worker": "azure_tropical",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1892,
+    "size": [
+      2.448,
+      2.2652,
+      1.0942
+    ],
+    "bounds": [
+      [
+        -1.224,
+        -0.0,
+        -0.6625
+      ],
+      [
+        1.224,
+        2.2652,
+        0.4317
+      ]
+    ],
+    "clips": []
+  }
+]

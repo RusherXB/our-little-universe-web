@@ -1,0 +1,61 @@
+[
+  {
+    "id": "hero_zael_chibi",
+    "worker": "hero_new",
+    "biome": "All",
+    "category": "lights",
+    "bonus": false,
+    "mode": "skin",
+    "fx": "-",
+    "light": "hero_lantern",
+    "budget": 8500,
+    "materials": "Traveler",
+    "tris": 8432,
+    "size": [
+      0.9134,
+      1.8389,
+      0.7534
+    ],
+    "bounds": [
+      [
+        -0.4654,
+        0.0,
+        -0.3684
+      ],
+      [
+        0.448,
+        1.8389,
+        0.385
+      ]
+    ],
+    "clips": [
+      "Idle_Calm",
+      "Idle_CombatReady",
+      "Walk",
+      "Run",
+      "Sprint",
+      "Jump_Start",
+      "Jump_Air",
+      "Fall",
+      "Land_Soft",
+      "Glide",
+      "Swim_Idle",
+      "Swim_Move",
+      "Chop_Tree",
+      "Interact",
+      "Dodge_Dash",
+      "Hit_React",
+      "Victory_LevelUp",
+      "Cast_MendingPulse",
+      "Cast_StaticSurge",
+      "Cast_StormAegis",
+      "Cast_TempestPillar",
+      "Cast_Ultimate",
+      "Cast_VoltArc",
+      "Sit",
+      "Boat",
+      "Open_Palm",
+      "Closed_Fist"
+    ]
+  }
+]

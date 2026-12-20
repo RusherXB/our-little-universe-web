@@ -1,0 +1,410 @@
+[
+  {
+    "id": "seagull_coastal",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1694,
+    "size": [
+      1.86,
+      0.5596,
+      1.238
+    ],
+    "bounds": [
+      [
+        -0.93,
+        0.0,
+        -0.619
+      ],
+      [
+        0.93,
+        0.5596,
+        0.619
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "meadow_fox",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1920,
+    "size": [
+      0.5538,
+      0.8694,
+      1.562
+    ],
+    "bounds": [
+      [
+        -0.2769,
+        0.0,
+        -0.781
+      ],
+      [
+        0.2769,
+        0.8694,
+        0.781
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "woodland_deer",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2064,
+    "size": [
+      0.6108,
+      1.7913,
+      1.4923
+    ],
+    "bounds": [
+      [
+        -0.3054,
+        0.0,
+        -0.7462
+      ],
+      [
+        0.3054,
+        1.7913,
+        0.7462
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "reef_fish_school",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1866,
+    "size": [
+      0.6933,
+      0.4097,
+      0.7335
+    ],
+    "bounds": [
+      [
+        -0.3466,
+        0.0,
+        -0.3668
+      ],
+      [
+        0.3466,
+        0.4097,
+        0.3668
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "sea_turtle",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2278,
+    "size": [
+      1.486,
+      0.426,
+      1.3484
+    ],
+    "bounds": [
+      [
+        -0.743,
+        0.0,
+        -0.6742
+      ],
+      [
+        0.743,
+        0.426,
+        0.6742
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "arctic_hare",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1768,
+    "size": [
+      0.3602,
+      0.6693,
+      0.6161
+    ],
+    "bounds": [
+      [
+        -0.1801,
+        0.0,
+        -0.308
+      ],
+      [
+        0.1801,
+        0.6693,
+        0.308
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "snow_owl",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2536,
+    "size": [
+      1.43,
+      0.7646,
+      0.9529
+    ],
+    "bounds": [
+      [
+        -0.715,
+        0.0,
+        -0.4765
+      ],
+      [
+        0.715,
+        0.7646,
+        0.4765
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "meadow_butterfly_set",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": false,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2382,
+    "size": [
+      0.761,
+      0.211,
+      0.5235
+    ],
+    "bounds": [
+      [
+        -0.3805,
+        0.0,
+        -0.2618
+      ],
+      [
+        0.3805,
+        0.211,
+        0.2618
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "shore_crab",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": true,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1708,
+    "size": [
+      0.6828,
+      0.3156,
+      0.4801
+    ],
+    "bounds": [
+      [
+        -0.3414,
+        0.0,
+        -0.2401
+      ],
+      [
+        0.3414,
+        0.3156,
+        0.2401
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "pond_koi_trio",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": true,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2364,
+    "size": [
+      0.8425,
+      0.4154,
+      0.9144
+    ],
+    "bounds": [
+      [
+        -0.4212,
+        0.0,
+        -0.4572
+      ],
+      [
+        0.4212,
+        0.4154,
+        0.4572
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "songbird_perch",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": true,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 1870,
+    "size": [
+      0.6864,
+      0.2835,
+      0.4812
+    ],
+    "bounds": [
+      [
+        -0.3432,
+        0.0,
+        -0.2406
+      ],
+      [
+        0.3432,
+        0.2835,
+        0.2406
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  },
+  {
+    "id": "snow_fox_winter",
+    "worker": "wildlife",
+    "biome": "Mixed",
+    "category": "props",
+    "bonus": true,
+    "mode": "rig",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Fauna",
+    "tris": 2112,
+    "size": [
+      0.5538,
+      0.8694,
+      1.562
+    ],
+    "bounds": [
+      [
+        -0.2769,
+        0.0,
+        -0.781
+      ],
+      [
+        0.2769,
+        0.8694,
+        0.781
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Move"
+    ]
+  }
+]
