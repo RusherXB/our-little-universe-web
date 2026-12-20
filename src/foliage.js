@@ -762,8 +762,41 @@ export async function loadQuaterniusFoliage(
       const far = new THREE.InstancedMesh(distantTree(proto, key.split(':')[0]), farMaterial, prepared.length)
       far.name = 'Distant grove ' + key
       group.add(far)
+      // A single forest may span kilometres. Three can only reject its
+      // entire instanced batch, so compact distant crowns in world space.
+      // The padded sphere covers wind, camera hysteresis and slope tilt.
+      const distant = [], sphere = new THREE.Sphere()
+      let view = null
+      function compact() {
+        let count = 0
+        for (const p of distant) {
+          if (view) {
+            sphere.center.set(p.x, p.y + .5 * p.h, p.z).applyMatrix4(far.matrixWorld)
+            sphere.radius = p.h + 12 + .06 * sphere.center.distanceTo(view.eye)
+            if (!view.frustum.intersectsSphere(sphere)) continue
+          }
+          far.setMatrixAt(count, p.source.fallMatrix ?? p.matrix)
+          far.setColorAt(count++, p.color)
+        }
+        far.count = count
+        far.visible = count > 0
+        if (count) {
+          for (const attr of [far.instanceMatrix, far.instanceColor]) {
+            attr.clearUpdateRanges()
+            attr.addUpdateRange(0, count * attr.itemSize)
+            attr.needsUpdate = true
+          }
+        }
+      }
+      far.frustumCulled = false
+      far.userData.updateView = cameraView => {
+        view = cameraView
+        far.updateWorldMatrix(true, false)
+        compact()
+      }
       treeUpdaters.push((px, pz) => {
-        let close = 0, distant = 0
+        let close = 0
+        distant.length = 0
         for (const p of prepared) {
           // Stable placement identity survives near/far buffer compaction.
           const source = p.source
@@ -780,14 +813,12 @@ export async function loadQuaterniusFoliage(
             }
             close++
           } else {
-            far.setMatrixAt(distant, transform)
-            far.setColorAt(distant, p.color)
-            distant++
+            distant.push(p)
           }
         }
         scenery.needsUpdate = true
         for (const { mesh } of near) commit(mesh, close)
-        commit(far, distant)
+        compact()
       })
     }
 

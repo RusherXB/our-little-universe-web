@@ -75,6 +75,13 @@ export function streamTerrain(land,chart){
   const frustum=new T.Frustum(),last=new T.Quaternion()
   let lastX=Infinity,lastZ=Infinity,lastFov=0,lastAspect=0
   const eye=new T.Vector3(Infinity,0,0)
+  const cameraView={frustum,eye},groves=[]
+  function registerGroves(){
+    land.traverse(o=>{
+      if(o.name.startsWith('Distant grove ')&&o.userData.updateView)groves.push(o.userData.updateView)
+    })
+    lastX=Infinity
+  }
   function update(p,camera){
     if(camera){
       if(Math.abs(lastX-p.x)+Math.abs(lastZ-p.z)<9&&eye.distanceToSquared(camera.position)<36&&
@@ -84,6 +91,7 @@ export function streamTerrain(land,chart){
       lastFov=camera.fov;lastAspect=camera.aspect
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      for(const updateView of groves)updateView(cameraView)
     }
     lastX=p.x;lastZ=p.z
     for(const m of levels)m.count=0
@@ -110,5 +118,5 @@ export function streamTerrain(land,chart){
     mat.userData.sky=sky.uniforms
     mat.addEventListener('dispose',()=>mat.userData.canopy.dispose())
   }
-  return {update,bed,plant}
+  return {update,bed,plant,registerGroves}
 }

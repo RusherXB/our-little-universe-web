@@ -421,7 +421,7 @@ function buildWorld(){
   indexWorld(obstacles)
   indexWorld(trees)
   terrain.plant(trees,sky)
-  world={terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches}),cargo:wild.cargo,ready:Promise.all([wild.ready,...parts.map(c=>c.ready)]),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+  world={terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches}),cargo:wild.cargo,ready:Promise.all([wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
 
     wild.update(time,dt,p)
     for(const c of parts)c.tick(time,dt,day,p)
