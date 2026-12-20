@@ -163,7 +163,7 @@ const fragment = /*glsl*/ `
     float glitter=smoothstep(.62,.82,facets)*smoothstep(.936,1.,strip)*smoothstep(.59,1.,direct);
     float path=smoothstep(.963,.999,strip)*pow(direct,14.)*(.07+.21*facets);
     vec3 shine=mix(vec3(.47,.7,1.),mix(vec3(1.,.94,.73),vec3(1.,.56,.19),dusk),day);
-    col+=shine*sunlit*(spec+1.28*glitter+path)*(1.-.58*cove)*sunIntensityMult*smoothstep(0.,.38,depth)*(.44+.56*day);
+    col+=shine*sunlit*(1.-aerial)*(spec+1.28*glitter+path)*(1.-.58*cove)*sunIntensityMult*smoothstep(0.,.38,depth)*(.44+.56*day);
     col+=vec3(.023,.88,.74)*(1.-day)*shore*pow(fine.a,16.)*(.27+.73*foam);
     if (beaconLit>.0) {
       vec2 offset=p-vec2(26.,-19.);
@@ -194,7 +194,7 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
     foamIntensity: uniforms.foamIntensity ?? { value: 1.0 }
   }
   function plane(pond) {
-    const geometry = pond ? new T.CircleGeometry(1.065, 96) : new T.PlaneGeometry(5600, 5600)
+    const geometry = pond ? new T.CircleGeometry(1.065, 96) : new T.PlaneGeometry(ponds.length?5600:9000, ponds.length?5600:9000)
     const mesh = new Water(geometry, { textureWidth: 4, textureHeight: 4, clipBias: 0.001 })
     mesh.rotation.x = -Math.PI / 2
     if (pond) {
@@ -236,7 +236,7 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
         rt.width === width &&
         rt.height === h &&
         t >= previous &&
-        t - previous < q.interval &&
+        t - previous < Math.max(q.interval,1/24) &&
         m.uniforms.hasMirror.value &&
         eye.distanceToSquared(camera.position) < 0.14 &&
         Math.abs(orientation.dot(camera.quaternion)) > 0.9996 &&
@@ -251,7 +251,8 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
         exclude.length = 0
         version = world.userData.envVersion || 0
         world.traverse((o) => {
-          if (surfaces.includes(o) || /grass|flowers|groundcover/i.test(o.name)) exclude.push(o)
+          if (surfaces.includes(o) || o.userData.noMirror || o.isPoints || o.isSprite ||
+            /stone_lantern|campfire|woodlog|split_log|training_dummy|barrel|treasure_chest|lily_pad|wishing_well|bistro_set|Lichen|sheep|owl|deer|bunny/i.test(o.name) || /grass|flowers|groundcover|pebbles|leaves|butterfl|dust|spray|Distant grove|Quaternius|Ambient Living World/i.test(o.name)) exclude.push(o)
         })
       }
       hidden.length = 0

@@ -43,10 +43,10 @@ test('Every ferry has a boardable mooring with a safe dry exit',()=>{
  const state={unlockAllOverride:true}
  for(const c of parts)c.walk=c.surface||c.height
  for(const c of parts){
-  const p=c.point(c.id?c.ferries[0]:gate)
+  const pier=sea.docks[c.id],p={x:pier.bx,z:pier.bz}
   const b=berth(sea,state,[],p,75)
   assert.ok(b,'dock '+c.id)
-  const a=landing({...sea,surface:sea.height},state,[],b)
+  const a=landing(sea,state,[],b)
   assert.ok(a.y>0&&canBoard(a,b))
   assert.ok(!canBoard({...a,y:10},b))
  }
@@ -61,8 +61,8 @@ test('Boost and reverse stay bounded, hull rejects shore, supports and undiscove
  steer(b,.05,1,0,false,()=>false)
  assert.equal(b.x,x);assert.equal(b.speed,0)
  const s=createState()
- const locked=sea.clouds.find(b=>b.id==='sunlit-1')
- const lx=(locked.left+locked.right)/2,lz=locked.z+locked.depth-2
+ const locked=sea.clouds.find(b=>b.id==='azure-1')
+ const lx=locked.left+26,lz=locked.z+locked.depth-2
  assert.ok(!navigable(sea,s,[],0,0))
  assert.ok(!navigable(sea,s,[{x:1,z:190,r:.6}],0,190))
  assert.ok(!navigable(sea,s,[],lx,lz))
@@ -106,34 +106,25 @@ import {shore} from '../src/world/gardens.js'
 import {havenTrail} from '../src/world/haven.js'
 import {weather} from '../src/world/weather.js'
 
-test('Inter-island channels and all four sea borders close cleanly at -24m',()=>{
+test('Outer sea lanes and all four sea borders close cleanly at -24m',()=>{
  for(let i=-HALF;i<=HALF;i+=10){
   assert.equal(sea.height(-HALF,i),-24)
   assert.equal(sea.height(HALF,i),-24)
   assert.equal(sea.height(i,-HALF),-24)
   assert.equal(sea.height(i,HALF),-24)
  }
- for(const a of parts)for(const b of parts.slice(a.id+1)){
-  const mx=(a.originX+b.originX)/2,mz=(a.originZ+b.originZ)/2
-  if(sea.closest(mx,mz).distance(mx,mz)>=36)assert.equal(sea.height(mx,mz),-24,`channel ${a.id}-${b.id}`)
- }
- const h0=sea.closest(0,0)
- assert.equal(h0.id,0)
- // Ensure every Haven-to-island crossing stays deep, and open channel points (>=36m out) sit at -24m.
- for(const b of parts.slice(1)){
-  const mx=b.originX/2,mz=b.originZ/2
-  const d=sea.closest(mx,mz).distance(mx,mz)
-  if(d>=36)assert.equal(sea.height(mx,mz),-24,`Haven to island ${b.id} midpoint`)
-  else assert.ok(sea.height(mx,mz)<-10,`Haven to island ${b.id} shelf depth`)
+ assert.equal(sea.closest(0,0).id,0)
+ for(const c of parts.slice(1)){
+  for(const p of c.centers)assert.ok(sea.height(c.originX+p.x,c.originZ+p.z)>0)
  }
  // Verify a sample grid across the entire ocean contains zero holes (all finite, >= -24, no sudden drops off islands).
  for(let x=-HALF;x<=HALF;x+=40)for(let z=-HALF;z<=HALF;z+=40){
   const h=sea.height(x,z)
   assert.ok(Number.isFinite(h)&&h>=-24,`valid bed at ${x},${z}`)
  }
- // Verify every island's transition band [36, 40] hits -24 cleanly in open directions.
- assert.equal(sea.height(0,190),-24)
- assert.equal(sea.height(-ISLAND_ENVELOPE_X[0]-35.5,0)< -23.9,true)
+ // Both the southern and eastern offshore shelves reach the deep bed.
+ assert.equal(sea.height(0,425),-24)
+ assert.equal(sea.height(1870,-610)< -23.9,true)
 })
 
 test('Frostveil icePool stays pinned at world coordinates across repeated builds and sailing HUD uses CSS class',()=>{
@@ -183,7 +174,7 @@ test('Shore skirts omit deep coplanar tris, Continental shelf spawns once, and p
 
 test('Sailing rejects cloud-locked cells and only disembarks onto dry gentle shore',()=>{
  const s=createState()
- const locked=sea.clouds.find(b=>b.id==='sunlit-1')
+ const locked=sea.clouds.find(b=>b.id==='azure-1')
  const lockedBoat={x:locked.left+20,z:locked.z+locked.depth-2,heading:0,speed:0}
  assert.equal(steer(lockedBoat,.05,1,0,false,(x,z)=>navigable(sea,s,[],x,z)),false)
  assert.equal(lockedBoat.speed,0)
@@ -191,8 +182,8 @@ test('Sailing rejects cloud-locked cells and only disembarks onto dry gentle sho
  const seaWithSurface={...sea,surface:sea.height}
  assert.equal(landing(seaWithSurface,s,[],{x:locked.left+20,z:locked.z+10}),undefined)
  // Open Haven shore returns a dry, gentle, clear landing.
- const dock=berth(sea,{unlockAllOverride:true},[],gate,75)
- const spot=landing(seaWithSurface,s,[],dock)
+ const dock=berth(sea,{unlockAllOverride:true},[],{x:sea.docks[0].bx,z:sea.docks[0].bz},75)
+ const spot=landing(sea,s,[],dock)
  assert.ok(spot&&spot.y>=.08&&spot.y<=2.6)
- for(const [u,v] of [[-.4,0],[.4,0],[0,-.4],[0,.4]])assert.ok(Math.abs(sea.height(spot.x+u,spot.z+v)-spot.y)<.45)
+ for(const [u,v] of [[-.4,0],[.4,0],[0,-.4],[0,.4]])assert.ok(Math.abs(sea.surface(spot.x+u,spot.z+v,999)-spot.y)<.45)
 })

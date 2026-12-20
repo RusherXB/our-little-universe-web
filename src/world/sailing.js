@@ -1,8 +1,9 @@
+import {nearby} from './proximity.js'
 import {MathUtils} from 'three'
 
 const {sin,cos,hypot,abs,PI}=Math
 function clear(obstacles,x,z,r){
-  for(const o of obstacles){
+  for(const o of nearby(obstacles,x,z)){
     const b=o.bridgeSpec||o.rail
     if(b){
       const u=(x-b.ax)*b.ux+(z-b.az)*b.uz
@@ -34,9 +35,9 @@ export function berth(sea,state,obstacles,p,range=6){
     if(sea.height(x,z)<-.31&&navigable(sea,state,obstacles,x,z)&&landing(sea,state,obstacles,{x,z}))return {x,z,heading,speed:0}
   }
 }
-export function steer(b,dt,drive,turn,boost,allowed){
+export function steer(b,dt,drive,turn,boost,allowed,openSea=false){
   b.heading+=turn*dt*1.65
-  b.speed=MathUtils.damp(b.speed,drive<0?-4:drive*(boost?19:12.5),drive?2.4:1.6,dt)
+  b.speed=MathUtils.damp(b.speed,drive<0?-4:drive*(boost?(openSea?24:19):12.5),drive?2.4:1.6,dt)
   const x=b.x+sin(b.heading)*b.speed*dt,z=b.z-cos(b.heading)*b.speed*dt
   if(!allowed(x,z)){b.speed=0;return false}
   b.x=x;b.z=z

@@ -72,7 +72,7 @@ const lighting = /* glsl */ `
 
 function makeSky(uniforms) {
   const globe = new THREE.Mesh(
-    new THREE.SphereGeometry(3400, 36, 18),
+    new THREE.SphereGeometry(6200, 36, 18),
     new THREE.ShaderMaterial({
       uniforms,
       depthWrite: false,
@@ -102,7 +102,7 @@ function makeSky(uniforms) {
           float facing = max(0., dot(solar,d));
           float glow = pow(facing,5.);
           vec3 zenith = mix(vec3(.015,.024,.093),mix(vec3(.092,.391,.751),vec3(.135,.262,.509),dusk),day);
-          vec3 mid = mix(vec3(.055,.096,.234),mix(vec3(.381,.712,.939),vec3(.304,.409,.666),dusk),day);
+          vec3 mid = mix(vec3(.055,.096,.234),mix(vec3(.381,.712,.939),vec3(.266,.395,.69),dusk),day);
           vec3 col = mix(horizon(),mid,smoothstep(.045,.389,h));
           col = mix(col,zenith,smoothstep(.32,.77,h));
           col += day * dusk * vec3(.216,-.021,.069) * exp(-3.55*h);
@@ -158,7 +158,7 @@ function makeSky(uniforms) {
           float lining=(1.-edge)*pow(facing,5.)*.46;
           clouds+=vec3(.33,.49,.84)*(1.-day)*exp(-dm*5.)*(1.-edge);
           cloud*=mix(smoothstep(.032,.155,dm),1.,day);
-          clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
+          clouds+=1.24*day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
           vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.07,.97,.91),day);
           if(biome==3.) col*=vec3(.86,1.06,1.04);
@@ -294,6 +294,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
     sunIntensityMult: { value: 1.0 },
     sunWarmth: { value: 0.0 },
     fogDensityMult: { value: 1.0 },
+    dapple: { value: 1.0 },
     auroraBoost: { value: 0.0 },
     skyTint: { value: new THREE.Color(1, 1, 1) },
     skyTintMix: { value: 0.0 },
@@ -339,8 +340,8 @@ export function createSky(scene, renderer, camera, height, ponds) {
     const {shadow:resolution,shadowSpan}=contacts.quality
     if(shadow.mapSize.x!==resolution)fitShadow(contacts.quality)
     uniforms.aerial.value = aerial
-    hills.visible = aerial < .48
-    scene.fog.density = lerp(ponds?.length===0?0.00074:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value
+    hills.visible = ponds?.length!==0 && aerial < .48
+    scene.fog.density = lerp(ponds?.length===0?0.00054:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value

@@ -32,9 +32,7 @@ export function createRoom(run,makeMonster,context){
   motor.reset(0,9)
   const view=createView(camera,floor,visuals.obstacles)
   view.reset(motor.position,0,.37,7.15)
-  hero.reset(0,0)
   const drops=rewards(scene,dungeon,state,combat.ally,ui,sound,changed)
-  combat.ally.position=motor.position
   const battle=createBattle(scene,dungeon,combat.ally,makeMonster,{
     wave:msg=>ui.toast(msg),
     hurt(raw){

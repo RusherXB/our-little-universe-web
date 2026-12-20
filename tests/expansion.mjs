@@ -41,7 +41,7 @@ function dryArea(part, step = 4) {
   return area
 }
 
-test('Every expanded island grows >= 2.5x dry land area with zero coastline overlap', () => {
+test('Regional settlement templates preserve their original dry area and remain non-overlapping', () => {
   for (const part of parts) {
     const area = dryArea(part, 4)
     const ratio = area / BASELINE_DRY_AREA[part.id]
@@ -66,23 +66,13 @@ test('Every expanded island grows >= 2.5x dry land area with zero coastline over
   }
 })
 
-test('All neighboring island channels maintain >= 180m open navigable sea clearance', () => {
-  for (const [ia, ib] of SEA_CHANNELS) {
-    const a = parts[ia], b = parts[ib]
-    const dx = b.originX - a.originX, dz = b.originZ - a.originZ
-    const dist = Math.hypot(dx, dz)
-    let firstWater = null, lastWater = null
-    for (let s = 0; s <= dist; s += 2) {
-      const u = s / dist
-      const x = a.originX + dx * u, z = a.originZ + dz * u
-      if (sea.height(x, z) < -0.5) {
-        if (firstWater === null) firstWater = s
-        lastWater = s
-      }
+test('Navigation lanes follow the new outer coastline and have open sailing water',()=>{
+  for(const [[x,z],[u,v]] of SEA_CHANNELS){
+    let wet=0
+    for(let j=0;j<=100;j++){
+      if(sea.height(x+(u-x)*j/100,z+(v-z)*j/100)<-.5)wet++
     }
-    assert.ok(firstWater !== null && lastWater !== null, `channel ${ia}-${ib} missing open water`)
-    const width = lastWater - firstWater
-    assert.ok(width >= 180, `channel ${ia}-${ib} width ${width}m < 180m`)
+    assert.ok(wet>65)
   }
 })
 
@@ -183,7 +173,7 @@ test('createAmbientLife builds living layers within safe caps, stays finite acro
   assert.equal(scene.getObjectByName('Ambient Living World'), undefined)
 })
 
-test('Expanded 16 discovery cloud cells seamlessly cover all 6 islands with zero dead gaps', () => {
+test('Discovery cells cover the six mainland regions without dead gaps', () => {
   assert.equal(sea.clouds.length, 16)
   const s = progression.createState()
   for (let island = 1; island <= 5; island++) {

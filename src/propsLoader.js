@@ -48,7 +48,7 @@ function toCozyMaterial(srcMat, meshName, propName) {
     color: col,
     side: DOUBLE_SIDE_NAMES.test(meshName || '') ? THREE.DoubleSide : THREE.FrontSide
   }
-  return /pavilion|bench|lantern|house|bakery|barn|barrel|wood|bistro|stone|vault|ruin|storm_arch|well|stall/.test(propName)
+  return /cedar|salvage|pavilion|bench|lantern|house|bakery|barn|barrel|wood|bistro|stone|vault|ruin|storm_arch|well|stall/.test(propName)
     ? surface(options)
     : new THREE.MeshLambertMaterial(options)
 }
@@ -58,7 +58,7 @@ export function loadPropTemplate(name) {
   if (cache.has(name)) return cache.get(name)
   const p = new Promise((resolve) => {
     getLoader().load(
-      name === 'dungeon_portal' ? './models/dungeon_portal.glb' : `${PROP_BASE}${name}.glb`,
+      ['cedar_crossing','salvage_float'].includes(name) ? './models/frontier/'+name+'.glb' : name === 'dungeon_portal' ? './models/dungeon_portal.glb' : `${PROP_BASE}${name}.glb`,
       (gltf) => {
         const root = gltf.scene
         root.updateMatrixWorld(true)

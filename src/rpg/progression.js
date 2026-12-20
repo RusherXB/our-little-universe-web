@@ -22,6 +22,7 @@ export function createState(name = 'Zael') {
     equipment: Object.fromEntries(items.map((item) => [item.slot, item.uid])),
     island: 0, entrance:null,
     discovered: ['haven'],
+    salvaged: [],
     felled: []
   }
   const { maxHp, maxMp } = stats(state)
@@ -138,7 +139,7 @@ export function addGold(state, amount) {
 // Explicit allowlist keeps ephemeral combat and explorer overrides out of saves.
 const saveFields = [
   'version', 'name', 'appearance', 'level', 'exp', 'hp', 'mp', 'gold',
-  'materials', 'items', 'equipment', 'island', 'entrance', 'discovered', 'felled'
+  'materials', 'items', 'equipment', 'island', 'entrance', 'discovered', 'felled', 'salvaged'
 ]
 function durable(state) {
   return Object.fromEntries(saveFields.map((key) => [key, state[key]]))
@@ -186,6 +187,7 @@ export function loadSave(json) {
     const item = bag.get(uid)
     if (item?.slot !== slot || item.level > data.level) return null
   }
+  data.salvaged=Array.isArray(data.salvaged)?data.salvaged.filter(id=>typeof id==='string').slice(0,256):[]
   if (!Array.isArray(data.felled) || !data.felled.every((id) => typeof id === 'string' || count(id))) return null
   if (!Array.isArray(data.discovered) || !data.discovered.includes('haven')) return null
   const unlocked = new Set()
@@ -204,7 +206,15 @@ export function loadSave(json) {
 export function migrateEntranceCoords(entrance, sea) {
   if (!entrance || ![entrance.x, entrance.y, entrance.z, entrance.yaw].every(Number.isFinite)) return null
   if (!isValidWorldCoord(entrance.x, entrance.z, WORLD_HALF)) return null
-  if (sea && sea.height(entrance.x, entrance.z) < 0) return null
+  if(sea && (sea.height(entrance.x,entrance.z)<=0 || Math.abs(sea.height(entrance.x,entrance.z)-entrance.y)>.5 || sea.cell?.(entrance.x,entrance.z)?.zone.island!==entrance.island)){
+    let best=null,dist=Infinity
+    for(const p of sea.centers??[]){
+      if(p.island!==entrance.island)continue
+      const d=Math.hypot(p.x-entrance.x,p.z-entrance.z),y=sea.height(p.x,p.z)
+      if(d<dist&&y>.3){best={...entrance,x:p.x,y,z:p.z};dist=d}
+    }
+    return best
+  }
   return entrance
 }
 

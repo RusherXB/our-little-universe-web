@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { HALF as WORLD_HALF } from './world/layout.js'
+export const ATLAS_SIZE = 768, CELL = .5
 import { BLOSSOM_POND, ORCHARD_POND } from './island.js'
 import { emitterProfile } from './world/lighting.js'
 
@@ -32,30 +32,49 @@ export function causticMap(n = 256) {
   return map
 }
 
-// Cache the strongest emitter in each 1 m cell (1920x1920 = 14.7 MB at HALF=960).
+// Snap updates to 96 m boundaries. Offsets stay in metres across a recenter.
 // Channel A packs 4 color temperature bands + 60 smooth strength bins:
 //   0 = empty, otherwise 1 + colorIdx * 60 + bin (max 240).
 // Hardware stays NearestFilter so packed offsets never smear into empty cells.
 export function lightAtlas(points) {
-  const n = 2 * WORLD_HALF
+  const n = ATLAS_SIZE
   const data = new Uint8Array(n * n * 4)
   const best = new Float32Array(n * n)
+  const map = new T.DataTexture(data,n,n)
+  const origin = new T.Vector2(Infinity,Infinity)
+  map.userData.origin=origin
+  map.userData.rebuilds=0
+  map.recenter=(x,z)=>{
+    if(Math.max(Math.abs(x-origin.x-n*CELL/2),Math.abs(z-origin.y-n*CELL/2))<64)return false
+    const left=Math.round(x/96)*96-n*CELL/2, top=Math.round(z/96)*96-n*CELL/2
+    if(left===origin.x && top===origin.y)return false
+    const start=performance.now()
+    origin.set(left,top)
+    best.fill(0)
+    data.fill(0)
+    paint(left,top)
+    map.needsUpdate=true
+    map.userData.rebuilds++
+    map.userData.lastMs=performance.now()-start
+    return true
+  }
+  function paint(left,top){
   for (const p of points) {
     const prof = emitterProfile(p)
     const rad = p.atlasRadius ?? prof.atlasRadius ?? 5.0
     const str = p.atlasStrength ?? prof.atlasStrength ?? 0.5
     const colorIdx = p.colorIdx ?? prof.colorIdx ?? 1
     if (rad <= 0 || str <= 0) continue
-    const pad = Math.min(6, Math.ceil(rad))
+    const pad = Math.ceil(rad/CELL)
     const rad2 = rad * rad
-    const x = p.x + WORLD_HALF,
-      z = p.z + WORLD_HALF
+    const x = (p.x-left)/CELL,z = (p.z-top)/CELL
+    if(x < -pad || z < -pad || x>=n+pad || z>=n+pad)continue
     for (let j = Math.floor(z) - pad; j <= Math.floor(z) + pad; j++) {
       if (j < 0 || j >= n) continue
       for (let i = Math.floor(x) - pad; i <= Math.floor(x) + pad; i++) {
         if (i < 0 || i >= n) continue
-        const u = x - i - 0.5,
-          v = z - j - 0.5
+        const u = (x - i - 0.5)*CELL,
+          v = (z - j - 0.5)*CELL
         const d2 = u * u + v * v
         if (d2 >= rad2) continue
         const fall = 1 - d2 / rad2
@@ -65,7 +84,7 @@ export function lightAtlas(points) {
           best[idx] = score
           const k = idx * 4
           data[k] = Math.min(255, Math.max(0, Math.round(128 + u * 18)))
-          data[k + 1] = Math.min(255, Math.max(0, Math.round((p.y + 2) * 5)))
+          data[k + 1] = Math.min(255, Math.max(0, Math.round(p.y<32?(p.y+2)*5:170+(p.y-32)*.5)))
           data[k + 2] = Math.min(255, Math.max(0, Math.round(128 + v * 18)))
           const bin = Math.min(59, Math.max(0, Math.round(Math.min(1, score) * 59)))
           data[k + 3] = 1 + colorIdx * 60 + bin
@@ -73,7 +92,8 @@ export function lightAtlas(points) {
       }
     }
   }
-  const map = new T.DataTexture(data, n, n)
+  }
+  map.recenter(0,0)
   // Never hardware-filter packed (dx, y, dz, meta) offsets against empty (0,0,0,0) cells.
   map.magFilter = map.minFilter = T.NearestFilter
   map.generateMipmaps = false
@@ -118,17 +138,18 @@ vec3 surfaceNormal(vec2 uv,vec3 p){
   n/=len;
   return dot(n,eye-p)<0.?-n:n;
 }
+uniform vec2 lampOrigin;
 vec3 lampBounce(vec2 cell,vec2 grid,vec3 receiver,vec3 N){
-  const float n=${2 * WORLD_HALF}.;
+  const float n=${ATLAS_SIZE}.;
   if(cell.x<0.||cell.y<0.||cell.x>=n||cell.y>=n)return vec3(0.);
   vec4 t=texture2D(lamps,(cell+.5)/n)*255.;
   if(t.a<.5)return vec3(0.);
   float meta=t.a-1.;
   float ci=floor(meta/60.);
   float pwr=mod(meta,60.)/59.;
-  vec2 emXZ=cell+.5+(t.rb-128.)/18.;
-  float emY=t.g*.2-2.;
-  vec3 toLight=vec3(emXZ.x-grid.x,emY-receiver.y,emXZ.y-grid.y);
+  vec2 emXZ=(cell+.5)*${CELL}+(t.rb-128.)/18.;
+  float emY=t.g<=170.?t.g*.2-2.:32.+(t.g-170.)*2.;
+  vec3 toLight=vec3(emXZ.x-grid.x*${CELL},emY-receiver.y,emXZ.y-grid.y*${CELL});
   float d2=dot(toLight,toLight);
   // Steep inverse-square-inspired falloff, windowed smoothly to zero before cell edge.
   float atten=1./(1.+d2*.92);
@@ -215,11 +236,11 @@ vec3 atmosphere(vec3 c,vec3 p,float scatter){
     }
     if(abs(depth)<.25)c*=mix(vec3(.78,.85,.91),vec3(1.),smoothstep(.0,.24,abs(depth)));
     if(day<1.){
-      vec2 grid=receiver.xz+${WORLD_HALF}.;
+      vec2 grid=(receiver.xz-lampOrigin)/${CELL};
       vec2 base=floor(grid-.5);
       vec2 f=grid-.5-base;
       vec2 s=f*f*(3.-2.*f);
-      float nAtlas=${2 * WORLD_HALF}.;
+      float nAtlas=${ATLAS_SIZE}.;
       float hasAny=texture2D(lamps,(base+.5)/nAtlas).a
         +texture2D(lamps,(base+vec2(1.5,.5))/nAtlas).a
         +texture2D(lamps,(base+vec2(.5,1.5))/nAtlas).a
@@ -245,7 +266,7 @@ vec3 atmosphere(vec3 c,vec3 p,float scatter){
   if(shaftLight>0.){
     vec2 direction=(v-sunScreen)*vec2(px.y/px.x,1.);
     float volume=smoothstep(.3,6.,range)*(1.-smoothstep(180.,680.,range));
-    c+=mix(vec3(1.,.89,.66),vec3(1.,.58,.22),dusk)*scatter*shaftLight*volume*exp(-length(direction)*2.8);
+    c+=mix(vec3(1.,.89,.66),vec3(1.,.58,.22),dusk)*scatter*shaftLight*volume*exp(-length(direction)*2.4);
   }
   return c;
 }

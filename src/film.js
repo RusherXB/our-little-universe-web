@@ -5,6 +5,7 @@ import * as T from 'three'
 // brightest parts of the image, diffuse them at quarter size, then grade.
 export function createFilm(renderer, sky, contacts) {
   const filmUniforms = {
+    motionBlur:{value:.46},depthOfField:{value:.64},vibrance:{value:1},
     exposure: { value: 1.0 },
     sunShafts: { value: 1.0 },
     contactAO: { value: 1.0 },
@@ -51,6 +52,7 @@ export function createFilm(renderer, sky, contacts) {
   const step = new T.Vector2(),
     size = new T.Vector2()
   const lens = {
+    previousVP:{value:new T.Matrix4()},motion:{value:0},defocus:{value:0},vibrance:filmUniforms.vibrance,
     enclosed: {value:false},
     depthMap: { value: color.depthTexture },
     unproject: { value: new T.Matrix4() },
@@ -72,6 +74,7 @@ export function createFilm(renderer, sky, contacts) {
     aerial: sky.uniforms.aerial,
     bathymetry: sky.sea.material.uniforms.bed,
     cells: { value: causticMap() },
+    lampOrigin: {value:new T.Vector2()},
     lamps: { value: null }
   }
   const isolate = stage(
@@ -89,15 +92,27 @@ export function createFilm(renderer, sky, contacts) {
       if(shaftLight<=0. || shafts<1.)return 0.;
       vec2 ray=sunScreen-v;
       float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-      float light=0.;
-      for(int i=0;i<12;i++){
+      float light=0.,slits=0.;
+      // Weight open slivers of sky flanked by nearby silhouettes more
+      // strongly than uninterrupted sky. Work in screen pixels.
+      vec2 across=normalize(vec2(-ray.y,ray.x)+vec2(.00001))*px;
+      for(int i=0;i<28;i++){
         if(float(i)>=shafts)break;
         float u=(float(i)+offset)/shafts;
-        vec2 uv=v+ray*u*.63;
-        float sky=smoothstep(.995,.9996,texture2D(depthMap,uv).r);
-        light+=sky*(1.-.76*u);
+        // Concentrate samples near the emitter where small canopy
+        // openings become long continuous beams.
+        float radial=1.-(1.-u)*(1.-u);
+        vec2 uv=v+ray*radial*.972;
+        float sky=smoothstep(.989,.998,texture2D(depthMap,uv).r);
+        light+=sky*(.96-.22*u);
+        if(shafts>12.&&sky>0.){
+          vec2 side=across*mix(18.,4.,radial);
+          float edge=2.-smoothstep(.989,.998,texture2D(depthMap,uv+side).r)
+                        -smoothstep(.989,.998,texture2D(depthMap,uv-side).r);
+          slits+=sky*edge;
+        }
       }
-      return light/shafts;
+      return .38*pow(light/shafts,1.6)+min(.69,slits*3.1/shafts);
     }
     vec3 bright(vec2 p) {
       vec3 c=texture2D(frame,p).rgb;
@@ -126,6 +141,8 @@ export function createFilm(renderer, sky, contacts) {
   `
   )
   const sun = new T.Vector3()
+  const lastEye=new T.Vector3(Infinity,0,0),lastOrientation=new T.Quaternion()
+  let lastScene=null
   const finish = stage(
     {
       ...lens,
@@ -139,11 +156,37 @@ export function createFilm(renderer, sky, contacts) {
     uniform sampler2D frame,glare;
     uniform float day,exposure,bloomStrength;
     uniform bool enclosed;
+    uniform mat4 previousVP;
+    uniform float motion,defocus,vibrance;
     ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
     void main(){
       vec3 c=texture2D(frame,v).rgb;
       vec3 point=reconstruct(v);
+      // Reproject the opaque surface. Reject discontinuities and sky samples,
+      // protect the subject at screen centre, and never sample the DOM HUD.
+      float depth=texture2D(depthMap,v).r;
+      float range=length(point-eye);
+      if(aerial<.1&&depth<.99998){
+        vec4 old=previousVP*vec4(point,1.);
+        vec2 delta=(v-.5-.5*old.xy/max(old.w,.001))/px;
+        float speed=length(delta);
+        float protect=smoothstep(.095,.37,length((v-.5)*vec2(1.5,1.)));
+        vec2 velocity=delta/max(speed,.001)*min(5.5,speed*motion)*protect;
+        float farBlur=defocus*smoothstep(75.,410.,range)*2.3;
+        if((motion>0.&&length(velocity)>.38)||farBlur>.19){
+          vec3 acc=c; float weights=1.;
+          for(int i=0;i<5;i++){
+            float t=float(i)*2.51327;
+            vec2 offset=velocity*(float(i)*.41-.64)+farBlur*vec2(cos(t),sin(t));
+            vec2 uv=clamp(v+px*offset,px,1.-px);
+            float z=texture2D(depthMap,uv).r;
+            float w=1.-smoothstep(.015,.09,abs(z-depth)/max(1.-depth,.00005));
+            acc+=texture2D(frame,uv).rgb*w; weights+=w;
+          }
+          c=acc/weights;
+        }
+      }
       vec4 scatter=texture2D(glare,v);
       if(!enclosed)c=atmosphere(c,point,scatter.a);
       if(enclosed || (aerial<.5 && point.y>level(point.xz)+.015))
@@ -153,9 +196,10 @@ export function createFilm(renderer, sky, contacts) {
       vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
       c*=grade;
       float luma=dot(c,vec3(.24,.69,.07));
-      c=mix(vec3(luma),c,1.+day*.076);
+      c=mix(vec3(luma),c,1.+day*(.076+.112*vibrance));
       c=max(c,vec3(0.));
       c*=mix(vec3(.93,.99,1.075),vec3(1.034,1.006,.984),smoothstep(.06,.66,luma));
+      c*=mix(vec3(1.),mix(vec3(.93,.994,1.096),vec3(1.046,1.019,.988),smoothstep(.08,.79,luma)),vibrance*day);
       c=filmic(c+glow*mix(.34,.22,day)*bloomStrength);
       vec2 d=v-.5;
       c*=1.-.125*smoothstep(.08,.55,dot(d,d));
@@ -171,7 +215,7 @@ export function createFilm(renderer, sky, contacts) {
     renderer.setRenderTarget(target)
     renderer.render(screen, eye)
   }
-  const film = { enabled: true, uniforms: filmUniforms, lastRenderStats, draw, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
+  const film = { enabled: true, uniforms: filmUniforms, lastRenderStats, draw, get lampWindow(){return lens.lamps.value?.userData}, refreshLights(){ lens.lamps.value?.dispose(); lens.lamps.value=null } }
   function draw(scene, camera, day, enclosed=false) {
     lens.enclosed.value=enclosed
     if (!film.enabled) return direct(scene, camera)
@@ -179,8 +223,16 @@ export function createFilm(renderer, sky, contacts) {
     lens.eye.value.copy(camera.position)
     lens.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
     lens.lamps.value ??= lightAtlas(contacts.lamps)
+    const focus=contacts.lampCenter??camera.position
+    if(!enclosed)lens.lamps.value.recenter(focus.x,focus.z)
+    lens.lampOrigin.value.copy(lens.lamps.value.userData.origin)
     lens.quality.value = contacts.quality.caustics
-    lens.shafts.value = contacts.quality.shafts
+    const full=contacts.quality.shafts>=12
+    lens.shafts.value=full?28:contacts.quality.shafts
+    const cut=scene!==lastScene||camera.position.distanceToSquared(lastEye)>16||lastOrientation.angleTo(camera.quaternion)>.38
+    lens.motion.value=full&&!cut?filmUniforms.motionBlur.value:0
+    lens.defocus.value=full&&!enclosed?filmUniforms.depthOfField.value:0
+    if(cut)lens.previousVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     lens.aoSamples.value = contacts.quality.aoSamples
     lens.projectionScale.value = .5*camera.projectionMatrix.elements[5]
     if(scene.fog)lens.mistColor.value.copy(scene.fog.color)
@@ -188,7 +240,7 @@ export function createFilm(renderer, sky, contacts) {
     lens.sunScreen.value.set(0.5 + 0.5 * sun.x, 0.5 + 0.5 * sun.y)
     lens.shaftLight.value =
       !enclosed && sun.z < 1 && sun.z > -1 && sky.uniforms.aerial.value < .5
-        ? day * (.14 + .32 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
+        ? day * (1.48 + 1.11 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
           * sky.uniforms.sunIntensityMult.value * (1 - T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),.94,1.39))
         : 0
     renderer.getDrawingBufferSize(size)
@@ -203,14 +255,18 @@ export function createFilm(renderer, sky, contacts) {
     lastRenderStats.calls = renderer.info?.render?.calls ?? 0
     lastRenderStats.triangles = renderer.info?.render?.triangles ?? 0
     pass(isolate, a)
-    blur.uniforms.delta.value.set(1.18 / a.width, 0)
+    blur.uniforms.delta.value.set(.69 / a.width, 0)
     blur.uniforms.frame.value = a.texture
     pass(blur, b)
-    blur.uniforms.delta.value.set(0, 1.18 / a.height)
+    blur.uniforms.delta.value.set(0, .69 / a.height)
     blur.uniforms.frame.value = b.texture
     pass(blur, a)
     finish.uniforms.day.value = day
     pass(finish, null)
+    lastEye.copy(camera.position)
+    lastOrientation.copy(camera.quaternion)
+    lens.previousVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    lastScene=scene
   }
   return film
 }

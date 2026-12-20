@@ -86,7 +86,7 @@ const skillButtons=SKILLS.map((s,i)=>btn('cast',icon(s.id)+`<svg class="sweep" v
 const meter=id=>`<div class="meter ${id}"><i></i><i></i><span></span></div>`
 function creator(state,saved){
   return `<div id="turntable"></div><section class="card creator">${close('title')}
-  <small>Haven Isle &nbsp; / &nbsp; New Journey</small><h2>Create Character</h2>
+  <small>Haven Heartlands &nbsp; / &nbsp; New Journey</small><h2>Create Character</h2>
   <div class="row"><div class="archetype active">${portrait(state.appearance)}<strong>Storm Mender</strong>Male · Electric AoE & Heal</div>
   <div class="archetype">${portrait(state.appearance)}<strong>Coming Soon</strong>Female</div></div>
   <label class="row"><small>Name</small><input required type="text" minlength="2" maxlength="16" id="heroName" value="${esc(state.name)}" placeholder="2–16 characters"></label>
@@ -147,12 +147,16 @@ function fillBag(root,s,{tab,rarity,sort,page,uid}){
   <div class="row detail">${item?.count?icon('gem')+item.name+' × '+item.count:item?compare(s,item)+btn('wear',worn?'Unequip':'Equip','brass',uid,item.level>s.level?'disabled':'')+(worn?'':btn('discard','Discard','',uid)):icon('backpack')+'<span>Choose an item to compare it with your gear.</span>'}</div>`
 }
 
-function settings({quality,channels,fromTitle}){
+function settings({quality,channels,fromTitle,fx={}}){
   return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2><div class="row"><div><small>${icon("dash")} Controls</small>
   ${[['W A S D','Move'],['Space','Jump · hold to glide'],['Shift','Dash'],['E','Interact'],['1 – 5 · Q','Storm arts'],['Tab · M','Chart · Aerial view'],['C · I','Equipment'],['Ctrl · X','Cursor · Explorer']].map(([k,t])=>`<p><kbd>${k}</kbd> ${t}</p>`).join('')}
   <small>Graphics</small>
   <div class="segments">${['performance','balanced','cinematic'].map((q,i)=>btn('preset',['Perf','Balanced','Cinematic'][i],'',q,`aria-pressed="${quality===q}"`)).join('')}</div>
   <select hidden id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:12px;margin-top:9px">
+  ${Object.entries({motionBlur:'Motion Blur',depthOfField:'Distant DoF',sunShafts:'Sun Shafts',contactAO:'Contact AO',dapple:'Dappled Light',vibrance:'Vibrance'}).map(([k,label])=>`<label><input type="checkbox" data-fx="${k}" ${fx[k]>0?'checked':''}> ${label}</label>`).join('')}
+  </div><label class="row" style="font-size:12px">Blur strength<input type="range" id="blurStrength" value="${Math.round((fx.motionBlur??.46)*100)}" min="0" max="100"><output>${Math.round((fx.motionBlur??.46)*100)}</output></label>
+  <small>Blur & DoF use Cinematic</small>
   </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
   ${btn('defaults','Reset Defaults')}</div></div>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
@@ -260,6 +264,19 @@ export function createUI(root,emit){
   })
   root.addEventListener('input',({target:t})=>{
     if(t.type==='range')t.style.setProperty('--progress',100*(+t.value-Number(t.min))/(Number(t.max||100)-Number(t.min))+'%')
+    if(t.dataset.fx){
+      const k=t.dataset.fx,v=t.checked?(k==='motionBlur'?.46:k==='depthOfField'?.64:1):0
+      emit('fx',{[k]:v})
+      if(k==='motionBlur'){
+        const slider=$('#blurStrength')
+        slider.value=v*100;slider.nextElementSibling.value=slider.value
+      }
+    }
+    if(t.id==='blurStrength'){
+      t.nextElementSibling.value=t.value
+      $('[data-fx=motionBlur]').checked=+t.value>0
+      emit('fx',{motionBlur:+t.value/100})
+    }
     if(t.dataset.bus){t.nextElementSibling.value=t.value;emit('audio',[t.dataset.bus,+t.value/100])}
     if(t.id==='heroName')$('[data-do="begin"]').disabled=t.value.trim().length<2
     if(t.id==='speed'){t.nextElementSibling.value=t.value+'×';emit('speed',+t.value)}

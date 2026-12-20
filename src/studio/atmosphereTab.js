@@ -195,7 +195,7 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     }
   })
 
-  const depthControls = [['contactAO', 'Contact AO'], ['sunShafts', 'Sun Shafts']].map(([key, label]) => ({
+  const depthControls = [['contactAO', 'Contact AO'], ['sunShafts', 'Sun Shafts'], ['motionBlur','Motion Blur'], ['depthOfField','Distant DoF'], ['dapple','Dappled light'], ['vibrance','Vibrance']].map(([key, label]) => ({
     key,
     slider: ui.slider({
       label, testId: 'slider-' + key,
@@ -230,7 +230,23 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     exposureSlider.el,
     bloomStrengthSlider.el,
     bloomThresholdSlider.el,
-    ...depthControls.map(control => control.slider.el),
+    ...depthControls.map(({key,slider})=>{
+      const toggle=document.createElement('input')
+      toggle.type='checkbox'
+      toggle.dataset.testid='toggle-'+key
+      toggle.setAttribute('aria-label','Enable '+key)
+      toggle.checked=host.getAtmosphere()[key]>0
+      toggle.onchange=()=>{
+        host.applyAtmosphere({[key]:toggle.checked?(key==='motionBlur'?.46:key==='depthOfField'?.64:1):0})
+        slider.set(host.getAtmosphere()[key])
+        onAfterMutate?.('atmosphere')
+      }
+      toggle.style.cssText='accent-color:#f4cd77;width:15px;height:15px;cursor:pointer;margin:0 6px 0 0;vertical-align:middle'
+      const caption=slider.el.querySelector('span')??slider.el.firstElementChild
+      caption.prepend(toggle)
+      slider.el.addEventListener('input',e=>{if(e.target.type==='range')toggle.checked=+e.target.value>0})
+      return slider.el
+    }),
     auroraSlider.el
   )
 
@@ -484,7 +500,10 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     exposureSlider.set(atm.exposure ?? 1)
     bloomStrengthSlider.set(atm.bloomStrength ?? 1)
     bloomThresholdSlider.set(atm.bloomThreshold ?? 1.12)
-    for (const { key, slider } of depthControls) slider.set(atm[key] ?? 1)
+    for (const { key, slider } of depthControls){
+      slider.set(atm[key] ?? 1)
+      slider.el.querySelector('input[type=checkbox]').checked=atm[key]>0
+    }
     auroraSlider.set(atm.auroraBoost ?? 0)
 
     claritySlider.set(clarityFromWater(water))

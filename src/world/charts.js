@@ -1,5 +1,6 @@
+import {roads,highway} from './routes.js'
 import {ISLANDS,ZONES} from '../rpg/config.js'
-import {ISLAND_HALF} from './layout.js'
+import {ISLAND_HALF,origins} from './layout.js'
 import {townPads} from './towns.js'
 import {getBridgeSurfaceHeight} from '../landmarks.js'
 import {MathUtils} from 'three'
@@ -16,11 +17,6 @@ const chains=[
   [[-122,2,6,90],[0,-17,3,78],[122,11,8,88]],
   [[-122,9,9,76],[0,-12,14,72],[122,4,18,84]]
 ]
-const segment=(x,z,a,b)=>{
-  const dx=b.x-a.x,dz=b.z-a.z
-  const u=MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
-  return Math.hypot(x-a.x-u*dx,z-a.z-u*dz)
-}
 export function adventureChart(id){
   const zones=ZONES.filter(z=>z.island===id)
   const centers=chains[id].map(([x,z,y,r],i)=>({x,z,y,r,zone:zones[i].id}))
@@ -126,6 +122,26 @@ export function adventureChart(id){
     pad(s,2.4,2.4)
   }
   for(const f of ferries)pins.push({...f,zone:null,icon:'⚓'})
+  const trail=roads(paths.map(([a,b])=>{
+    const bridge=bridges.some(q=>q.ax===a.x&&q.az===a.z)
+    const bend=bridge?0:Math.min(.112,3/Math.hypot(b.x-a.x,b.z-a.z))
+    return [[a.x,a.z],[(a.x+b.x)/2+(b.z-a.z)*bend,(a.z+b.z)/2-(b.x-a.x)*bend],[b.x,b.z]]
+  }))
+  // Move small furniture to a free shoulder before grouping grade pads.
+  const [ox,oz]=origins[id]
+  const distance=(x,z)=>min(trail(x,z),highway(x+ox,z+oz))
+  for(const p of towns){
+    if(!/lantern|barrel|well|lounger|bench|hay_bale/.test(p.build))continue
+    const clearance=2.05+min(p.w,p.d)*.38
+    if(distance(p.x,p.z)>=clearance)continue
+    search: for(let r=.5;r<11;r+=.5)for(let k=0;k<20;k++){
+      const x=p.x+r*cos(k*.31416),z=p.z+r*sin(k*.31416)
+      if(abs(z)>39||distance(x,z)<clearance||natural(x,z)<.52)continue
+      if(pads.some(q=>q!==p&&abs(q.x-x)<(p.w+q.w)/2+.15&&abs(q.z-z)<(p.d+q.d)/2+.15))continue
+      p.x=x;p.z=z
+      break search
+    }
+  }
   // Join adjacent parcels before grading, so a waystone shares the bridge
   // approach or ferry landing it stands on. Authored elevations take priority.
   const plots=[]
@@ -139,7 +155,7 @@ export function adventureChart(id){
   }
   for(const plot of plots){
     const core=plot.find(p=>p.y!==undefined)??plot.reduce((a,b)=>a.w*a.d>b.w*b.d?a:b)
-    const level=core.y??max(.92,natural(core.x,core.z))
+    const level=core.y??centers.reduce((a,b)=>abs(a.x-core.x)<abs(b.x-core.x)?a:b).y
     for(const p of plot)p.y=level
   }
   function height(x,z){
@@ -160,11 +176,6 @@ export function adventureChart(id){
       y=gradePad(y,x,z,p.x,p.z,0,1,p.w*.5,p.d*.5,p.y,1)
     }
     return y
-  }
-  function trail(x,z){
-    let d=99
-    for(const [a,b] of paths)d=min(d,segment(x,z,a,b))
-    return d
   }
   function surface(x,z,feet=0){
     let h=height(x,z)

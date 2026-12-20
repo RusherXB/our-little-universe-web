@@ -1,3 +1,4 @@
+import {nearby} from './world/proximity.js'
 import { Vector3, Quaternion, MathUtils } from 'three'
 import { createLook, MIN_PITCH } from './look.js'
 import { SWIM_BOUND, MAP_HALF, THERMALS, waterLevelAt } from './island.js'
@@ -151,7 +152,7 @@ export function createMotor(height, obstacles, water = waterLevelAt, liftAt = th
       let x = p.x + delta * vx,
         z = p.z + delta * vz
       let support = -Infinity
-      for (const o of obstacles) {
+      for (const o of nearby(obstacles,x,z)) {
         if (o.rail) {
           const b = o.rail
           const u = (x-b.ax)*b.ux+(z-b.az)*b.uz
@@ -337,7 +338,7 @@ export function createView(camera, height, obstacles) {
       let limit = desiredArm
       // Large solids ease the camera forward. Thin props and leafy crowns
       // fade instead, so orbiting past a sign never yanks the view overhead.
-      for (const o of obstacles) {
+      for (const o of nearby(obstacles,p.x,p.z)) {
         if (o.r < 0.62) continue
         const a = o.x - p.x,
           b = o.z - p.z

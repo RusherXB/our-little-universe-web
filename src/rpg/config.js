@@ -51,12 +51,12 @@ export const SKILLS=[
 ]
 
 export const ISLANDS=[
-  ['haven','Haven Isle','Haven',1,1],
-  ['sunlit','Sunlit Archipelago','Sunlit',1,20],
-  ['emberleaf','Emberleaf Wilds','Emberleaf',20,40],
-  ['azure','Azure Reef Atoll','Azure Reef',40,60],
+  ['haven','Haven Heartlands','Haven',1,1],
+  ['sunlit','Sunlit Reach','Sunlit',1,20],
+  ['emberleaf','Emberleaf Valley','Emberleaf',20,40],
+  ['azure','Azure Reef Lagoon','Azure Reef',40,60],
   ['frostveil','Frostveil Highlands','Frostveil',60,80],
-  ['tempest','Tempest Crown','Tempest',80,100]
+  ['tempest','Tempest Headland','Tempest',80,100]
 ].map(([key,name,short,level,maxLevel],id)=>({id,key,name,short,level,maxLevel}))
 
 const itinerary=[
@@ -77,7 +77,7 @@ const itinerary=[
   [5,86,'Skyward Steps','Gale Sanctum'],
   [5,93,'Thunderhead','Crown of Thunder']
 ]
-export const ZONES=[{id:'haven',island:0,name:'Haven Isle',level:1,maxLevel:1,requires:[]}]
+export const ZONES=[{id:'haven',island:0,name:'Haven Heartlands',level:1,maxLevel:1,requires:[]}]
 export const DUNGEONS=[]
 for(const [i,[island,level,name,dungeon]] of itinerary.entries()){
   const index=ZONES.filter(z=>z.island===island).length+1

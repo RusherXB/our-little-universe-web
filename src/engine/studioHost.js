@@ -134,6 +134,7 @@ export function createStudioHost(deps = {}) {
       if (u.sunIntensityMult) u.sunIntensityMult.value = atmosphere.sunIntensity
       if (u.sunWarmth) u.sunWarmth.value = atmosphere.sunWarmth
       if (u.fogDensityMult) u.fogDensityMult.value = atmosphere.fogDensity
+      if (u.dapple) u.dapple.value = atmosphere.dapple
       if (u.auroraBoost) u.auroraBoost.value = atmosphere.auroraBoost
       if (u.skyTint && u.skyTintMix) {
         if (atmosphere.skyTint) {
@@ -154,6 +155,7 @@ export function createStudioHost(deps = {}) {
 
     const film = getFilm()
     if (film?.uniforms) {
+      for(const key of ['motionBlur','depthOfField','vibrance'])if(film.uniforms[key])film.uniforms[key].value=atmosphere[key]
       if (film.uniforms.contactAO) film.uniforms.contactAO.value = atmosphere.contactAO
       if (film.uniforms.sunShafts) film.uniforms.sunShafts.value = atmosphere.sunShafts
       if (film.uniforms.exposure) film.uniforms.exposure.value = atmosphere.exposure

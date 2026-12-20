@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {biome} from './world/continent.js'
 import {ISLANDS,ZONES} from './rpg/config.js'
 import {permitted} from './rpg/travel.js'
 import {discoveryPercent,isAccessible} from './rpg/discovery.js'
@@ -39,13 +40,15 @@ export function clouds(group,chart,state){
       fragmentShader:`
         varying vec2 st;uniform sampler2D mist;uniform float opacity,light;
         void main(){
-          vec3 fog=mix(vec3(.11,.16,.34),vec3(.86,.91,.98),light);
+          float edge=length(st-.5);
+          vec3 fog=mix(vec3(.11,.16,.34),mix(vec3(.52,.67,.94),vec3(1.,.91,.81),1.-smoothstep(.05,.45,edge)),light);
           gl_FragColor=vec4(fog*(.9+.18*st.y),texture2D(mist,st).a*opacity);
           #include <colorspace_fragment>
         }`
     })
-    const cols=Math.min(8,Math.max(3,Math.round(width/32))),rows=Math.min(10,Math.max(4,Math.round((depth*2)/36)))
+    const cols=Math.min(17,Math.max(3,Math.round(width/35))),rows=Math.min(21,Math.max(4,Math.round((depth*2)/39)))
     const count=cols*rows
+    let placed=0
     const stepX=width/cols,stepZ=(depth*2)/rows
     const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,count)
     for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
@@ -53,10 +56,13 @@ export function clouds(group,chart,state){
       const u=(col+.5)/cols,v=(r+.5)/rows
       const px=left+u*width+Math.sin(i*2.17+z*.05)*Math.min(12,stepX*.28)
       const pz=z-depth+v*depth*2+Math.cos(i*1.83+left*.05)*Math.min(12,stepZ*.28)
-      const y=Math.max(0,chart.height(px,pz))+5+6*Math.sin(i*2.7)**2
+      const level=chart.height(px,pz)
+      if(level< -3.4)continue
+      const y=Math.max(0,level)+6+10*Math.sin(i*2.7)**2
       const sx=Math.max(48,stepX*2.15+(i%4)*6),sy=Math.max(42,stepZ*2.0+(i%3)*6)
-      mesh.setMatrixAt(i,new T.Matrix4().makeScale(sx,sy,1).setPosition(px,y,pz))
+      mesh.setMatrixAt(placed++,new T.Matrix4().makeScale(sx,sy,1).setPosition(px,y,pz))
     }
+    mesh.count=placed
     group.add(mesh)
     banks.push({bank:chart.clouds[banks.length],mesh,zone:ZONES.find(v=>v.id===id),opacity:1})
   }
@@ -66,7 +72,7 @@ export function clouds(group,chart,state){
       b.bank.alpha=b.opacity
       b.mesh.visible=b.opacity>.02
       const u=b.mesh.material.uniforms
-      u.opacity.value=b.opacity*.88
+      u.opacity.value=b.opacity*.76
       u.light.value=day
       u.time.value=t
     }
@@ -76,7 +82,7 @@ const atlas=new Map()
 function illustration(chart){
   if(atlas.has(chart.id))return atlas.get(chart.id)
   const n=chart.parts?1040:440,c=canvas(n),g=c.getContext('2d')
-  if(!chart.bed){
+  if(!chart.bed&&!chart.parts){
     const gradient=g.createRadialGradient(220,220,0,220,220,208)
     gradient.addColorStop(0,'#4a6776');gradient.addColorStop(1,'#1d3444')
     g.fillStyle=gradient;g.fillRect(0,0,n,n)
@@ -88,13 +94,18 @@ function illustration(chart){
     atlas.set(chart.id,c)
     return c
   }
-  const {data,width}=chart.bed,offset=(width-1)/2
+  const {data,width}=chart.bed??{},offset=(width-1)/2
   function height(x,z){
+    if(chart.parts)return chart.height(x,z)
     x=T.MathUtils.clamp(x+offset,0,width-1.001);z=T.MathUtils.clamp(z+offset,0,width-1.001)
     const i=Math.floor(z)*width+Math.floor(x),a=x%1,b=z%1
     return (data[i]*(1-a)+data[i+1]*a)*(1-b)+(data[i+width]*(1-a)+data[i+width+1]*a)*b
   }
   const img=g.createImageData(n,n),px=img.data
+  const colors=[[96,178,107],[184,192,95],[218,148,82],[98,194,153],[201,224,233],[106,147,168]]
+  // Feather the painted boundaries while retaining exact discovery cells.
+  // Sample the same regional classifier used for placement and the survey.
+  const blend=[[-1,0],[1,0],[0,-1],[0,1],[-.4,-.4],[.4,.4],[-.4,.4],[.4,-.4]]
   for(let y=0;y<n;y++){
     const v=unproject(y/n,chart.half)
     for(let x=0;x<n;x++){
@@ -110,6 +121,17 @@ function illustration(chart){
       else if(h>9){r=0x76;gr=0x95;b=0x66}
       else if(h>4){r=0x83;gr=0xac;b=0x76}
       else{r=0xa0;gr=0xc8;b=0x86}
+      if(h>1&&chart.parts){
+        const x0=u+19*Math.sin(v*.029)+6*Math.cos(v*.074)
+        const z0=v+18*Math.sin(u*.021)+9*Math.cos(u*.073)
+        r=gr=b=0
+        for(const [dx,dz] of blend){
+          const ink=colors[biome(x0+dx*72,z0+dz*72)]
+          r+=ink[0];gr+=ink[1];b+=ink[2]
+        }
+        const relief=(1-Math.min(.28,h*.008))/blend.length
+        r*=relief;gr*=relief;b*=relief
+      }
       if(chart.parts&&h>=-0.45&&h<0.12){r=Math.min(255,r+38);gr=Math.min(255,gr+30);b=Math.min(255,b+22)}
       const k=shade>.1?[-0.15,9,44,59]:shade<-.15?[0.15,254,242,197]:[-0.06,7,44,53]
       const a=Math.abs(k[0])
@@ -123,6 +145,13 @@ function illustration(chart){
   g.putImageData(img,0,0)
   g.lineCap='round'
   g.lineJoin='round'
+  for(const line of chart.roads??[]){
+    g.strokeStyle='#edcc88'
+    g.lineWidth=1.35
+    g.beginPath()
+    for(const p of line)g.lineTo(n*project(p.x,chart.half),n*project(p.z,chart.half))
+    g.stroke()
+  }
   for(const b of chart.bridges||[]){
     const ax=n*project(b.ax,chart.half),az=n*project(b.az,chart.half)
     const bx=n*project(b.bx,chart.half),bz=n*project(b.bz,chart.half)
@@ -156,11 +185,22 @@ export function mapView(root,state,chart,aerial,close,settings){
   box.onchange=()=>settings.teleport=box.checked
   const c=root.querySelector('canvas')
   c.frame=mapFocus(chart)
-  let target=c.frame
+  let target={...c.frame}
+  c.onwheel=e=>{
+    e.preventDefault()
+    target.half=T.MathUtils.clamp(target.half*Math.exp(e.deltaY*.001),48,chart.half)
+  }
+  c.onpointermove=e=>{
+    if(e.buttons!==2)return
+    const k=target.half*2/c.clientWidth
+    target.x=T.MathUtils.clamp(target.x-e.movementX*k,-chart.half,chart.half)
+    target.z=T.MathUtils.clamp(target.z-e.movementY*k,-chart.half,chart.half)
+  }
+  c.oncontextmenu=e=>e.preventDefault()
   c.pan=dt=>{
     for(const k of ['x','z','half'])c.frame[k]=T.MathUtils.damp(c.frame[k],target[k],7,dt)
   }
-  if(chart.parts)for(const i of [{id:-1,short:'All Islands'},...ISLANDS]){
+  if(chart.parts)for(const i of [{id:-1,short:'Continent & Sea'},...ISLANDS]){
     const b=document.createElement('button')
     const access=i.id<0||isAccessible(state,i.id,chart.parts[i.id].zones[0].id)
     const sub=i.id<0?'World Map':i.id?'Lv '+i.level+'–'+i.maxLevel:'Sanctuary'
@@ -306,7 +346,7 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
         drawPuff(g,x,y,pr*1.12,pr*.94,col[0],col[1],col[2])
       }
     }
-    drawLockBadge(g,u,v,zone.level,big,night,worldOut,farOut)
+    if(!farOut||bank.left===chart.clouds.find(c=>c.zone.island===zone.island)?.left)drawLockBadge(g,u,v,zone.level,big,night,worldOut,farOut)
   }
   g.globalAlpha=1
   g.lineJoin='round'
@@ -316,6 +356,7 @@ export function plot(c,chart,state,p,yaw,t,aerial=false,day){
   g.strokeStyle='#132e39'
   g.lineWidth=big?(worldOut?4:6):3
   for(const pin of chart.pins){
+    if(farOut&&pin.icon!=='✦'&&!pin.color)continue
     if(chart.parts&&!permitted(state,chart,pin.x,pin.z))continue
     if(chart.parts&&!big&&pin.icon!=='✧'&&pin.icon!=='⚑'&&pin.icon!=='⛵')continue
     const x=X(pin.x),y=Y(pin.z)

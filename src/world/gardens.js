@@ -1,3 +1,4 @@
+import {noise} from '../mineral.js'
 import { surface } from '../surfaces.js'
 import * as T from 'three'
 import { createFoliageMaterials, loadQuaterniusFoliage } from '../foliage.js'
@@ -61,7 +62,7 @@ export function shore(scene, height, radius, trail, palette={}, steps=384) {
 
 // A five-blade tuft or a small six-petal wildflower. Per-tip bend includes
 // all nearby actors, while roots stay fixed even on steeper shoulders.
-function gardenMesh(scene, sky, points, bloom, palette) {
+export function gardenMesh(scene, sky, points, bloom, palette) {
   if(!points.length) return
   const positions=[], colors=[], indices=[], normals=[]
   const vertex=(x,y,z,c)=>{
@@ -117,7 +118,7 @@ function gardenMesh(scene, sky, points, bloom, palette) {
     transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));
     transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));
     float edge=pow(max(dot(normalize(anchor-cameraPosition),solar),0.),4.);
-    leafLight=vec2(flex,edge*(.91+.09*sin(phase*2.1)));
+    leafLight=vec2(flex,edge*(1.14+.12*sin(phase*2.1)));
     transformed.xz+=vec2(.83,.25)*flex*flex*1.65;`)
     s.fragmentShader='varying vec2 leafLight; uniform float sunGain,day;\n'+s.fragmentShader
       .replace('#include <opaque_fragment>',`
@@ -141,6 +142,51 @@ function gardenMesh(scene, sky, points, bloom, palette) {
   }
   scene.add(mesh)
   return mesh
+}
+
+// Compact contiguous runs of 32 m meadow parcels on movement only.
+export function groundCover(scene,sky,points,bloom,palette){
+  const parcels=new Map()
+  for(const p of points){
+    const x=floor(p[0]/32),z=floor(p[2]/32),k=x*8192+z
+    if(!parcels.has(k))parcels.set(k,{x:x*32+16,z:z*32+16,items:[]})
+    parcels.get(k).items.push(p)
+  }
+  const sorted=[]
+  for(const parcel of parcels.values()){
+    parcel.start=sorted.length
+    parcel.count=parcel.items.length
+    for(const p of parcel.items)sorted.push(p)
+    delete parcel.items
+  }
+  const mesh=gardenMesh(scene,sky,sorted,bloom,palette)
+  if(!mesh)return ()=>{}
+  mesh.frustumCulled=false
+  const buffers=[mesh.instanceMatrix,mesh.instanceColor].filter(Boolean).map(attr=>({attr,all:attr.array.slice()}))
+  let x=Infinity,z=Infinity,last=-1
+  return focus=>{
+    if(!focus)return
+    const density=bloom?1:scene.userData.contacts.quality.density
+    if(last===density&&(focus.x-x)**2+(focus.z-z)**2<81)return
+    x=focus.x;z=focus.z;last=density
+    let n=0
+    for(const p of parcels.values()){
+      const d=(p.x-x)**2+(p.z-z)**2
+      if(d>128**2)continue
+      const count=floor(p.count*density*(d<65**2?1:d<91**2?.52:.19))
+      for(const {attr,all} of buffers){
+        const k=attr.itemSize
+        attr.array.set(all.subarray(p.start*k,(p.start+count)*k),n*k)
+      }
+      n+=count
+    }
+    mesh.count=n
+    for(const {attr} of buffers)if(n){
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(0,n*attr.itemSize)
+      attr.needsUpdate=true
+    }
+  }
 }
 
 export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=56000,seed=34}) {
@@ -167,25 +213,28 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
       for(let i=-p.d/2;i<p.d/2;i+=.53)plant(p.x+s*(p.w/2+.65),p.z+i,4)
     }
   }
-  const mesh=gardenMesh(scene,sky,grass,false,palette)
-  gardenMesh(scene,sky,flowers,true,palette)
-  let lastDensity=-1
-  return ()=>{
-    if(!mesh)return
-    const density=scene.userData.contacts.quality.density
-    if(density===lastDensity)return
-    lastDensity=density
-    mesh.count=floor(grass.length*density)
-  }
+  const stems=groundCover(scene,sky,grass,false,palette)
+  const petals=groundCover(scene,sky,flowers,true,palette)
+  return focus=>{stems(focus);petals(focus)}
 }
 
-const tints={birch:0xffeeab,broadleaf:0xc2eab1,sakura:0xffcedf,pine:0x8ac476,maple:0xffcca9}
+const tints={birch:0xffd26f,broadleaf:0x98e795,sakura:0xff94b9,pine:0x65c69b,maple:0xff744a}
 export function woodland(scene,sky,obstacles,state,{
   height, trail, radius, pads, seed=12, heroes=[], prefix='haven', species=()=> 'broadleaf',
   density=1, tint=tints, treeSize=1, exclude=()=>false
 }) {
-  const trees=[], shrubs=[], rocks=new RockBatch(),rand=seeded(seed)
+  const stones=[],trees=[], shrubs=[], rocks=new RockBatch(),rand=seeded(seed)
+  // Minimum-distance rejection across neighbouring spatial buckets.
+  const occupied=new Map(),key=(x,z)=>Math.floor(x/6)*8192+Math.floor(z/6)
   const place=(x,z,h,kind)=>{
+    if(!gentle(x,z)||trail(x,z)<5.75||exclude(x,z))return
+    const bucket=key(x,z)
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const list=occupied.get(bucket+i*8192+j)
+      if(list?.some(t=>(x-t.x)**2+(z-t.z)**2<30))return
+    }
+    if(!occupied.has(bucket))occupied.set(bucket,[])
+    occupied.get(bucket).push({x,z})
     const id=prefix+'-'+trees.length
     const y=height(x,z)-.085
     const felled=state.felled.includes(id)
@@ -195,26 +244,29 @@ export function woodland(scene,sky,obstacles,state,{
       yaw:rand()*6.28,tiltX:.062*rand()-.031,tiltZ:.06*rand()-.03,
       color:new T.Color(tint[kind]??tints[kind]).multiplyScalar(.82+.3*rand())})
   }
-  for(const tree of heroes)place(...tree)
+  const gentle=(x,z)=>Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5))<.48
+  for(const tree of heroes)if(trail(tree[0],tree[1])>5.75&&height(tree[0],tree[1])>.55&&clear(pads,tree[0],tree[1],.3))place(...tree)
   const side=()=>radius*(rand()*2-1)
   const open=(x,z,r)=>clear(pads,x,z,r)&&trail(x,z)>r&&!exclude(x,z)&&
     !obstacles.some(o=>o.r && (x-o.x)**2+(z-o.z)**2<(r+o.r)**2)
   for(let i=0;i<Math.min(3400,radius*radius*density*.16);i++){
     const x=side(),z=side(),y=height(x,z)
-    if(y<.92||!open(x,z,3.05))continue
+    const soil=noise(x*.025+seed,z*.024)+.25*noise(x*.07,z*.07)
+    if(y<.92||soil<-.16||!gentle(x,z)||!open(x,z,4.75))continue
     const kind=species(x,z,rand())
     if(kind)place(x,z,(4.2+4.1*rand())*treeSize,kind)
   }
   for(let i=0;i<Math.min(4800,radius*radius*.11);i++){
     const x=side(),z=side(),y=height(x,z),r=.43+rand()*.65
-    if(y<.67||!open(x,z,r+.6))continue
+    if(y<.67||!gentle(x,z)||!open(x,z,r+1.83))continue
     shrubs.push({x,y:y-.1,z,r,variant:floor(rand()*4),heightRatio:.76+rand()*.26,
       yaw:rand()*6.28,tiltX:0,tiltZ:0,color:new T.Color(0xd8e6c8)})
   }
   for(let i=0;i<Math.min(7200,radius*radius*.18);i++) {
     const x=side(),z=side(),y=height(x,z)
-    if(y < -2.9 || !open(x,z,.68))continue
+    if(y < -2.9 || trail(x,z)<5.75 || !open(x,z,2.9))continue
     const r=rand()**2*(y<.6&&y>-.43?.96:.53)+.075,h=r*(.4+.53*rand())
+    stones.push({x,y,z,r})
     rocks.stone(x,y-.06,z,r,h)
     if(r>.44&&h>.36)obstacles.push({x,z,r:r*.86,top:y+h,ledge:true})
   }
@@ -288,5 +340,5 @@ export function woodland(scene,sky,obstacles,state,{
     if(n)leaves.instanceColor.needsUpdate=leaves.instanceMatrix.needsUpdate=true
     cull?.(focus,dirty)
   }
-  return {trees,chop,update,ready}
+  return {trees,stones,chop,update,ready}
 }

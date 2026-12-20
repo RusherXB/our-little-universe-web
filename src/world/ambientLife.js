@@ -217,7 +217,7 @@ function gatherBuoys(chart) {
 
   for (const [ia, ib] of channels) {
     if (buoys.length >= 48) break
-    const pa = origins[ia], pb = origins[ib]
+    const pa = Array.isArray(ia)?ia:origins[ia], pb = Array.isArray(ib)?ib:origins[ib]
     if (!pa || !pb) continue
     const dx = pb[0] - pa[0], dz = pb[1] - pa[1]
     const dist = hypot(dx, dz)
@@ -396,8 +396,10 @@ function gatherLeapSites(chart) {
       }
       if (best) break
     }
-    const sx = best ? best.x : origins[id][0] + (ISLAND_HALF[id] ?? 155) + 22
-    const sz = best ? best.z : origins[id][1]
+    const dock=chart?.docks?.[id]
+    if(!best&&!dock)continue
+    const sx = best ? best.x : dock.bx + 8*dock.dz
+    const sz = best ? best.z : dock.bz - 8*dock.dx
     sites.push({
       x: sx, z: sz,
       heading: (best?.a ?? 0) + PI * 0.5,
@@ -706,7 +708,12 @@ export function createAmbientLife(scene, sky, chart, state) {
           vec2 field=fract(seed.xy+vec2(.008,.004)*uTime-uFocus.xz/26.)-.5;
           p=uFocus+vec3(field.x*26.,.42+fract(31.*seed.y)*4.+.25*sin(a),field.y*26.);
           float edge=1.-smoothstep(.28,.48,length(field));
-          ink=vec4(1.,.87,.49,uDay*.46*edge);
+          ink=vec4(1.6,1.19,.51,uDay*.66*edge);
+          if(seed.y>.84&&biome!=4.){
+            p.x+=.8*sin(a);p.z+=.46*cos(a);
+            p.y=uFocus.y+5.7-5.6*age;
+            ink=vec4(1.35,.72,.11,uDay*.81*edge);
+          }
           if(biome==4.){
             float fall=fract(seed.y*21.+uTime*.13);
             p.y=uFocus.y+7.-fall*7.5;
@@ -716,7 +723,7 @@ export function createAmbientLife(scene, sky, chart, state) {
         }
         vec4 q=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*q;
-        gl_PointSize=clamp(mix(biome==4.?66.:28.,125.,seed.z)/max(1.,-q.z),1.,20.);
+        gl_PointSize=clamp(mix(biome==4.?66.:seed.y>.84?65.:32.,125.,seed.z)/max(1.,-q.z),1.,20.);
         ink.a*=sin(age*3.14159)*smoothstep(.75,2.,-q.z);
       }`,
     fragmentShader:`

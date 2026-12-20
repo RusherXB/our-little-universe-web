@@ -1,3 +1,5 @@
+import {cascade,spray,splashRings} from '../waterscape.js'
+import {havenRoad} from './routes.js'
 import * as T from 'three'
 import { gradePad } from '../island.js'
 import { cottage } from '../landmarks.js'
@@ -22,6 +24,11 @@ export const HOME_PLOTS=[
 ]
 export const HAVEN_PADS=[
   ...HOME_PLOTS,
+  {x:22,z:-25,w:9,d:9,y:2.68},
+  {x:15,z:-36,w:9,d:9,y:2.73},
+  {x:-18,z:-48,w:1.4,d:1.4,y:2.91},
+  {x:18,z:-56,w:1.4,d:1.4,y:2.4},
+  {x:-16,z:18,w:3.6,d:3.6,y:2.1},
   OVERLOOK,
   {...gate,z:-84,w:11,d:9,y:1.25},
   {...training,w:15,d:14,y:2.1},
@@ -29,12 +36,6 @@ export const HAVEN_PADS=[
   {x:4,z:1,w:5.5,d:5.4,y:1.56},
   {x:-46,z:-42,w:11,d:10,y:4.2}
 ]
-
-const segment=(x,z,ax,az,bx,bz)=>{
-  const dx=bx-ax,dz=bz-az
-  const u=T.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1)
-  return hypot(x-ax-u*dx,z-az-u*dz)
-}
 
 export function havenHeight(x,z){
   if(abs(x)>166||abs(z)>166)return -24
@@ -54,37 +55,20 @@ export function havenHeight(x,z){
   const channel=smootherstep(-x,12,19)*(1-smootherstep(-x,92,106))
   y=lerp(y,-.86,channel*(1-smootherstep(creek,.55,5.9)))
   y=lerp(y,-1.72+.72*pool*pool,1-smootherstep(pool,.6,1.3))
-  for(const p of HAVEN_PADS)y=gradePad(y,x,z,p.x,p.z,0,1,p.w/2,p.d/2,p.y,6.4)
+  for(const p of HAVEN_PADS){
+    if(abs(x-p.x)<=p.w/2&&abs(z-p.z)<=p.d/2)return p.y
+    y=gradePad(y,x,z,p.x,p.z,0,1,p.w/2,p.d/2,p.y,4.2)
+  }
   return Math.max(-24,y)
 }
 
-const TRAIL_LINKS=[
-  [gate.x,gate.z,-2,-46],
-  [-2,-46,6,-9],
-  [6,-9,4,1],
-  [4,1,26,6],
-  [26,6,52,-26],
-  [52,-26,18,-56],
-  [18,-56,gate.x,gate.z],
-  [26,6,46,36],
-  [46,36,6,54],
-  [6,54,-46,24],
-  [-46,24,-12,10],
-  [-12,10,4,1],
-  [-2,-46,-46,-42]
-]
-
-export function havenTrail(x,z){
-  let d=99
-  for(const [ax,az,bx,bz] of TRAIL_LINKS)d=min(d,segment(x,z,ax,az,bx,bz))
-  return min(d,hypot(x-4,z-1)*.51)
-}
-
+export const havenTrail=havenRoad
 const sheep=[
   [-5,7],[-8,5],[11,-5],[21,15],[-21,-13],[-27,-16],[9,21],
   [36,-14],[40,22],[-34,36],[-22,-32],[18,40]
 ]
 const heroes=[
+  [-21,27,8.1,'sakura'],[14,-18,7.4,'sakura'],[23,28,8.6,'sakura'],[15,19,7.2,'sakura'],[-34,-22,7.6,'sakura'],
   [-3.9,3.5,5.4,'sakura'],[8.8,3.9,7.3,'broadleaf'],[11,-11,7.6,'sakura'],
   [1.5,-14,7.5,'birch'],[-16,1.8,6.4,'birch'],[-5.8,-15,7.7,'broadleaf'],
   [-14,-12,6,'sakura'],[-14,-14,8.8,'pine'],[4.5,10,6,'broadleaf'],
@@ -93,7 +77,7 @@ const heroes=[
   [-55,-38,8.5,'pine']
 ]
 
-function welcome(scene,obstacles) {
+function welcome(scene,obstacles,havenHeight) {
   const panes=modelKit(), tex=radialTexture()
   const lamps=scene.userData.contacts.lamps
   const at=(x,z,r,h)=>obstacles.push({x,z,r,top:havenHeight(x,z)+h})
@@ -116,6 +100,10 @@ function welcome(scene,obstacles) {
   const wisp=glow(tex,0x59edff,2.9,3)
   wisp.position.y=1.61
   beacon.add(wisp)
+  place('coastal_bakery',22,-25,-.28,.88)
+  at(22,-25,3.45,6)
+  place('orchard_barn',15,-36,.13,.89)
+  at(15,-36,3.68,6)
   const fire=place('campfire_hearth',4,1)
   at(4,1,.88,1.62)
   const heart=glow(tex,0xff762a,2.6,2.1,.86)
@@ -156,7 +144,7 @@ function welcome(scene,obstacles) {
   const lanternSpots=[
     [4-1.9,-.93],[4+1.9,-.93],
     [ovx-7.4,ovz+1],[ovx+7.4,ovz+5],
-    [-42.2,-44.2],[-18,-48],[18,-56],[20,6]
+    [-42.2,-44.2],[-18,-48],[18,-56],[22,7]
   ]
   const lanternMats=[]
   const lanternPose=new T.Object3D()
@@ -182,7 +170,7 @@ function welcome(scene,obstacles) {
   }
 }
 
-function residents(scene,obstacles){
+function residents(scene,obstacles,havenHeight){
   const pasture=createSheep(scene,havenHeight,obstacles,sheep.map(([x,z],i)=>({
     x,z,y:havenHeight(x,z),phase:i*2.71,size:i%3===1?.67:.96
   })))
@@ -240,20 +228,23 @@ function residents(scene,obstacles){
 }
 
 export function createHaven(scene,sky,obstacles,state){
-  const height=havenHeight,trail=havenTrail
+  const height=scene.userData.ground??havenHeight,trail=scene.userData.trail??havenTrail
   const layout={height,trail,radius:102,pads:HAVEN_PADS}
-  shore(scene,height,176,trail,{},384)
-  const hearth=welcome(scene,obstacles)
+  if(!scene.userData.ground)shore(scene,height,176,trail,{},384)
+  const falls=cascade(scene,{x:-81,z:brookZ(-81),endX:-70,endZ:brookZ(-70),width:3.4,top:5.1,bottom:0},height,sky.uniforms)
+  spray(scene,falls,sky.uniforms)
+  splashRings(scene,falls,sky.uniforms)
+  const hearth=welcome(scene,obstacles,height)
   const garden=meadow(scene,sky,{...layout,count:74000})
   const forest=woodland(scene,sky,obstacles,state,{
     ...layout,heroes,density:.58,
-    exclude:(x,z)=>(abs(x)<15&&z<15&&z>-14)||sheep.some(([a,b])=>(x-a)**2+(z-b)**2<5)||
+    exclude:(x,z)=>(x< -66&&x> -85&&abs(z-brookZ(x))<6)||(abs(x)<15&&z<15&&z>-14)||sheep.some(([a,b])=>(x-a)**2+(z-b)**2<5)||
       hypot(x-OVERLOOK.x,z-OVERLOOK.z)<11.5
   })
-  const animals=residents(scene,obstacles)
-  return {height,trees:forest.trees,chop:forest.chop,ready:forest.ready,
+  const animals=residents(scene,obstacles,height)
+  return {height,stones:forest.stones,trees:forest.trees,chop:forest.chop,ready:forest.ready,
     update(t,dt,day,focus){
-      garden()
+      garden(focus)
       forest.update(t,dt,focus)
       animals(t,day,focus)
       hearth(t,day,focus)

@@ -1,3 +1,8 @@
+import {indexWorld,nearby} from './world/proximity.js'
+import {auditGrounding} from './world/audit.js'
+import {streamTerrain} from './world/stream.js'
+import {frontier} from './world/frontier.js'
+import {addMaterial} from './rpg/progression.js'
 import {berth,canBoard,navigable,landing,steer} from './world/sailing.js'
 import {prop} from './world/gardens.js'
 import {ripplePool} from './effects.js'
@@ -18,7 +23,6 @@ import {createMotor,createView} from './motion.js'
 import {createCtrlTap} from './look.js'
 import {loadMender} from './rpg/hero.js'
 import {createCombat,practice} from './rpg/combat.js'
-import {bathymetry} from './water.js'
 import {adventureChart} from './world/charts.js'
 import {createAdventure} from './world/adventure.js'
 import {createHaven,havenHeight,HOME_PLOTS,OVERLOOK,gate,waystone,training} from './world/haven.js'
@@ -39,7 +43,7 @@ const canvas=document.querySelector('#world'),root=document.querySelector('#ui')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.4,5200)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.4,6800)
 const sky=createSky(scene,renderer,camera,havenHeight,[])
 const contacts=scene.userData.contacts
 const lampPool=createLampPool(scene)
@@ -127,6 +131,10 @@ async function toggleStudio(){
   }
 }
 
+try{
+  const saved=JSON.parse(localStorage.getItem('olu.fx'))
+  if(saved)studioHost.applyAtmosphere(saved,{recordUndo:false})
+}catch{}
 function resize(){
   contacts.quality=qualityFor(settings.quality)
   film.enabled=settings.quality!=='performance'
@@ -222,7 +230,7 @@ function buildSeaStacks(parent,obstacles){
       {dx:Math.cos(ang-1.1)*3.4,dz:Math.sin(ang-1.1)*3.4,yaw:ang+2.25,rx:.03,rz:-.05,sx:.44,sy:.42+.05*(i%3),sz:.78,y:-2.6}
     ]
     for(const v of variants){
-      pose.position.set(st.x+v.dx,v.y,st.z+v.dz)
+      pose.position.set(st.x+v.dx,-4.1,st.z+v.dz)
       pose.rotation.set(v.rx,v.yaw,v.rz,'YXZ')
       pose.scale.set(v.sx,v.sy,v.sz)
       pose.updateMatrix()
@@ -231,6 +239,7 @@ function buildSeaStacks(parent,obstacles){
     obstacles.push({x:st.x,z:st.z,r:Math.max(10.5,st.r*1.12),top:Math.max(8,st.h*.65)})
   }
   spawnPropInstances(parent,'sea_arch',archMats,{castShadow:true,receiveShadow:true})
+  return archMats
 }
 const sailing=document.createElement('aside')
 sailing.id='sailing'
@@ -242,8 +251,8 @@ function dockBoats(){
   aboard=callSpot=null
   wakes=ripplePool(land,24,true)
   for(const c of chart.parts){
-    const start=c.point(c.ferries[0])
-    const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,75)
+    const {bx,bz,dx,dz}=chart.docks[c.id]
+    const b={x:bx+3.4*dx,z:bz+3.4*dz,heading:Math.atan2(dx,-dz),speed:0}
     if(b){
       const boat={...b,island:c.id,icon:'⛵',mesh:prop(land,'wooden_rowboat',b.x,0,b.z)}
       boats.push(boat)
@@ -287,7 +296,7 @@ function board(hit){
 function sail(dt,has){
   const b=aboard,turn=has('KeyD')-has('KeyA')
   const ok=steer(b,dt,has('KeyW')-has('KeyS'),turn,has('ShiftLeft')||has('ShiftRight'),
-    (x,z)=>navigable(chart,state,world.obstacles,x,z))
+    (x,z)=>navigable(chart,state,world.obstacles,x,z),chart.height(b.x,b.z)<-6)
   if(!ok&&t>barrier){
     const dir=has('KeyS')?-3:3
     const zone=chart.blocked(state,b.x+dir*Math.sin(b.heading),b.z-dir*Math.cos(b.heading))
@@ -335,7 +344,7 @@ function boatFrame(){
   }
 }
 function loadIsland(id=0,rebuild=false){
-  if(!land||rebuild&&(state.felled.length||world.trees.some(tree=>tree.source?.felled||tree.felled)))buildWorld()
+  if(!land||rebuild&&(world.cargo.some(c=>!c.chest.visible!==state.salvaged.includes(c.id))||state.felled.length||world.trees.some(tree=>tree.source?.felled||tree.felled)))buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
   motor.setFlyMode(settings.fly)
@@ -355,13 +364,18 @@ function buildWorld(){
   scene.add(land)
   const obstacles=[],trees=[],parts=[havenChart(),...[1,2,3,4,5].map(adventureChart)].map(place)
   chart=layout(parts)
-  buildSeaStacks(land,obstacles)
+  const terrain=streamTerrain(land,chart)
+  const wild=frontier(land,sky,chart,obstacles,state)
+  for(const tree of wild.trees)trees.push({...tree,source:tree,grove:wild})
+  const arches=buildSeaStacks(land,obstacles),rocks=[]
   const foes=practice(land,training,obstacles)
   sky.uniforms.icePool.value.set(0,0)
   for(const c of parts){
     const group=new T.Group(),far=new T.Group(),local=[],lamps=[]
     const {originX:x,originZ:z}=c
     group.position.set(x,0,z)
+    group.userData.ground=(u,v)=>chart.height(u+x,v+z)
+    group.userData.trail=(u,v)=>chart.trail(u+x,v+z)
     far.position.copy(group.position)
     land.add(group,far)
     group.userData.contacts={...contacts,lamps,get quality(){return contacts.quality},
@@ -370,6 +384,7 @@ function buildWorld(){
     const localSky={...sky,uniforms:{...sky.uniforms,biome:{value:c.id},icePool:localIcePool}}
     const grove=c.id?createAdventure(group,localSky,local,state,c):createHaven(group,localSky,local,state)
     if(c.id===4)sky.uniforms.icePool.value.set(localIcePool.value.x+x,localIcePool.value.y+z)
+    for(const r of grove.stones)rocks.push(c.point(r))
     c.ready=grove.ready
     c.walk=grove.surface||c.height
     for(const m of [...group.children])if(['Herb banks and shoals','Continental shelf','ferry','waystone','lighthouse','obelisk'].includes(m.name))far.add(m)
@@ -396,14 +411,19 @@ function buildWorld(){
     const focus=new T.Vector3()
     c.tick=(time,dt,day,p)=>{
       const d=c.distance(p.x,p.z)
-      far.visible=d<780
+      far.visible=d<2200
       group.visible=d<210
       if(!group.visible)return
       grove.update(time,dt,day,focus.copy(p).sub(group.position))
       for(const update of c.updates)update(time)
     }
   }
-  world={ready:Promise.all(parts.map(c=>c.ready)),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+  indexWorld(obstacles)
+  indexWorld(trees)
+  terrain.plant(trees,sky)
+  world={terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches}),cargo:wild.cargo,ready:Promise.all([wild.ready,...parts.map(c=>c.ready)]),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+
+    wild.update(time,dt,p)
     for(const c of parts)c.tick(time,dt,day,p)
   }}
   dockBoats()
@@ -422,8 +442,7 @@ function buildWorld(){
   sound.setSites(chart.sites)
   const bed=sky.sea.material.uniforms.bed
   bed.value.dispose()
-  bed.value=bathymetry(chart.height,chart.half)
-  chart.bed=bed.value.image
+  bed.value=terrain.bed
   scene.userData.envVersion=(scene.userData.envVersion||0)+1
   film.refreshLights?.()
   studioHost.ensurePlacementGroup()
@@ -467,15 +486,29 @@ async function enter(){
     const make=await monsterAssets
     if(mode!=='dungeon'||selected!==run.dungeon)return
     passage()
-    release()
-    returnView={view,motor}
-    room=createRoom(run,make,{
+    const chamber=createRoom(run,make,{
       state,hero,combat,ui,sound,camera,quality:contacts.quality,
       changed(levelled){
         if(levelled){dress();hero.play('Victory_LevelUp')}
         persist()
       }
     })
+    // Warm the chamber before exposing it to movement or immediate
+    // exit. Never dispose a scene while Three is polling its programs.
+    try{
+      await renderer.compileAsync(chamber.scene,camera)
+    }catch(error){
+      disposeObject(chamber.scene)
+      throw error
+    }
+    if(mode!=='dungeon'||selected!==run.dungeon){
+      disposeObject(chamber.scene)
+      return
+    }
+    release()
+    returnView={view,motor}
+    room=chamber
+    hero.reset(0,0)
     state.entrance=run.origin
     persist()
     motor=room.motor
@@ -522,7 +555,7 @@ function show(next){
   if(next!=='play')document.exitPointerLock?.()
   cursor=next!=='play'
   sound.setPaused(next==='pause')
-  ui.show(mode,state,{...settings,dungeon:selected,channels:sound.getChannels(),saved:!!readGame(),fromTitle:!started})
+  ui.show(mode,state,{...settings,fx:studioHost.getAtmosphere(),dungeon:selected,channels:sound.getChannels(),saved:!!readGame(),fromTitle:!started})
   if(!sailing.isConnected)root.append(sailing)
   const slot=root.querySelector('#turntable')
   if(slot)attachPreview(slot)
@@ -575,6 +608,10 @@ function emit(action,value){
     case 'change':dress();persist();break
     case 'pause':case 'play':case 'gear':show(action==='play'&&!started?'title':action);break
     case 'fullscreen':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});break
+    case 'fx':
+      studioHost.applyAtmosphere(value,{recordUndo:false})
+      localStorage.setItem('olu.fx',JSON.stringify(Object.fromEntries(['motionBlur','depthOfField','dapple','vibrance','contactAO','sunShafts'].map(k=>[k,studioHost.getAtmosphere()[k]]))))
+      break
     case 'quality':settings.quality=value;localStorage.setItem('olu.quality',value);resize();break
     case 'audio':sound.setChannel(...value);break
     case 'defaults':sound.resetChannels();show('pause');break
@@ -599,6 +636,8 @@ function emit(action,value){
 function nearest(){
   if(room)return room.nearest()
   const p=motor.position
+  for(const c of world.cargo)if(c.chest.visible&&c.raft===!!aboard&&Math.hypot(c.x-p.x,c.z-p.z)<(aboard?6.7:3.25))
+    return {target:c,label:'Recover supplies',action:'salvage'}
   if(aboard)return {target:p,action:'board',label:''}
   let best=null,dist=3.3
   function consider(target,label,action){
@@ -611,7 +650,7 @@ function nearest(){
     if(isAccessible(state,zone.island,ferry.zone))consider(ferry,'Sail to '+zone.name,'sail')
   }
   for(const portal of chart.portals)consider(portal,'Enter Dungeon','portal')
-  for(const tree of world.trees)if(!tree.felled)consider(tree,'Chop','tree')
+  for(const tree of nearby(world.trees,p.x,p.z))if(!tree.source.felled&&Math.abs(tree.x-p.x)<dist&&Math.abs(tree.z-p.z)<dist)consider(tree,'Chop','tree')
   if(best&& (best.action!=='sail'||dist<2.2))return best
   for(const b of boats)if(canBoard(p,b)&&navigable(chart,state,world.obstacles,b.x,b.z))
     return {target:b,label:'Board boat',action:'board'}
@@ -629,6 +668,15 @@ function interact(){
   if(room){
     if(hit.action==='exit')exitRoom()
     else room.interact(hit.action)
+    return
+  }
+  if(hit.action==='salvage'){
+    hit.target.chest.visible=false
+    state.salvaged.push(hit.target.id)
+    addMaterial(state,'wood_log',3)
+    ui.feed('+3 Wood logs')
+    sound.collect(2)
+    persist()
     return
   }
   if(['board','call'].includes(hit.action))return board(hit)
@@ -747,17 +795,19 @@ function tickFrame({dt}){
     }
   }
   contacts.begin(p)
+  contacts.lampCenter=p
   if(started){
     contacts.dry.add(p.x,p.y,p.z)
     if(p.y<0)contacts.wet.add(p.x,0,p.z,.25+motor.speed*.08)
   }
   if(room){day=.42;lampPool.clear()}
   else{
-    const near=chart.closest(p.x,p.z)
+    const near=chart.parts[chart.cell(p.x,p.z)?.zone.island]??chart.closest(p.x,p.z)
     sky.uniforms.biome.value=near.id
-    sky.uniforms.influence.value=1-T.MathUtils.smoothstep(near.distance(p.x,p.z),0,24)
+    sky.uniforms.influence.value=1-T.MathUtils.smoothstep(near.distance(p.x,p.z),0,315)
     const activePhase=studioTimeOfDay!==null?((studioTimeOfDay-6)/24+1)%1:phase
-    day=sky.update(t,activePhase,p,top?1:0)
+    const altitude=studioHost.isStudioCameraActive()?T.MathUtils.smoothstep(camera.position.y,160,850):0
+    day=sky.update(t,activePhase,p,top?1:altitude)
     world.update(t,dt,day,p)
 
     fog(t,dt,day)
@@ -778,7 +828,7 @@ function tickFrame({dt}){
     camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
     camera.lookAt(-1,2,-4)
   }else if(top){
-    camera.fov=35
+    camera.fov=62
     const {x,z,half}=map.frame
     const fit=Math.min(.76,.96*camera.aspect)
     camera.position.set(x,half/fit/Math.tan(camera.fov*Math.PI/360),z+.001)
@@ -794,6 +844,7 @@ function tickFrame({dt}){
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   const space=room?.scene??scene
   if(playing)combat.lens(dt,t,space,studioHost.isStudioCameraActive())
+  if(!room)world.terrain.update(p,camera)
   film.draw(space,camera,day,!!room)
   if(mode==='gear'||mode==='create')showcase(dt)
   if(playing&&!hudHidden){
@@ -807,13 +858,14 @@ function tickFrame({dt}){
   if(map||t-stamp>.055){
     stamp=t
     if(playing||mode==='tools'){
-      const zone=room?.run.dungeon??chart.cell(p.x,p.z)?.zone??{name:'Open Sea'}
+      const zone=room?.run.dungeon??(aboard?{name:'Coastal waters'}:chart.cell(p.x,p.z)?.zone)??{name:'Open Sea'}
       const waypoint=room?room.chart.pins[0]:
         chart.stones.find(s=>!state.discovered.includes(s.zone)&&!state.unlockAllOverride)||
         chart.pins.find(s=>s.zone===zone.id) || chart.ferries.at(-1)
       ui.update({state,position:p,waypoint,region:zone.name+(!zone.id?'':zone.island?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns,boss:room?.battle.boss})
     }
     if(room)room.mapPins()
+    if(mini)mini.frame={x:p.x,z:p.z,half:136}
     if(map||mini)plot(map||mini,room?.chart??chart,state,p,view.yaw,t,top)
   }
 }

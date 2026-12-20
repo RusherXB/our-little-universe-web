@@ -193,7 +193,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
             float through = pow(max(0.,dot(-viewDirF,keyDirF)),4.)*shimmer;
             outgoingLight += sqrt(max(diffuseColor.rgb,0.))*mix(vec3(.58,.85,.32),vec3(1.,.53,.14),uDusk)
               *through*uDay*sunPower*(.064+.26*vCanopyGrad);
-            outgoingLight += sunPower * diffuseColor.rgb * sssTint * (0.55 * backlit + 0.25 * wrapLit) * (0.16 + 0.28 * uDusk * uDay) * ${rimPower.toFixed(3)} * (0.3 + 0.7 * vCanopyGrad) * (0.45 + 0.55 * uDay);
+            outgoingLight += sunPower * diffuseColor.rgb * sssTint * (0.75 * backlit + 0.28 * wrapLit) * (0.16 + 0.28 * uDusk * uDay) * ${rimPower.toFixed(3)} * (0.3 + 0.7 * vCanopyGrad) * (0.45 + 0.55 * uDay);
             #include <opaque_fragment>
           `
           )
@@ -578,6 +578,9 @@ function distantLeaves() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
       #include <normal_fragment_begin>
       normal *= faceDirection;
+    `).replace('#include <alphatest_fragment>', `
+      if(vMapUv.x<0.)diffuseColor.a=1.;
+      #include <alphatest_fragment>
     `)
   }
   return mat
@@ -768,7 +771,7 @@ export async function loadQuaterniusFoliage(
           const transform = source.fallMatrix ?? p.matrix
           const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2
           // Small hysteresis band keeps the LOD from toggling on the boundary.
-          p.close = d2 < (p.close ? 76 : 68) ** 2
+          p.close = d2 < (p.close ? 51 : 44) ** 2
           if (p.close) {
             scenery.setXYZW(close, p.x, p.y, p.z, p.h)
             for (const { mesh, leaf } of near) {
@@ -813,7 +816,7 @@ export async function loadQuaterniusFoliage(
         mesh.castShadow = !part.isFlowers
         mesh.customDepthMaterial = part.mat.userData.depthMaterial
         group.add(mesh)
-        const range = part.isFlowers ? 58 : 101
+        const range = part.isFlowers ? 48 : 70
         bushUpdaters.push((px, pz) => {
           let count = 0
           for (const p of prepared) {

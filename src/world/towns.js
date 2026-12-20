@@ -181,7 +181,7 @@ export function towns(group,sky,obstacles,chart){
       const tower=prop(group,name,x,y,z,a,s)
       const halo=shine(x,y+2.7*s,z,0x99e8ff,4.3*s,'arcane')
       moving.push(t=>{
-        tower.position.y=y+s*(.77+.34*sin(t*1.4+x))
+        tower.position.y=y
         tower.rotation.y=a+t*.37
         halo.position.y=tower.position.y+2.64*s
       })
