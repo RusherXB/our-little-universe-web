@@ -85,6 +85,7 @@ export function creatures(group,id,routes,height,fishPose){
       const dx=a.x-p.x,dz=a.z-p.z,d2=dx*dx+dz*dz
       if(d2>(a.model?.visible?45:40)**2){
         if(a.model)a.model.visible=false
+        if(fishPose)a.airborne=false
         a.last=-1
         continue
       }
@@ -97,7 +98,7 @@ export function creatures(group,id,routes,height,fishPose){
       let moving=1
       if(fishPose)fishPose(a,t,m)
       else if(a.medium==='swim'||a.medium==='air'){
-        const air=a.medium==='air',r=air?1.2:.34
+        const air=a.medium==='air',r=air?1.2:id==='sea_turtle'?.18:.34
         const x=a.x0+r*cos(u),z=a.z0+r*.6*sin(u)
         const bed=height(x,z)
         const y=air?bed+(id==='meadow_butterfly_set'?.96:2.5)+sin(2*u)*.19:

@@ -12,13 +12,17 @@ packs=[
 ('emberleaf_forest','Emberleaf','hollow_moss_log ranger_watchtower tall_shrine_lantern lantern_torii_gate autumn_fern_cluster moss_stepping_stones fairy_ring_mushrooms ancient_tree_shrine','fallen_maple_bench herbalist_drying_stand maple_leaf_pile'),
 ('frostveil_alpine','Frostveil','snow_spruce_lush frost_pine_sapling hotspring_rock_rim aurora_chime_stand snow_sled_camp ice_crystal_cluster cozy_snowman alpine_log_shelter','frozen_pond_reed lantern_ice_arch thermal_towel_rack'),
 ('tempest_ancient','Tempest','tempest_rune_obelisk iron_brazier_beacon storm_banner_standard mossy_ruin_arch broken_column_cluster rune_stone_circle ancient_sundial_pedestal guardian_owl_statue','lightning_rod_spire glowing_geode_outcrop floating_relic_pedestal')]
+artisan_regions=['Haven']*3+['Sunlit']*3+['Azure']*3+['Emberleaf']*3+['Frostveil']*2+['Tempest']*2
+artisan_ids='honey_press berry_preserves millers_flour_scales spinning_pinwheel sunpetal_harp seed_library conch_gramophone reef_kite outrigger_sail_cart moth_kiln acorn_tea_house fox_offering_bowl polar_yarn_basket moon_mittens orbit_astrolabe thunder_drum'.split()
+packs.append(('artisans','Artisans','',' '.join(artisan_ids)))
 effects=dict(waterwheel_mill='spray',stone_fountain='jets',apiary_beehive='bees',camp_cooking_kit='soup',hotspring_rock_rim='steam',hollow_moss_log='spores',fairy_ring_mushrooms='spores',glowing_geode_outcrop='spores',iron_brazier_beacon='fire',tempest_rune_obelisk='arcs',floating_relic_pedestal='arcs',jar_lantern_cluster='motes',hanging_sky_lanterns='motes',aurora_chime_stand='motes',anemone_glow_cluster='spores')
 lights={n:k for k,s in [('lantern','road_signpost wayfarer_tent ranger_watchtower tall_shrine_lantern jar_lantern_cluster hanging_sky_lanterns tiki_lantern_post snow_sled_camp lantern_torii_gate ancient_tree_shrine'),('arcane','tempest_rune_obelisk glowing_geode_outcrop floating_relic_pedestal lantern_ice_arch aurora_chime_stand anemone_glow_cluster'),('campfire','camp_cooking_kit iron_brazier_beacon bread_oven_outdoor'),('hero_lantern','hero_zael_chibi')] for n in s.split()}
 def plan():
  for i,(worker,region,core,extra) in enumerate(packs):
   for name in (core+' '+extra).split():
    kind='trees' if name.startswith(('palm','snow_spruce','frost_pine','ancient_tree')) else 'flora' if any(x in name for x in ('fern','flower_patch','bush','reed','leaf_pile','mushroom','anemone','coral')) else 'lights' if name in lights else 'props'
-   yield dict(id=name,worker=worker,biome=region,category=kind,bonus=name in extra.split(),mode=['skin','rig'][i] if i<2 else 'transform' if name in ('waterwheel_mill','tempest_rune_obelisk','floating_relic_pedestal') else 'shader',fx=effects.get(name,'-'),light=lights.get(name,'-'),budget=8500 if i==0 else 3200 if i==1 else 8500 if kind!='flora' else 3200,materials=['Traveler','Fauna','Cozy'][min(i,2)])
+   if worker=='artisans':region=artisan_regions[artisan_ids.index(name)]
+   yield dict(id=name,worker=worker,biome=region,category=kind,bonus=name in extra.split(),mode=['skin','rig'][i] if i<2 else 'transform' if name in ('waterwheel_mill','tempest_rune_obelisk','floating_relic_pedestal','spinning_pinwheel','orbit_astrolabe') else 'shader',fx=effects.get(name,'-'),light=lights.get(name,'-'),budget=8500 if i==0 else 3200 if i==1 else 8500 if kind!='flora' else 3200,materials=['Traveler','Fauna','Cozy'][min(i,2)])
 def legacy():
  for p in sorted(models.rglob('*.glb')):
   if 'pass3' in p.parts:continue

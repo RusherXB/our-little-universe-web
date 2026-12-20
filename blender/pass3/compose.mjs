@@ -109,6 +109,13 @@ vignette(0,10,248,[
  ['dock_bollard_rope',0,2],['fishing_drying_rack',1,-3],['anchor_mossy_prop',-2,-2,.2]])
 for(const [x,z,zone] of [[237,-292,0],[277,-307,2],[-27,-114,0],[21,33,0],[408,-418,2],[-635,-432,1],[633,506,3],[-498,-987,4],[1098,-906,5]])
  vignette(zone,x,z,[['road_signpost',0,0,.23]])
+// The mill trades flour for fruit, and the cove has a little regatta.
+vignette(0,-34,-16,[['honey_press',-3,3.5,.41],['berry_preserves',6.9,-.5,-.4],['millers_flour_scales',-5,.7,.35]])
+vignette(1,-764,-466,[['spinning_pinwheel',-3.1,2.9],['sunpetal_harp',-4.8,1.3,.55],['seed_library',3,-3,-.63]])
+vignette(3,765,422,[['conch_gramophone',-8,1,.82],['reef_kite',5.4,.34,-.5],['outrigger_sail_cart',-4,1.7,.32,.79]])
+vignette(2,494,-451,[['moth_kiln',-7,1,.35],['acorn_tea_house',6,2,-.38],['fox_offering_bowl',1.4,-1,.23]])
+vignette(4,-385,-1018,[['polar_yarn_basket',4,2.3],['moon_mittens',-4,-1.6,.33]])
+vignette(5,1208,-866,[['orbit_astrolabe',1,-3,.73],['thunder_drum',-4,-1,.73]])
 for(const id of livingById.keys())if(!id.startsWith('hero_')&&!sites.some(p=>p.id===id))throw Error('Unplaced '+id)
 writeFileSync('src/world/livingSites.js','// Curated in blender/pass3/compose.mjs, resolved against the continent raster.\nexport const livingSites = [\n'+sites.map(s=>'  '+JSON.stringify(s)).join(',\n')+'\n]\n')
 console.log('placed',sites.length)

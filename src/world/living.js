@@ -11,25 +11,31 @@ function material(sky){
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.77})
   mat.onBeforeCompile=s=>{
     s.uniforms.breezeClock=sky.uniforms.seconds
-    s.vertexShader='attribute vec4 detail; varying vec3 glowTint; uniform float breezeClock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.region=sky.uniforms.biome
+    s.vertexShader='attribute vec4 detail; attribute vec2 finishBand; varying vec2 surfaceBand; varying vec3 glowTint; uniform float region; uniform float breezeClock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       glowTint=detail.rgb;
+      surfaceBand=finishBand;
       float offset=dot(instanceMatrix[3].xz,vec2(.324,.436));
       float beat=breezeClock*2.3+offset;
-      float gust=.76+.24*sin(breezeClock*.73+offset*.35);
+      float gust=.69+.23*sin(breezeClock*.73+offset*.35);
+      gust*=region==5.?1.+.55*pow(sin(3.14159*fract(.158*breezeClock)),10.):region==3.?1.24:.91;
       float ripple=sin(beat+position.x*1.97+position.y*1.56);
       transformed.xz+=detail.w*gust*vec2(.55*sin(beat)+.18*ripple,.5*sin(beat*.82)+.6*ripple);
     `)
-    s.fragmentShader='varying vec3 glowTint;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+    s.fragmentShader='varying vec2 surfaceBand; varying vec3 glowTint;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=glowTint;
-    `)
+    `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=surfaceBand.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=surfaceBand.y;')
   }
   return mat
 }
 
 // Identical displacement at sewn edges. Ramp from the support, not the hem.
 function bend(id,x,y,kind){
+  if(id==='beach_cabana'&&kind==='Cozy_cloth')return .14*T.MathUtils.smoothstep(2-y,0,1.65)
+  if(id==='reef_kite')return .091*T.MathUtils.smoothstep(y,0,2)
   if(id==='storm_banner_standard')return kind==='Cozy_cloth' ? .39*T.MathUtils.smoothstep(3.88-y,0,2.5):0
   if(id.startsWith('palm_'))return .22*T.MathUtils.smoothstep(y,.85,7)
   if(id==='aurora_chime_stand')return kind==='Cozy_cloth' ? .19*T.MathUtils.smoothstep(2.5-y,0,1.3):0
@@ -48,8 +54,12 @@ function parts(root,id){
       const g=o.geometry.clone(),v=g.attributes.position
       const data=new T.BufferAttribute(new Float32Array(v.count*4),4)
       const e=o.material.emissive
-      for(let i=0;i<v.count;i++)
+      const finish=new T.BufferAttribute(new Float32Array(v.count*2),2)
+      for(let i=0;i<v.count;i++){
+        finish.setXY(i,o.material.roughness,o.material.metalness)
         data.setXYZW(i,e.r*.83,e.g*.83,e.b*.83,bend(id,v.getX(i),v.getY(i),o.material.name))
+      }
+      g.setAttribute('finishBand',finish)
       g.setAttribute('detail',data)
       segments.push(g)
     })
@@ -74,7 +84,7 @@ function fixture(s,info,lamps,obstacles){
     }
   }
   if(s.medium!=='ground'||info.worker==='wildlife'||info.size[1]<.65)return
-  const open=/arch|gate|tent|shelter|cabana|bunting|hanging|hotspring/.test(id)
+  const open=/arch|gate|tent|shelter|cabana|bunting|hanging|hotspring|mittens/.test(id)
   const r=open ? .19:min(1.4,max(.2,min(...info.feet)*k*.85))
   for(const u of open?[-1,1]:[0]){
     const d=u*info.feet[0]*k*.9
@@ -144,10 +154,10 @@ export function createLiving(land,scope,chart,obstacles,trees,lamps,sky){
         }
         part.position.copy(node.position)
         part.rotation.set(0,0,0)
-        if(node.name==='Wheel')part.rotation.z=-t*.66
+        if(node.name==='Wheel')part.rotation.z=-t*(s.id==='spinning_pinwheel'?2.3:.66)
         if(node.name==='Core'){
           part.rotation.y=t*.79
-          part.position.y+=.09*sin(t*2+s.x)
+          if(s.id!=='orbit_astrolabe')part.position.y+=.09*sin(t*2+s.x)
         }
         part.updateMatrix()
         mesh.setMatrixAt(n++,matrix.multiplyMatrices(pose.matrix,part.matrix))

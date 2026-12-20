@@ -1,0 +1,498 @@
+[
+  {
+    "id": "honey_press",
+    "worker": "artisans",
+    "biome": "Haven",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1854,
+    "size": [
+      1.39,
+      1.7843,
+      1.1273
+    ],
+    "bounds": [
+      [
+        -0.695,
+        0.0,
+        -0.3947
+      ],
+      [
+        0.695,
+        1.7843,
+        0.7326
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "berry_preserves",
+    "worker": "artisans",
+    "biome": "Haven",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1972,
+    "size": [
+      1.64,
+      1.0892,
+      0.7893
+    ],
+    "bounds": [
+      [
+        -0.82,
+        -0.0,
+        -0.3947
+      ],
+      [
+        0.82,
+        1.0892,
+        0.3947
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "millers_flour_scales",
+    "worker": "artisans",
+    "biome": "Haven",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 848,
+    "size": [
+      1.8,
+      1.6086,
+      0.5897
+    ],
+    "bounds": [
+      [
+        -0.9,
+        0.0,
+        -0.2948
+      ],
+      [
+        0.9,
+        1.6086,
+        0.2948
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "spinning_pinwheel",
+    "worker": "artisans",
+    "biome": "Sunlit",
+    "category": "props",
+    "bonus": true,
+    "mode": "transform",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 640,
+    "size": [
+      1.321,
+      2.3024,
+      0.5287
+    ],
+    "bounds": [
+      [
+        -0.6605,
+        0.0,
+        -0.2187
+      ],
+      [
+        0.6605,
+        2.3024,
+        0.31
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "sunpetal_harp",
+    "worker": "artisans",
+    "biome": "Sunlit",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 830,
+    "size": [
+      1.2482,
+      1.9701,
+      0.7799
+    ],
+    "bounds": [
+      [
+        -0.7034,
+        0.0,
+        -0.3899
+      ],
+      [
+        0.5448,
+        1.9701,
+        0.3899
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "seed_library",
+    "worker": "artisans",
+    "biome": "Sunlit",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1492,
+    "size": [
+      1.6903,
+      2.1042,
+      0.79
+    ],
+    "bounds": [
+      [
+        -0.8451,
+        0.0,
+        -0.395
+      ],
+      [
+        0.8451,
+        2.1042,
+        0.395
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "conch_gramophone",
+    "worker": "artisans",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 880,
+    "size": [
+      1.4911,
+      2.112,
+      1.038
+    ],
+    "bounds": [
+      [
+        -0.6781,
+        0.0,
+        -0.4489
+      ],
+      [
+        0.813,
+        2.112,
+        0.589
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "reef_kite",
+    "worker": "artisans",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 684,
+    "size": [
+      2.0276,
+      2.49,
+      0.5706
+    ],
+    "bounds": [
+      [
+        -1.0138,
+        0.0,
+        -0.2853
+      ],
+      [
+        1.0138,
+        2.49,
+        0.2853
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "outrigger_sail_cart",
+    "worker": "artisans",
+    "biome": "Azure",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 844,
+    "size": [
+      2.4902,
+      2.119,
+      1.18
+    ],
+    "bounds": [
+      [
+        -1.247,
+        0.0,
+        -0.59
+      ],
+      [
+        1.2432,
+        2.119,
+        0.59
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "moth_kiln",
+    "worker": "artisans",
+    "biome": "Emberleaf",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1476,
+    "size": [
+      1.608,
+      1.62,
+      1.6132
+    ],
+    "bounds": [
+      [
+        -0.804,
+        0.0,
+        -0.804
+      ],
+      [
+        0.804,
+        1.62,
+        0.8092
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "acorn_tea_house",
+    "worker": "artisans",
+    "biome": "Emberleaf",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1734,
+    "size": [
+      1.7012,
+      1.9164,
+      1.6744
+    ],
+    "bounds": [
+      [
+        -0.8443,
+        0.0,
+        -0.8372
+      ],
+      [
+        0.8569,
+        1.9164,
+        0.8372
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "fox_offering_bowl",
+    "worker": "artisans",
+    "biome": "Emberleaf",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1296,
+    "size": [
+      0.88,
+      1.594,
+      1.1015
+    ],
+    "bounds": [
+      [
+        -0.44,
+        0.0,
+        -0.385
+      ],
+      [
+        0.44,
+        1.594,
+        0.7165
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "polar_yarn_basket",
+    "worker": "artisans",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2720,
+    "size": [
+      1.332,
+      1.3034,
+      1.2986
+    ],
+    "bounds": [
+      [
+        -0.666,
+        0.0,
+        -0.6493
+      ],
+      [
+        0.666,
+        1.3034,
+        0.6493
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "moon_mittens",
+    "worker": "artisans",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1762,
+    "size": [
+      1.7679,
+      2.0188,
+      0.282
+    ],
+    "bounds": [
+      [
+        -0.8839,
+        0.0,
+        -0.141
+      ],
+      [
+        0.8839,
+        2.0188,
+        0.141
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "orbit_astrolabe",
+    "worker": "artisans",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": true,
+    "mode": "transform",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1740,
+    "size": [
+      1.714,
+      2.437,
+      1.302
+    ],
+    "bounds": [
+      [
+        -0.857,
+        0.0,
+        -0.651
+      ],
+      [
+        0.857,
+        2.437,
+        0.651
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "thunder_drum",
+    "worker": "artisans",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2208,
+    "size": [
+      1.5078,
+      1.824,
+      1.0606
+    ],
+    "bounds": [
+      [
+        -0.7539,
+        -0.0,
+        -0.5166
+      ],
+      [
+        0.7539,
+        1.824,
+        0.544
+      ]
+    ],
+    "clips": []
+  }
+]

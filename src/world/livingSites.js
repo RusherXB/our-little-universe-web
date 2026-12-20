@@ -124,5 +124,21 @@ export const livingSites = [
   {"id":"road_signpost","zone":1,"x":-638.6,"z":-428.8,"y":2.99368,"yaw":0.23,"scale":1,"medium":"ground","space":0.69},
   {"id":"road_signpost","zone":3,"x":635.8,"z":511.6,"y":1.57447,"yaw":0.23,"scale":1,"medium":"ground","space":0.69},
   {"id":"road_signpost","zone":4,"x":-498,"z":-987,"y":6.8685,"yaw":0.23,"scale":1,"medium":"ground","space":0.69},
-  {"id":"road_signpost","zone":5,"x":1098.8,"z":-898,"y":9.16714,"yaw":0.23,"scale":1,"medium":"ground","space":0.69}
+  {"id":"road_signpost","zone":5,"x":1098.8,"z":-898,"y":9.16714,"yaw":0.23,"scale":1,"medium":"ground","space":0.69},
+  {"id":"honey_press","zone":0,"x":-41.4,"z":-20.9,"y":2.5627,"yaw":0.41,"scale":1,"medium":"ground","space":0.924},
+  {"id":"berry_preserves","zone":0,"x":-27.1,"z":-16.5,"y":2.20923,"yaw":-0.4,"scale":0.78,"medium":"ground","space":0.609},
+  {"id":"millers_flour_scales","zone":0,"x":-35.8,"z":-15.7,"y":2.42087,"yaw":0.35,"scale":0.78,"medium":"ground","space":0.473},
+  {"id":"spinning_pinwheel","zone":1,"x":-767.5,"z":-463.5,"y":3.26375,"yaw":0,"scale":0.78,"medium":"ground","space":0.355},
+  {"id":"sunpetal_harp","zone":1,"x":-769.6,"z":-464.7,"y":3.26321,"yaw":0.55,"scale":1,"medium":"ground","space":0.566},
+  {"id":"seed_library","zone":1,"x":-761,"z":-469,"y":3.55221,"yaw":-0.63,"scale":1,"medium":"ground","space":0.68},
+  {"id":"conch_gramophone","zone":3,"x":756.6,"z":423.8,"y":1.03793,"yaw":0.82,"scale":0.9,"medium":"ground","space":0.574},
+  {"id":"reef_kite","zone":3,"x":773.6,"z":423.94,"y":0.95738,"yaw":-0.5,"scale":1,"medium":"ground","space":0.674},
+  {"id":"outrigger_sail_cart","zone":3,"x":757.8,"z":418.5,"y":1.11594,"yaw":0.32,"scale":0.79,"medium":"ground","space":0.722},
+  {"id":"moth_kiln","zone":2,"x":484.2,"z":-450,"y":5.17786,"yaw":0.35,"scale":1,"medium":"ground","space":0.977},
+  {"id":"acorn_tea_house","zone":2,"x":500.4,"z":-449,"y":5.29915,"yaw":-0.38,"scale":1,"medium":"ground","space":0.793},
+  {"id":"fox_offering_bowl","zone":2,"x":494.6,"z":-454.4,"y":5.16468,"yaw":0.23,"scale":1,"medium":"ground","space":0.451},
+  {"id":"polar_yarn_basket","zone":4,"x":-380.2,"z":-1014.9,"y":4.38197,"yaw":0,"scale":1,"medium":"ground","space":0.728},
+  {"id":"moon_mittens","zone":4,"x":-392.2,"z":-1018,"y":4.12141,"yaw":0.33,"scale":1,"medium":"ground","space":0.897},
+  {"id":"orbit_astrolabe","zone":5,"x":1210.2,"z":-867.8,"y":14.78846,"yaw":0.73,"scale":1,"medium":"ground","space":0.801},
+  {"id":"thunder_drum","zone":5,"x":1201.6,"z":-865.8,"y":14.85442,"yaw":0.73,"scale":1,"medium":"ground","space":0.812}
 ]
