@@ -1,0 +1,436 @@
+[
+  {
+    "id": "road_signpost",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1676,
+    "size": [
+      2.11,
+      2.9739,
+      0.443
+    ],
+    "bounds": [
+      [
+        -1.16,
+        0.0,
+        -0.19
+      ],
+      [
+        0.95,
+        2.9739,
+        0.253
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "wayfarer_tent",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2872,
+    "size": [
+      4.2209,
+      2.5193,
+      3.359
+    ],
+    "bounds": [
+      [
+        -2.1104,
+        -0.0,
+        -1.56
+      ],
+      [
+        2.1104,
+        2.5193,
+        1.799
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "camp_cooking_kit",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "soup",
+    "light": "campfire",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1750,
+    "size": [
+      1.8808,
+      1.5944,
+      1.336
+    ],
+    "bounds": [
+      [
+        -0.6221,
+        -0.0,
+        -0.749
+      ],
+      [
+        1.2587,
+        1.5944,
+        0.5869
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "timber_fence_set",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1328,
+    "size": [
+      3.4478,
+      1.273,
+      0.5089
+    ],
+    "bounds": [
+      [
+        -1.7239,
+        0.0,
+        -0.15
+      ],
+      [
+        1.7239,
+        1.273,
+        0.3589
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "cargo_crate_cluster",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2388,
+    "size": [
+      1.9209,
+      1.6584,
+      1.0597
+    ],
+    "bounds": [
+      [
+        -0.9865,
+        -0.0,
+        -0.512
+      ],
+      [
+        0.9343,
+        1.6584,
+        0.5477
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "dock_bollard_rope",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1430,
+    "size": [
+      1.322,
+      0.9038,
+      0.909
+    ],
+    "bounds": [
+      [
+        -0.354,
+        -0.0,
+        -0.354
+      ],
+      [
+        0.968,
+        0.9038,
+        0.555
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "firewood_rack",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2772,
+    "size": [
+      2.9047,
+      1.0939,
+      1.0843
+    ],
+    "bounds": [
+      [
+        -1.0011,
+        0.0,
+        -0.484
+      ],
+      [
+        1.9036,
+        1.0939,
+        0.6003
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "wooden_barrel_rack",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1600,
+    "size": [
+      1.823,
+      1.171,
+      0.866
+    ],
+    "bounds": [
+      [
+        -0.9115,
+        -0.0,
+        -0.426
+      ],
+      [
+        0.9115,
+        1.171,
+        0.44
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "harbor_crane_davit",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1550,
+    "size": [
+      3.2785,
+      3.75,
+      1.0652
+    ],
+    "bounds": [
+      [
+        -0.56,
+        0.0,
+        -0.5326
+      ],
+      [
+        2.7185,
+        3.75,
+        0.5326
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "fishing_drying_rack",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2036,
+    "size": [
+      2.908,
+      1.898,
+      1.1616
+    ],
+    "bounds": [
+      [
+        -1.454,
+        0.0,
+        -0.5808
+      ],
+      [
+        1.454,
+        1.898,
+        0.5808
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "telescope_overlook",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 832,
+    "size": [
+      1.8527,
+      2.1718,
+      1.4219
+    ],
+    "bounds": [
+      [
+        -0.8073,
+        -0.0,
+        -0.7109
+      ],
+      [
+        1.0454,
+        2.1718,
+        0.7109
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "stone_cairn_marker",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 732,
+    "size": [
+      1.2211,
+      1.5481,
+      0.7176
+    ],
+    "bounds": [
+      [
+        -0.5451,
+        -0.0,
+        -0.3588
+      ],
+      [
+        0.676,
+        1.5481,
+        0.3588
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "explorer_map_table",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1132,
+    "size": [
+      1.756,
+      1.5015,
+      1.132
+    ],
+    "bounds": [
+      [
+        -0.878,
+        -0.0,
+        -0.566
+      ],
+      [
+        0.878,
+        1.5015,
+        0.566
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "anchor_mossy_prop",
+    "worker": "roads_harbor_camp",
+    "biome": "Routes",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1292,
+    "size": [
+      1.718,
+      1.9619,
+      0.4859
+    ],
+    "bounds": [
+      [
+        -0.859,
+        0.0,
+        -0.151
+      ],
+      [
+        0.859,
+        1.9619,
+        0.3349
+      ]
+    ],
+    "clips": []
+  }
+]

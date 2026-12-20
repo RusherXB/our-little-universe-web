@@ -1,0 +1,498 @@
+[
+  {
+    "id": "waterwheel_mill",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "transform",
+    "fx": "spray",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 8364,
+    "size": [
+      4.6326,
+      4.777,
+      3.6549
+    ],
+    "bounds": [
+      [
+        -2.495,
+        -0.0,
+        -2.13
+      ],
+      [
+        2.1376,
+        4.777,
+        1.5249
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "stone_fountain",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "jets",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2444,
+    "size": [
+      2.7913,
+      1.5402,
+      2.7999
+    ],
+    "bounds": [
+      [
+        -1.39,
+        0.0,
+        -1.4
+      ],
+      [
+        1.4013,
+        1.5402,
+        1.4
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "flower_cart",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 6218,
+    "size": [
+      2.5476,
+      1.686,
+      1.4758
+    ],
+    "bounds": [
+      [
+        -0.82,
+        0.0,
+        -0.7379
+      ],
+      [
+        1.7276,
+        1.686,
+        0.7379
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "market_bunting_line",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1558,
+    "size": [
+      5.672,
+      3.3127,
+      0.3348
+    ],
+    "bounds": [
+      [
+        -2.836,
+        0.0,
+        -0.1674
+      ],
+      [
+        2.836,
+        3.3127,
+        0.1674
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "apiary_beehive",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "bees",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3076,
+    "size": [
+      2.15,
+      1.6076,
+      0.9115
+    ],
+    "bounds": [
+      [
+        -1.075,
+        -0.0,
+        -0.4225
+      ],
+      [
+        1.075,
+        1.6076,
+        0.489
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "garden_arch_wisteria",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 7372,
+    "size": [
+      3.1726,
+      3.0313,
+      1.3752
+    ],
+    "bounds": [
+      [
+        -1.5745,
+        0.0,
+        -0.6876
+      ],
+      [
+        1.5981,
+        3.0313,
+        0.6876
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "jar_lantern_cluster",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "motes",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1944,
+    "size": [
+      1.3694,
+      1.8725,
+      1.2855
+    ],
+    "bounds": [
+      [
+        -0.7267,
+        0.0,
+        -0.6427
+      ],
+      [
+        0.6427,
+        1.8725,
+        0.6427
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "scarecrow_cozy",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2322,
+    "size": [
+      1.9358,
+      2.071,
+      0.968
+    ],
+    "bounds": [
+      [
+        -0.9679,
+        0.0,
+        -0.484
+      ],
+      [
+        0.9679,
+        2.071,
+        0.484
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "sunlit_flower_patch",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "flora",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Cozy",
+    "tris": 2746,
+    "size": [
+      1.5733,
+      0.8587,
+      1.4864
+    ],
+    "bounds": [
+      [
+        -0.7591,
+        0.0,
+        -0.7937
+      ],
+      [
+        0.8142,
+        0.8587,
+        0.6927
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "berry_bush_lush",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "flora",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Cozy",
+    "tris": 2352,
+    "size": [
+      1.7253,
+      0.9809,
+      1.6004
+    ],
+    "bounds": [
+      [
+        -0.8566,
+        -0.0,
+        -0.852
+      ],
+      [
+        0.8687,
+        0.9809,
+        0.7485
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "picnic_tea_blanket",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2548,
+    "size": [
+      2.127,
+      0.5773,
+      1.7877
+    ],
+    "bounds": [
+      [
+        -1.0635,
+        0.0,
+        -0.8939
+      ],
+      [
+        1.0635,
+        0.5773,
+        0.8939
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "birdhouse_garden_post",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1076,
+    "size": [
+      0.9909,
+      2.4722,
+      0.8846
+    ],
+    "bounds": [
+      [
+        -0.4954,
+        0.0,
+        -0.4116
+      ],
+      [
+        0.4954,
+        2.4722,
+        0.473
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "orchard_basket_ladder",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3144,
+    "size": [
+      1.6995,
+      2.6139,
+      2.0465
+    ],
+    "bounds": [
+      [
+        -0.9656,
+        0.0,
+        -1.1779
+      ],
+      [
+        0.7338,
+        2.6139,
+        0.8686
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "hanging_sky_lanterns",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "lights",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "motes",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2844,
+    "size": [
+      4.352,
+      3.5127,
+      0.4612
+    ],
+    "bounds": [
+      [
+        -2.176,
+        0.0,
+        -0.2306
+      ],
+      [
+        2.176,
+        3.5127,
+        0.2306
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "bread_oven_outdoor",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "lights",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "campfire",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2404,
+    "size": [
+      1.612,
+      1.8785,
+      1.797
+    ],
+    "bounds": [
+      [
+        -0.806,
+        0.0,
+        -0.806
+      ],
+      [
+        0.806,
+        1.8785,
+        0.991
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "mailbox_cottage_cute",
+    "worker": "haven_sunlit_village",
+    "biome": "Haven/Sunlit",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2040,
+    "size": [
+      0.6635,
+      1.5745,
+      0.6615
+    ],
+    "bounds": [
+      [
+        -0.3025,
+        -0.0,
+        -0.3205
+      ],
+      [
+        0.3609,
+        1.5745,
+        0.341
+      ]
+    ],
+    "clips": []
+  }
+]
