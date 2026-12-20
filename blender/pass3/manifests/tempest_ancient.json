@@ -1,0 +1,343 @@
+[
+  {
+    "id": "tempest_rune_obelisk",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "lights",
+    "bonus": false,
+    "mode": "transform",
+    "fx": "arcs",
+    "light": "arcane",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3958,
+    "size": [
+      2.578,
+      4.4459,
+      2.38
+    ],
+    "bounds": [
+      [
+        -1.258,
+        -0.0,
+        -1.19
+      ],
+      [
+        1.32,
+        4.4459,
+        1.19
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "iron_brazier_beacon",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "fire",
+    "light": "campfire",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2010,
+    "size": [
+      1.294,
+      1.813,
+      1.3386
+    ],
+    "bounds": [
+      [
+        -0.647,
+        0.0,
+        -0.6916
+      ],
+      [
+        0.647,
+        1.813,
+        0.647
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "storm_banner_standard",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2458,
+    "size": [
+      2.3467,
+      4.882,
+      1.06
+    ],
+    "bounds": [
+      [
+        -0.53,
+        0.0,
+        -0.53
+      ],
+      [
+        1.8167,
+        4.882,
+        0.53
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "mossy_ruin_arch",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 5004,
+    "size": [
+      5.9,
+      5.4953,
+      1.7845
+    ],
+    "bounds": [
+      [
+        -2.919,
+        -0.0,
+        -0.886
+      ],
+      [
+        2.981,
+        5.4953,
+        0.8985
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "broken_column_cluster",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2160,
+    "size": [
+      3.377,
+      3.0086,
+      2.3292
+    ],
+    "bounds": [
+      [
+        -1.648,
+        -0.0,
+        -1.272
+      ],
+      [
+        1.729,
+        3.0086,
+        1.0572
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "rune_stone_circle",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2598,
+    "size": [
+      6.4459,
+      1.5369,
+      6.2195
+    ],
+    "bounds": [
+      [
+        -3.1463,
+        -0.0,
+        -3.0881
+      ],
+      [
+        3.2997,
+        1.5369,
+        3.1314
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "ancient_sundial_pedestal",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1296,
+    "size": [
+      1.796,
+      1.925,
+      1.796
+    ],
+    "bounds": [
+      [
+        -0.898,
+        0.0,
+        -0.898
+      ],
+      [
+        0.898,
+        1.925,
+        0.898
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "guardian_owl_statue",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2972,
+    "size": [
+      1.99,
+      2.7533,
+      1.6651
+    ],
+    "bounds": [
+      [
+        -0.964,
+        -0.0,
+        -0.793
+      ],
+      [
+        1.026,
+        2.7533,
+        0.8721
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "lightning_rod_spire",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2192,
+    "size": [
+      1.8631,
+      4.971,
+      1.854
+    ],
+    "bounds": [
+      [
+        -0.927,
+        0.0,
+        -0.927
+      ],
+      [
+        0.9361,
+        4.971,
+        0.927
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "glowing_geode_outcrop",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "lights",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "spores",
+    "light": "arcane",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1266,
+    "size": [
+      1.766,
+      1.5991,
+      1.7139
+    ],
+    "bounds": [
+      [
+        -0.8552,
+        0.0,
+        -0.857
+      ],
+      [
+        0.9108,
+        1.5991,
+        0.857
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "floating_relic_pedestal",
+    "worker": "tempest_ancient",
+    "biome": "Tempest",
+    "category": "lights",
+    "bonus": true,
+    "mode": "transform",
+    "fx": "arcs",
+    "light": "arcane",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2484,
+    "size": [
+      1.928,
+      2.503,
+      1.928
+    ],
+    "bounds": [
+      [
+        -0.964,
+        0.0,
+        -0.964
+      ],
+      [
+        0.964,
+        2.503,
+        0.964
+      ]
+    ],
+    "clips": []
+  }
+]

@@ -1,0 +1,343 @@
+[
+  {
+    "id": "snow_spruce_lush",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "trees",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 7192,
+    "size": [
+      5.2389,
+      7.5336,
+      5.1948
+    ],
+    "bounds": [
+      [
+        -2.6041,
+        0.0,
+        -2.5678
+      ],
+      [
+        2.6349,
+        7.5336,
+        2.627
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "frost_pine_sapling",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "trees",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2612,
+    "size": [
+      1.7744,
+      2.7322,
+      1.7338
+    ],
+    "bounds": [
+      [
+        -0.8188,
+        0.0,
+        -0.868
+      ],
+      [
+        0.9556,
+        2.7322,
+        0.8657
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "hotspring_rock_rim",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "steam",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 4472,
+    "size": [
+      5.3652,
+      1.829,
+      5.3829
+    ],
+    "bounds": [
+      [
+        -2.6602,
+        0.0,
+        -2.6472
+      ],
+      [
+        2.705,
+        1.829,
+        2.7357
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "aurora_chime_stand",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "motes",
+    "light": "arcane",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2646,
+    "size": [
+      3.1247,
+      2.8271,
+      0.4329
+    ],
+    "bounds": [
+      [
+        -1.5624,
+        0.0,
+        -0.2164
+      ],
+      [
+        1.5624,
+        2.8271,
+        0.2164
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "snow_sled_camp",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "lights",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "lantern",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2072,
+    "size": [
+      1.573,
+      1.7808,
+      2.482
+    ],
+    "bounds": [
+      [
+        -0.406,
+        0.0,
+        -1.032
+      ],
+      [
+        1.167,
+        1.7808,
+        1.45
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "ice_crystal_cluster",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 1196,
+    "size": [
+      1.494,
+      1.8002,
+      1.3616
+    ],
+    "bounds": [
+      [
+        -0.747,
+        0.0,
+        -0.6691
+      ],
+      [
+        0.747,
+        1.8002,
+        0.6924
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "cozy_snowman",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3324,
+    "size": [
+      1.8993,
+      1.7336,
+      1.2016
+    ],
+    "bounds": [
+      [
+        -0.9496,
+        0.0,
+        -0.5332
+      ],
+      [
+        0.9496,
+        1.7336,
+        0.6685
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "alpine_log_shelter",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": false,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 6872,
+    "size": [
+      4.086,
+      3.3138,
+      2.836
+    ],
+    "bounds": [
+      [
+        -2.043,
+        0.0,
+        -1.418
+      ],
+      [
+        2.043,
+        3.3138,
+        1.418
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "frozen_pond_reed",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "flora",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 3200,
+    "materials": "Cozy",
+    "tris": 1670,
+    "size": [
+      1.0586,
+      1.1576,
+      1.2182
+    ],
+    "bounds": [
+      [
+        -0.5185,
+        0.0,
+        -0.6202
+      ],
+      [
+        0.5401,
+        1.1576,
+        0.5979
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "lantern_ice_arch",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "lights",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "arcane",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 3262,
+    "size": [
+      4.4988,
+      3.7983,
+      1.1492
+    ],
+    "bounds": [
+      [
+        -2.2448,
+        0.0,
+        -0.5996
+      ],
+      [
+        2.254,
+        3.7983,
+        0.5495
+      ]
+    ],
+    "clips": []
+  },
+  {
+    "id": "thermal_towel_rack",
+    "worker": "frostveil_alpine",
+    "biome": "Frostveil",
+    "category": "props",
+    "bonus": true,
+    "mode": "shader",
+    "fx": "-",
+    "light": "-",
+    "budget": 8500,
+    "materials": "Cozy",
+    "tris": 2508,
+    "size": [
+      1.956,
+      1.6034,
+      0.686
+    ],
+    "bounds": [
+      [
+        -0.978,
+        -0.0,
+        -0.326
+      ],
+      [
+        0.978,
+        1.6034,
+        0.36
+      ]
+    ],
+    "clips": []
+  }
+]
