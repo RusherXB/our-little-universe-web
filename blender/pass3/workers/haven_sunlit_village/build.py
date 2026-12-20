@@ -410,6 +410,3 @@ def build(name):
         'hanging_sky_lanterns':lambda:garland(True),
         'bread_oven_outdoor':oven, 'mailbox_cottage_cute':mailbox
     }[name]()
-
-
-

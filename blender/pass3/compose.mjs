@@ -119,4 +119,3 @@ vignette(5,1208,-866,[['orbit_astrolabe',1,-3,.73],['thunder_drum',-4,-1,.73]])
 for(const id of livingById.keys())if(!id.startsWith('hero_')&&!sites.some(p=>p.id===id))throw Error('Unplaced '+id)
 writeFileSync('src/world/livingSites.js','// Curated in blender/pass3/compose.mjs, resolved against the continent raster.\nexport const livingSites = [\n'+sites.map(s=>'  '+JSON.stringify(s)).join(',\n')+'\n]\n')
 console.log('placed',sites.length)
-

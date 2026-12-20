@@ -356,5 +356,3 @@ def build(name):
                 lantern_torii_gate=torii,autumn_fern_cluster=fronds,moss_stepping_stones=stones,
                 fairy_ring_mushrooms=fairy,ancient_tree_shrine=ancient,fallen_maple_bench=bench,
                 herbalist_drying_stand=herbs,maple_leaf_pile=pile)[name]()
-
-

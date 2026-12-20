@@ -303,4 +303,3 @@ def build(name):
      'wooden_barrel_rack':barrels,'harbor_crane_davit':crane,
      'fishing_drying_rack':fish,'telescope_overlook':telescope,
      'stone_cairn_marker':cairn,'explorer_map_table':table,'anchor_mossy_prop':anchor}[name]()
-

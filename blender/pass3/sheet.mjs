@@ -78,4 +78,3 @@ try{
  },{worker,rows})
  for(const [k,b] of Object.entries(output))writeFileSync(dir+'/'+worker+'_'+k+'.png',Buffer.from(b,'base64'))
 }finally{await browser.close()}
-

@@ -43,3 +43,22 @@ test('Local collision sets retain rail ends, chopped trunks and cross-cell camer
   items.push({x:42,z:41,r:2})
   assert.equal(nearby(items,42,41),items)
 })
+
+import {livingSites} from '../src/world/livingSites.js'
+import {livingCatalog} from '../src/world/livingCatalog.js'
+test('All six regions and every new environmental asset pass oriented footprint, clearance and depth checks',()=>{
+  const types=new Set(livingSites.map(s=>s.id))
+  assert.equal(new Set(livingSites.map(s=>s.zone)).size,6)
+  assert.equal(types.size,103)
+  for(const a of livingCatalog)if(a.worker!=='hero_new')assert.ok(types.has(a.id),a.id)
+  const {counts,maxGap,treeSlope,violations}=auditGrounding(sea,{living:livingSites})
+  assert.deepEqual(violations,[])
+  assert.ok(maxGap<.08&&treeSlope<26)
+  for(const id of types)assert.ok(counts[id]>=livingSites.filter(s=>s.id===id).length)
+})
+test('Moving a living asset into a plot, duplicate location or bridge fails the audit',()=>{
+  const s=livingSites[0],b=sea.bridges[0]
+  const living=[s,{...s,y:s.y+1},{...s,x:b.ax,z:b.az},{...s,x:6,z:-9}]
+  const failures=new Set(auditGrounding(sea,{living}).violations.map(v=>v.reason))
+  for(const r of ['parcel','overlap','base','gap','deck'])assert.ok(failures.has(r),r)
+})

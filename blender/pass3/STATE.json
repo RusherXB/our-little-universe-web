@@ -1,6 +1,6 @@
 {
   "base": "0eaf29d",
-  "phase": "integrated",
+  "phase": "verified",
   "assets": {
     "hero_zael_chibi": "sheets reviewed",
     "seagull_coastal": "sheets reviewed",
@@ -106,5 +106,38 @@
     "moon_mittens": "sheets reviewed",
     "orbit_astrolabe": "sheets reviewed",
     "thunder_drum": "sheets reviewed"
-  }
+  },
+  "source": "0eaf29d071bd740e22534b2aa49c3ee032d69219",
+  "branch": "feat/pass3-living-assets",
+  "checkpoints": [
+    "d1595c451b2cfd1f915ebdb571e0bf1f8f5be08c",
+    "77d80f6de9d1fca6a089ffc42f65b9cf2800530b",
+    "9a87c591087bd9093e5edff622ef245b94877bcc",
+    "f2e9ca517252def07d023e3a0d9287de7b7f2cbc",
+    "dae5e7c39e71a1d80083e83e5c7d5fd0ca976150",
+    "b119391c15d8907d07b2c12affb335aeb9c564f1",
+    "c6a8d594204ca4da76514bf854199eefc2208eed"
+  ],
+  "totals": {
+    "core": 66,
+    "bonus": 22,
+    "original": 16,
+    "triangles": 276822,
+    "sites": 141
+  },
+  "qa": {
+    "reimported": 104,
+    "tests": 169,
+    "animations": 15,
+    "grounding": 36194,
+    "violations": 0,
+    "dungeonReturns": 16,
+    "studioLazy": true,
+    "gameShots": 23,
+    "macroSheets": 4,
+    "contactSheets": 18,
+    "report": "docs/PASS3_QA.md"
+  },
+  "backup": ".work/backups/20261220-221447",
+  "delivery": ".work/pass3-qa/main-pass3-living-assets.bundle"
 }

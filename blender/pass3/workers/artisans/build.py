@@ -224,4 +224,3 @@ def drum():
 def build(name):
     from plan import artisan_ids
     [press,preserves,scales,windmill,harp,library,gramophone,kite,cart,kiln,acorn,fox,yarn,mittens,orbit,drum][artisan_ids.index(name)]()
-

@@ -290,4 +290,3 @@ def build(name):
      'ancient_sundial_pedestal':sundial,'guardian_owl_statue':owl,
      'lightning_rod_spire':lightning,'glowing_geode_outcrop':geode,
      'floating_relic_pedestal':relic}[name]()
-

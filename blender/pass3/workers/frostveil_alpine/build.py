@@ -329,4 +329,3 @@ def build(name):
                 'ice_crystal_cluster':gems,'cozy_snowman':snowman,'alpine_log_shelter':shelter,
                 'frozen_pond_reed':reeds,'lantern_ice_arch':arch,'thermal_towel_rack':towels}
         makers[name]()
-

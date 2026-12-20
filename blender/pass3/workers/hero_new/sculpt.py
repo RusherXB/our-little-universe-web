@@ -543,10 +543,3 @@ record=dict(filename=OUT.name,worker='hero_new',biome='All',category='hero',tris
             dimensions=np.ptp(allpts,axis=0).tolist(),pivot='sole',animation='armature',clips=list(takes),
             vfx='staff',light='hero_lantern',materials=list(materials),joints=len(joints))
 (ROOT/'blender/pass3/manifests/hero_new.json').write_text(json.dumps([record],indent=2)+'\n')
-
-
-
-
-
-
-

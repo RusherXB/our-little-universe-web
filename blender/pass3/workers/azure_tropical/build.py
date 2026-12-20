@@ -389,4 +389,3 @@ def build(name):
             'starfish_shell_bed':shell_bed, 'surfboard_rack':surfboard_rack,
         }
         makers[name]()
-

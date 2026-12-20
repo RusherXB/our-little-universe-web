@@ -49,4 +49,3 @@ assert paths
 failed=[p.name for p in paths if not verify(p.resolve())]
 print('Checked',len(paths),'failed',failed)
 if failed:raise ValueError(failed)
-
