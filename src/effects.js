@@ -6,44 +6,68 @@ const { sin, cos, PI, max, min } = Math
 const { smoothstep } = T.MathUtils
 
 // World-space rings shared by the traveler, swimming birds and leaping fish.
-export function ripplePool(scene, pool = 12) {
+export function ripplePool(scene, pool = 12, wake = false) {
   const uniforms = { clock: { value: 0 }, day: { value: 1 } }
   const geo = new T.PlaneGeometry(2, 2).rotateX(-PI / 2)
   const material = new T.ShaderMaterial({
     uniforms,
+    defines: wake ? { BOAT_WAKE: 1 } : {},
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
+    forceSinglePass: true,
     vertexShader: `
       attribute vec4 ripple;
-      attribute float surface;
+      attribute vec2 surface;
+      #ifdef BOAT_WAKE
+        varying float seed;
+      #endif
       varying vec2 tex;
       varying float age;
       uniform float clock;
       void main() {
         age=clamp((clock-ripple.z)*.62,0.,1.);
         tex=uv*2.-1.;
-        float r=(.25+age*1.1)*ripple.w;
-        vec3 p=position*r+vec3(ripple.x,surface+.035,ripple.y);
+        vec3 p=vec3(ripple.x,surface.x+.035,ripple.y);
+        #ifdef BOAT_WAKE
+          seed=ripple.z*13.+ripple.w;
+          vec2 forward=vec2(sin(surface.y),-cos(surface.y));
+          vec2 side=vec2(-forward.y,forward.x)*ripple.w;
+          p.xz+=forward*(tex.y*1.28-.58-age);
+          p.xz+=side*(.65+age*1.76-.36*tex.y+tex.x*(.27+.53*age));
+        #else
+          p+=position*(.25+age*1.1)*ripple.w;
+        #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader: `
       varying vec2 tex;
       varying float age;
       uniform float day;
+      #ifdef BOAT_WAKE
+        varying float seed;
+      #endif
       void main() {
+        #ifdef BOAT_WAKE
+          float drift=seed+age*4.;
+          float x=tex.x+.19*sin(9.*tex.y+drift)+.09*sin(22.*tex.y-drift);
+          float froth=.57+.24*sin(17.*x+11.*tex.y+drift)+.19*sin(32.*tex.y-drift);
+          float alpha=(1.-smoothstep(.04,.67,abs(x)))*froth*(1.-tex.y*tex.y)
+            *smoothstep(0.,.09,age)*pow(1.-age,1.6)*.68;
+        #else
         float turn=atan(tex.y,tex.x);
         float d=length(tex)+sin(turn*6.)*.02;
         float rim=1.-smoothstep(.016,.076,abs(d-.88));
         float wave=1.-smoothstep(.02,.048,abs(d-.68));
         float alpha=(rim+.52*wave)*(.69+.28*cos(turn*4.0))*(1.-age);
+        #endif
         gl_FragColor=vec4(mix(vec3(.23,.55,.81),vec3(.85,1.,1.),day),alpha);
       }`
   })
   const geometry = new T.InstancedBufferGeometry().copy(geo)
   geometry.instanceCount = pool
   const ripples = new T.InstancedBufferAttribute(new Float32Array(pool * 4), 4)
-  const surface = new T.InstancedBufferAttribute(new Float32Array(pool), 1)
+  const surface = new T.InstancedBufferAttribute(new Float32Array(pool * 2), 2)
   geometry.setAttribute('ripple', ripples)
   geometry.setAttribute('surface', surface)
   const mesh = new T.Mesh(geometry, material)
@@ -56,9 +80,9 @@ export function ripplePool(scene, pool = 12) {
   let index = 0,
     last = -2
   return {
-    emit(time, x, y, z, size) {
+    emit(time, x, y, z, size, heading = 0) {
       ripples.setXYZW(index, x, z, time, size)
-      surface.setX(index, y)
+      surface.setXY(index, y, heading)
       ripples.needsUpdate = surface.needsUpdate = true
       index = (index + 1) % pool
       last = time

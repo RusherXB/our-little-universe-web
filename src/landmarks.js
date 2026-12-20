@@ -3,6 +3,7 @@ import { createHinterland } from './hinterland.js'
 import { createSanctuaries } from './sanctuaries.js'
 import { createWaterscape } from './waterscape.js'
 import { finishTimber, plank, cord, rail, timberBridge, buildStairs, promenade } from './joinery.js'
+import { surface } from './surfaces.js'
 import { modelKit, radialTexture, glow } from './beacon.js'
 import { spawnPropInstances, updatePropLanternGlass } from './propsLoader.js'
 import {
@@ -208,7 +209,7 @@ export function cottage(scene, height, obstacles, x, z, angle, trim, stucco, win
     for(let j=-1;j<=1;j++) sprig(m,vec(dx+.095*j,base+.47+.1*cos(j*2),2.104),1.35,j+1)
     sprig(m,vec(dx+.047,base+.702,2.104),1.18,1)
   }
-  group.add(m.finish())
+  group.add(m.finish(surface({vertexColors:true})))
   return point
 }
 

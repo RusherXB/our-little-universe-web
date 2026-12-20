@@ -240,7 +240,7 @@ let boats=[],aboard,wakes,nextWake=0,nextSlap=0,nextCall=0,callSpot,oldZoom
 function dockBoats(){
   boats=[]
   aboard=callSpot=null
-  wakes=ripplePool(land,24)
+  wakes=ripplePool(land,24,true)
   for(const c of chart.parts){
     const start=c.point(c.ferries[0])
     const b=berth(chart,{unlockAllOverride:true},world.obstacles,start,75)
@@ -304,9 +304,10 @@ function sail(dt,has){
   b.bank=T.MathUtils.damp(b.bank||0,turn*b.speed*.007,5,dt)
   if(Math.abs(b.speed)>1&&t>nextWake){
     nextWake=t+.13
-    const x=Math.sin(b.heading),z=-Math.cos(b.heading)
-    wakes.emit(t,b.x+x,0,b.z+z,.62)
-    wakes.emit(t,b.x-1.4*x,0,b.z-1.4*z,1.05)
+    // Two diverging foam streaks keep their launch direction through a turn.
+    const heading=b.heading+(b.speed<0?Math.PI:0)
+    wakes.emit(t,b.x,0,b.z,-1,heading)
+    wakes.emit(t,b.x,0,b.z,1,heading)
     if(t>nextSlap){
       sound.playSurfaceStep('water',motor.position,.4)
       if(Math.abs(turn))sound.playSurfaceStep('wood',motor.position,.1)
@@ -792,7 +793,7 @@ function tickFrame({dt}){
   }
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   const space=room?.scene??scene
-  if(playing)combat.lens(dt,t,space)
+  if(playing)combat.lens(dt,t,space,studioHost.isStudioCameraActive())
   film.draw(space,camera,day,!!room)
   if(mode==='gear'||mode==='create')showcase(dt)
   if(playing&&!hudHidden){

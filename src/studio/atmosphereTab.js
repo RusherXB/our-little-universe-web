@@ -195,6 +195,19 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     }
   })
 
+  const depthControls = [['contactAO', 'Contact AO'], ['sunShafts', 'Sun Shafts']].map(([key, label]) => ({
+    key,
+    slider: ui.slider({
+      label, testId: 'slider-' + key,
+      min: PARAM_BOUNDS[key][0], max: PARAM_BOUNDS[key][1], step: 0.02,
+      format: v => v.toFixed(2),
+      onInput: value => {
+        host.applyAtmosphere?.({ [key]: value })
+        onAfterMutate?.('atmosphere')
+      }
+    })
+  }))
+
   const auroraSlider = ui.slider({
     label: 'Aurora Shimmer',
     testId: 'slider-auroraBoost',
@@ -217,6 +230,7 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     exposureSlider.el,
     bloomStrengthSlider.el,
     bloomThresholdSlider.el,
+    ...depthControls.map(control => control.slider.el),
     auroraSlider.el
   )
 
@@ -470,6 +484,7 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     exposureSlider.set(atm.exposure ?? 1)
     bloomStrengthSlider.set(atm.bloomStrength ?? 1)
     bloomThresholdSlider.set(atm.bloomThreshold ?? 1.12)
+    for (const { key, slider } of depthControls) slider.set(atm[key] ?? 1)
     auroraSlider.set(atm.auroraBoost ?? 0)
 
     claritySlider.set(clarityFromWater(water))

@@ -44,6 +44,12 @@ const vortex=`
     float glow=.18+(.23+band)*whirl + pow(r,7.);
     vec3 col=mix(vec3(.028,.035,.127),tint*glow,smoothstep(.04,.54,r));
     col+=vec3(1.,.85,.44)*(.32*exp(-13.*r)+.37*smoothstep(.87,.99,r)*whirl);
+    float ripple=sin(a*5.-t*1.7+sin(9.*a+t))*.021;
+    float seam=abs(r-.83+ripple);
+    float glints=pow(.5+.5*cos(a*23.+t*1.4),10.);
+    col+=tint*(.65+glints)*exp(-seam*81.);
+    col+=vec3(1.,.73,.29)*glints*exp(-abs(r-.91)*55.);
+    col+=tint*.24*pow(.5+.5*cos(3.*a+18.*r+t*2.),12.)*r;
     gl_FragColor=vec4(col,1.);
     #include <colorspace_fragment>
   }`
@@ -87,8 +93,8 @@ function motes(group,n,tint,radius,height){
   const p=new T.BufferAttribute(new Float32Array(n*3),3)
   points.setAttribute('position',p)
   const sparks=new T.Points(points,new T.PointsMaterial({
-    map:glowMap,color:tint.clone().multiplyScalar(2.2),transparent:true,
-    blending:T.AdditiveBlending,size:.32,depthWrite:false
+    map:glowMap,color:tint.clone().multiplyScalar(1.83),transparent:true,
+    blending:T.AdditiveBlending,size:n>100?.135:.24,depthWrite:false
   }))
   sparks.frustumCulled=false
   group.add(sparks)

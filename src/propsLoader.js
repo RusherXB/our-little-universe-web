@@ -1,3 +1,4 @@
+import { surface } from './surfaces.js'
 import * as THREE from 'three'
 import { decorateSeaArch } from './waterscape.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -26,7 +27,7 @@ function getLoader() {
 
 const DOUBLE_SIDE_NAMES = /Awning|Canvas|LilyPadLeaf|LotusPetals|WaterLanternPetals|WellWaterSurface|PavilionRoofShingles/i
 
-function toCozyMaterial(srcMat, meshName) {
+function toCozyMaterial(srcMat, meshName, propName) {
   if (!srcMat) return new THREE.MeshLambertMaterial({ color: 0xffffff })
   const isGlass = /LanternGlass/i.test(srcMat.name || '') || /LanternGlass/i.test(meshName || '')
   if (isGlass) {
@@ -42,11 +43,14 @@ function toCozyMaterial(srcMat, meshName) {
   }
   const map = srcMat.map ? atlas : null
   const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff)
-  return new THREE.MeshLambertMaterial({
+  const options = {
     map,
     color: col,
     side: DOUBLE_SIDE_NAMES.test(meshName || '') ? THREE.DoubleSide : THREE.FrontSide
-  })
+  }
+  return /pavilion|bench|lantern|house|bakery|barn|barrel|wood|bistro|stone|vault|ruin|storm_arch|well|stall/.test(propName)
+    ? surface(options)
+    : new THREE.MeshLambertMaterial(options)
 }
 
 export function loadPropTemplate(name) {
@@ -73,9 +77,9 @@ export function loadPropTemplate(name) {
           }, (g) => g.dispose())
           const isGlass = /LanternGlass/i.test(child.material?.name || '') || /LanternGlass/i.test(child.name || '')
           const mat = isGlass
-            ? toCozyMaterial(child.material, child.name)
+            ? toCozyMaterial(child.material, child.name, name)
             : assetCache.acquire(`prop:${name}:mat:${idx}`, () => {
-                const m = toCozyMaterial(child.material, child.name)
+                const m = toCozyMaterial(child.material, child.name, name)
                 if (name === 'sea_arch') decorateSeaArch(m)
                 return m
               }, (m) => m.dispose())

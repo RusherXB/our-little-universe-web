@@ -1,3 +1,5 @@
+import { sstep, noise, hash, stoneNoise } from './mineral.js'
+export { stoneNoise } from './mineral.js'
 import { actorField, bendGLSL } from './quality.js'
 import * as THREE from 'three'
 import { createFoliageMaterials, loadQuaterniusFoliage } from './foliage.js'
@@ -10,11 +12,6 @@ function ease(t) {
   t = clamp(t)
   return t * t * (3 - 2 * t)
 }
-// Quintic C2 smootherstep for crease-free terrain transitions.
-function sstep(t) {
-  t = clamp(t)
-  return t * t * t * (t * (t * 6 - 15) + 10)
-}
 function smaxC2(a, b, k) {
   const h = max(k - abs(a - b), 0) / k
   return max(a, b) + h * h * h * k * (1 / 6)
@@ -22,19 +19,6 @@ function smaxC2(a, b, k) {
 function sminC2(a, b, k) {
   return -smaxC2(-a, -b, k)
 }
-function hash(x, z) {
-  let n = Math.imul(x, 1597334677) ^ Math.imul(z, 3812015801)
-  n = Math.imul(n ^ (n >>> 16), 2246822519)
-  return ((n ^ (n >>> 13)) >>> 0) / 4294967296
-}
-function noise(x, z) {
-  const a = floor(x),
-    b = floor(z),
-    u = sstep(x - a),
-    v = sstep(z - b)
-  return mix(mix(hash(a, b), hash(a + 1, b), u), mix(hash(a, b + 1), hash(a + 1, b + 1), u), v) * 2 - 1
-}
-
 export const WATER_LEVEL = 0
 export const WORLD_HALF = 360
 export const MAP_HALF = 352
@@ -1166,32 +1150,18 @@ function random() {
 }
 const between = (a, b) => mix(a, b, random())
 
-let mineralPattern
-function stoneNoise() {
-  if (mineralPattern) return mineralPattern
-  const n = 128
-  const data = new Uint8Array(n * n * 4)
-  for (let x=0; x<n; x++) for (let z=0; z<n; z++) {
-    const i = (x + n*z) * 4
-    data[i] = 127 + 94 * noise(.0625*x,.0625*z) + 30 * noise(.25*x,.25*z)
-    data[i+1] = 127 + 126 * noise(.29*x,.29*z)
-    data[i+2] = 255 * hash(x,z)
-    data[i+3] = 255
-  }
-  const tex = new THREE.DataTexture(data,n,n)
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.generateMipmaps = true
-  tex.minFilter = THREE.LinearMipmapLinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.needsUpdate = true
-  return mineralPattern = tex
-}
-
 // All stone, including imported arches, uses the same world-space
-// sediment, moisture and lichen field. Lighting remains Lambert + shadows.
+// sediment, moisture and lichen field. Wet PBR stone also responds to grazing light.
 export function weatherStone(mat, water = 0) {
   mat.customProgramCacheKey = () => 'weathered-stone'
   mat.onBeforeCompile = shader => {
+    if (mat.isMeshStandardMaterial) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        roughnessFactor=clamp(.86-.39*wet+.16*(flecks.g-.5),.4,.97);
+        normal=normalize(normal+.078*mat3(viewMatrix)*(flecks-.5));
+      `)
+    }
     shader.uniforms.strataNoise = { value: stoneNoise() }
     shader.uniforms.tideLine = { value: water }
     shader.vertexShader = 'varying vec3 stoneP;\n' + shader.vertexShader.replace(
@@ -1291,7 +1261,7 @@ export class RockBatch {
       const geo=new RockBatch().prototypeFor(profile)
       const mat=weatherStone(name==='Waterfall ledges'
         ? new THREE.MeshPhongMaterial({vertexColors:true,shininess:58,specular:0x415d63,color:0xb5c4cf})
-        : new THREE.MeshLambertMaterial({vertexColors:true}),water)
+        : new THREE.MeshStandardMaterial({vertexColors:true}),water)
       const mesh=new THREE.InstancedMesh(geo,mat,stones.length)
       mesh.name=name+' / '+(profile===pebble?'pebbles':profile===riverStone?'river stones':'strata')
       mesh.userData.stones=stones

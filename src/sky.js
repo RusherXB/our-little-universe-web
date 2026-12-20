@@ -144,14 +144,20 @@ function makeSky(uniforms) {
           float a = texture2D(weather,uv).r;
           float detail = texture2D(weather,uv*3.7+vec2(.61,.3)-drift*1.7).r;
           float density = a + (detail-.5)*.36;
-          float cloud = smoothstep(.457,.492,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
+          // High veil drifts across the slower cumulus bank.
+          float veil = texture2D(weather,uv*vec2(.65,2.23)-drift*1.68+.17*a).r;
+          col = mix(col,mix(vec3(.21,.28,.48),mix(vec3(.90,.95,1.),peach,dusk),day),
+            .31*smoothstep(.44,.68,veil)*smoothstep(.035,.27,h));
+          float cloud = smoothstep(.444,.513,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
           float edge = smoothstep(.453,.598,density);
           float lower = texture2D(weather,uv*1.053-drift*.053).r;
           float bright = clamp(.94-edge+max(0.,a-lower)*5.4,0.,1.);
-          vec3 clouds = mix(vec3(.781,.855,.949),vec3(.94,.975,1.),bright);
+          vec3 clouds = mix(vec3(.665,.764,.914),vec3(.94,.975,1.),bright);
           clouds = mix(clouds,mix(vec3(.615,.376,.502),vec3(1.,.757,.542),bright),dusk);
           clouds = mix(vec3(.078,.113,.246),clouds,day);
-          float lining=(1.-edge)*pow(facing,3.)*.34;
+          float lining=(1.-edge)*pow(facing,5.)*.46;
+          clouds+=vec3(.33,.49,.84)*(1.-day)*exp(-dm*5.)*(1.-edge);
+          cloud*=mix(smoothstep(.032,.155,dm),1.,day);
           clouds+=day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.88);
           vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.07,.97,.91),day);
@@ -175,7 +181,7 @@ function makeSky(uniforms) {
           col += vec3(.281,.092,.003)*glow*dusk*day;
           col += vec3(1.,.235,.036)*exp(-ds*9.)*day;
           col += vec3(1.,.127,.132)*exp(-max(0.,ds-.035)*50.)*day;
-          col += vec3(.27,.452,.819)*exp(-dm*7.)*(1.-day);
+          col += vec3(.25,.41,.68)*(exp(-dm*6.)+.18*exp(-abs(dm-.046)*30.))*(1.-day);
           col = mix(col,vec3(1.56,1.41,1.17),1.-smoothstep(.036,.038,ds));
           float maria = texture2D(weather,(d.xy-lunar.xy)*6.8+.501).r;
           vec3 disk = vec3(1.13,1.19,1.28)-vec3(.129,.115,.093)*smoothstep(.404,.646,maria);
@@ -304,29 +310,34 @@ export function createSky(scene, renderer, camera, height, ponds) {
   const hemi = new THREE.HemisphereLight()
   const sun = new THREE.DirectionalLight()
   sun.castShadow = true
-  sun.shadow.mapSize.setScalar(contacts.quality.shadow)
-  Object.assign(sun.shadow.camera, { left: -69, right: 69, top: 69, bottom: -69, near: 1, far: 280 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00016
-  sun.shadow.normalBias = 0.031
-  sun.shadow.radius = 2
+  const shadow = sun.shadow
+  function fitShadow({shadow: resolution, shadowSpan}) {
+    const r=shadowSpan*.5, texel=shadowSpan/resolution
+    if(shadow.mapSize.x!==resolution){
+      shadow.map?.dispose()
+      shadow.map=null
+      shadow.mapSize.setScalar(resolution)
+    }
+    Object.assign(shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:25,far:245})
+    shadow.camera.updateProjectionMatrix()
+    // PCFSoft uses a fixed kernel. Scale receiver offset with its world footprint.
+    shadow.bias=-(.009+.32*texel)/220
+    shadow.normalBias=.011+.44*texel
+  }
+  fitShadow(contacts.quality)
   scene.fog = new THREE.FogExp2(0xffd1a9, 0.00118)
   scene.add(sky, hills, hemi, sun, sun.target)
-  const sunColor = color(0xffcd81),
-    skyColor = color(0xdedcff)
+  const sunColor = color(0xffb967),
+    skyColor = color(0xbacff6)
   const fogColor = color(0xffcd9b),
-    groundColor = color(0xdbabbb)
+    groundColor = color(0xd09988)
   const axisU=new THREE.Vector3(),axisV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
-  const midnight=color(0x7698ee),bounce=color(0x6b6391),nightFog=color(0x1c2f59)
+  const midnight=color(0x85b2eb),bounce=color(0x625586),nightFog=color(0x1c2f59)
   const warmSunTint=color(0xffaa55),coolSunTint=color(0x9fd4ff)
   const axes=[axisU,axisV]
   function update(time, phase, playerPosition, aerial = 0) {
-    const resolution=contacts.quality.shadow
-    if(sun.shadow.mapSize.x!==resolution){
-      sun.shadow.map?.dispose()
-      sun.shadow.map=null
-      sun.shadow.mapSize.setScalar(resolution)
-    }
+    const {shadow:resolution,shadowSpan}=contacts.quality
+    if(shadow.mapSize.x!==resolution)fitShadow(contacts.quality)
     uniforms.aerial.value = aerial
     hills.visible = aerial < .48
     scene.fog.density = lerp(ponds?.length===0?0.00074:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value
@@ -340,19 +351,19 @@ export function createSky(scene, renderer, camera, height, ponds) {
     const angle = phase * TAU + Math.PI * 0.5 + 0.171
     const lunar = uniforms.lunar.value.set(-Math.sin(angle), -0.154 * y, -Math.cos(angle)).normalize()
     const day = smoothstep(solar.y, -0.18, 0.07)
-    const dusk = 1 - smoothstep(Math.abs(solar.y), 0.015, 0.43)
+    const dusk = 1 - smoothstep(Math.abs(solar.y), 0.055, 0.51)
     uniforms.seconds.value = time
     uniforms.day.value = day
     uniforms.dusk.value = dusk
 
     const key = solar.y > -0.025 ? solar : lunar
     sun.position.copy(key)
-    sun.position.y = Math.max(0.395, sun.position.y)
+    sun.position.y = Math.max(0.285, sun.position.y)
     sun.position.normalize()
     // Quantize translation in the two axes of the light's orthographic view.
     axisU.crossVectors(up,sun.position).normalize()
     axisV.crossVectors(sun.position,axisU)
-    const step=138/resolution
+    const step=shadowSpan/resolution
     const target=sun.target.position.copy(playerPosition)
     for(const axis of axes){
       const d=target.dot(axis)
@@ -370,14 +381,14 @@ export function createSky(scene, renderer, camera, height, ponds) {
     else if (warmth < 0) sun.color.lerp(coolSunTint, Math.min(1, -warmth) * 0.55)
     sun.intensity *= uniforms.sunIntensityMult.value
     hemi.color
-      .set(0xd8edff)
+      .set(0xc2eaff)
       .lerp(skyColor, dusk)
       .lerp(midnight, 1 - day)
     hemi.groundColor
-      .set(0xc4bbd2)
+      .set(0xa2babb)
       .lerp(groundColor, dusk)
       .lerp(bounce, 1 - day)
-    hemi.intensity = lerp(0.76, 1.77, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
+    hemi.intensity = lerp(0.81, 1.71, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
     scene.fog.color
       .set(0xd9efff)
       .lerp(fogColor, dusk)

@@ -1,3 +1,4 @@
+import { surface } from '../surfaces.js'
 import * as T from 'three'
 import { createFoliageMaterials, loadQuaterniusFoliage } from '../foliage.js'
 import { spawnPropGroup } from '../propsLoader.js'
@@ -47,7 +48,7 @@ export function shore(scene, height, radius, trail, palette={}, steps=384) {
     if(max(p.getY(a),p.getY(b),p.getY(d))> -23.99)kept.push(a,b,d)
   }
   g.setIndex(kept)
-  const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
+  const m=new T.Mesh(g,surface({vertexColors:true}, 'ground'))
   m.receiveShadow=true
   m.name='Herb banks and shoals'
   scene.add(m)
@@ -75,8 +76,17 @@ function gardenMesh(scene, sky, points, bloom, palette) {
     const k=positions.length/3
     vertex(x*r+w*z,-.068,z*r-w*x,base)
     vertex(x*r-w*z,-.068,z*r+w*x,base)
-    vertex(x*r*1.68,bloom?.31:.28+.08*sin(j*5),z*r*1.68,tip)
-    indices.push(k,k+1,k+2)
+    if(palette.windswept && !bloom){
+      // A broad shoulder and curved, off-centre tip on the lavender sedges.
+      const h=.19+.059*sin(j*5), bend=.065+.036*cos(j)
+      vertex(x*r*1.31+.63*w*z,h*.68,z*r*1.31-.63*w*x,tip)
+      vertex(x*r*1.31-.63*w*z,h*.68,z*r*1.31+.63*w*x,tip)
+      vertex(x*(r*1.63+bend),h,z*(r*1.63+bend),tip)
+      indices.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)
+    }else{
+      vertex(x*r*1.68,bloom?.31:.28+.08*sin(j*5),z*r*1.68,tip)
+      indices.push(k,k+1,k+2)
+    }
   }
   if(bloom) {
     for(let j=0;j<6;j++){
@@ -96,14 +106,25 @@ function gardenMesh(scene, sky, points, bloom, palette) {
   mat.onBeforeCompile=s=>{
     s.uniforms.walkers=scene.userData.contacts.dry.uniform
     s.uniforms.seconds=sky.uniforms.seconds
-    s.vertexShader = bendGLSL+'uniform float seconds;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.solar=sky.uniforms.solar
+    s.uniforms.sunGain=sky.uniforms.sunIntensityMult
+    s.uniforms.day=sky.uniforms.day
+    s.vertexShader = bendGLSL+'varying vec2 leafLight; uniform float seconds; uniform vec3 solar;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
     float flex = max(position.y,0.);
     transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));
-    transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));`)
-    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
+    transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));
+    float edge=pow(max(dot(normalize(anchor-cameraPosition),solar),0.),4.);
+    leafLight=vec2(flex,edge*(.91+.09*sin(phase*2.1)));
+    transformed.xz+=vec2(.83,.25)*flex*flex*1.65;`)
+    s.fragmentShader='varying vec2 leafLight; uniform float sunGain,day;\n'+s.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        outgoingLight*=.77+.23*smoothstep(0.,.18,leafLight.x);
+        outgoingLight+=vec3(1.,.83,.39)*diffuseColor.rgb*sunGain*day*leafLight.x*leafLight.y*1.7;
+        #include <opaque_fragment>`)
+      .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
   }
   const mesh=new T.InstancedMesh(geometry,mat,points.length)
   mesh.name=bloom?'groundcover daisies':'groundcover fescue'

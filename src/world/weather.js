@@ -55,12 +55,14 @@ function drift(group,sky,{id,centers,height,half}){
         theta=6.283*(seed.y+cycle*1.7);
         vec3 p=position;
         p.y+=(rising?cycle:1.-cycle)*(biome==3.?1.3:8.+6.*seed.y);
-        p.x+=cycle*3.+.75*sin(theta);
+        p.x+=cycle*3.+.75*sin(theta)+.34*sin(theta*1.8+seed.z*6.);
+        p.y+=.12*sin(theta*2.+4.*seed.y);
         p.z+=.68*cos(theta*.74);
         vec4 q=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*q;
         fade=sin(cycle*3.14159265)*(1.-smoothstep(32.,72.,-q.z));
-        hue=tint;
+        hue=tint*(.85+.15*cos(theta*3.));
+        fade*=smoothstep(.65,2.,-q.z);
         gl_PointSize=min(32.,max(1.,(biome==4.?35.:79.)*(.6+seed.z)/max(1.,-q.z)));
       }`,
     fragmentShader:`
@@ -72,7 +74,16 @@ function drift(group,sky,{id,centers,height,half}){
         vec2 p=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*d;
         float r=length(p);
         vec3 rgb=hue;
-        if(biome<3.)r=length(vec2(p.x,p.y*2.+p.x*p.x*.7));
+        if(biome<3.){
+          float fold=abs(cos(theta*.86));
+          r=length(vec2(p.x,(p.y+.27*p.x*p.x)/(.19+.42*fold)));
+          rgb*=.74+.41*fold+.17*smoothstep(-.06,.06,p.y);
+        }
+        if(biome==4.){
+          float ice=pow(.5+.5*cos(6.*atan(p.y,p.x)),6.);
+          r*=1.6-.6*ice;
+          rgb+=vec3(.72,.84,1.)*ice*pow(.5+.5*sin(theta*3.),8.);
+        }
         if(biome==3.||biome==5.){
           r+=abs(p.x*p.y)*3.8;
           rgb*=2.4;

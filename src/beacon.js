@@ -27,8 +27,8 @@ export function modelKit() {
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(vec(0, 1, 0), b.clone().sub(a).normalize()))
     add(g, color, ...a.clone().lerp(b, 0.5).toArray())
   }
-  function finish() {
-    const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshLambertMaterial({ vertexColors: true }))
+  function finish(material = new T.MeshLambertMaterial({ vertexColors: true })) {
+    const mesh = new T.Mesh(mergeGeometries(parts), material)
     mesh.castShadow = mesh.receiveShadow = true
     parts.forEach((g) => g.dispose())
     parts.length = 0

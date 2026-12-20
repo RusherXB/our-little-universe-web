@@ -70,7 +70,7 @@ const fragment = /*glsl*/ `
   uniform vec4 swimmers[8];
   uniform float seconds,day,dusk,aerial,beaconLit,hasMirror;
   uniform float fresnelScale,waveHeight,foamIntensity;
-  uniform float biome;
+  uniform float biome,influence,sunIntensityMult;
   uniform vec2 icePool;
   varying vec3 surface;
   varying vec4 mirror;
@@ -86,6 +86,10 @@ const fragment = /*glsl*/ `
     vec2 waves=(a.gb-.5)+.59*(b.bg-.5)+.26*(fine.gb-.5);
     // The sheltered glacial basin is calmer than the open coast. Keep
     // swimmer wakes independent of the reduced wind fetch.
+    // Crosswind capillary waves dissipate in the shallows and at distance.
+    float nearField=1.-smoothstep(18.,84.,dist);
+    vec2 chop=texture2D(weather,p.yx*vec2(.38,.124)+vec2(-.053,.019)*seconds+.045*a.gb).gb-.5;
+    waves+=.25*nearField*chop*smoothstep(.0,.82,depth);
     float glacial=1.-smoothstep(8.,14.,distance(p,icePool));
     waves*=(1.-.84*glacial)*waveHeight;
     float wake=0.;
@@ -129,16 +133,24 @@ const fragment = /*glsl*/ `
     vec2 uv=mirror.xy/max(.001,mirror.w)+waves*vec2(.038,.058)*min(1.,32./dist);
     float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
     float valid=hasMirror*smoothstep(.002,.083,border)*smoothstep(.01,.5,mirror.w);
+    // Attenuate subpixel distant silhouettes at grazing incidence.
+    valid*=1.-.62*smoothstep(93.,390.,dist);
     vec3 reflected=mix(sky,texture2D(mirrorSampler,clamp(uv,.002,.998)).rgb,valid);
     // Keep neutral daytime cloud reflections airy blue-white without dimming sunset or saturated island reflections.
     float reflLuma=dot(reflected,vec3(.299,.587,.114));
     float reflSat=max(reflected.r,max(reflected.g,reflected.b))-min(reflected.r,min(reflected.g,reflected.b));
     float cloudRefl=valid*day*(1.-dusk)*smoothstep(.34,.72,reflLuma)*(1.-smoothstep(.16,.38,reflSat));
     reflected=mix(reflected,vec3(reflLuma*.91,reflLuma*.98,reflLuma*1.09),cloudRefl*.72);
+    // Preserve grazing reflection on the open sea. Only tame bright return
+    // from sheltered shallows, fading smoothly through the reef envelope.
+    float cove=(biome==3.?influence:0.)*(1.-smoothstep(1.4,6.5,depth))*day;
+    sea=mix(sea,vec3(.017,.435,.458)*sunlit,.56*cove);
+    fresnel*=1.-.43*cove*smoothstep(.13,.83,reflLuma);
     fresnel=mix(fresnel,.045,aerial);
     float ripple=sin(depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r);
     float foam=(1.-smoothstep(.036,.27,depth+.09*sin(seconds*1.5+4.*a.r)+.22*(fine.r-.44)));
-    foam+=.37*smoothstep(.67,.99,ripple)*shore;
+    float crest=depth-.19-.115*sin(1.47*seconds+5.*a.r)-.18*(b.r-.5);
+    foam+=.36*exp(-abs(crest)*17.)+.24*smoothstep(.69,.99,ripple)*shore;
     foam=clamp((foam*smoothstep(.29,.67,.58*fine.r+.42*b.r)+.32*wake)*foamIntensity,0.,.92);
     vec3 foamTint=mix(vec3(.081,.31,.39),vec3(.85,1.,.954),day)*sunlit;
     float alpha=mix(mix(body,1.,fresnel),1.,foam);
@@ -146,10 +158,12 @@ const fragment = /*glsl*/ `
     vec3 key=solar.y>-.034 ? solar:lunar;
     float direct=clamp(dot(reflect(-v,n),key),0.,1.);
     float strip=max(0.,dot(-v.xz,key.xz)/max(.00001,length(v.xz)*length(key.xz)));
-    float spec=pow(direct,740.)*2.8+pow(direct,52.)*.16;
-    float glitter=smoothstep(.74,.9,fine.a+.22*b.g)*smoothstep(.91,1.,strip)*smoothstep(.49,1.,direct);
+    float spec=pow(direct,620.)*1.89+pow(direct,61.)*.19;
+    float facets=.55*fine.a+.31*b.g+.14*a.b;
+    float glitter=smoothstep(.62,.82,facets)*smoothstep(.936,1.,strip)*smoothstep(.59,1.,direct);
+    float path=smoothstep(.963,.999,strip)*pow(direct,14.)*(.07+.21*facets);
     vec3 shine=mix(vec3(.47,.7,1.),mix(vec3(1.,.94,.73),vec3(1.,.56,.19),dusk),day);
-    col+=shine*sunlit*(spec+1.45*glitter)*smoothstep(0.,.38,depth)*(.44+.56*day);
+    col+=shine*sunlit*(spec+1.28*glitter+path)*(1.-.58*cove)*sunIntensityMult*smoothstep(0.,.38,depth)*(.44+.56*day);
     col+=vec3(.023,.88,.74)*(1.-day)*shore*pow(fine.a,16.)*(.27+.73*foam);
     if (beaconLit>.0) {
       vec2 offset=p-vec2(26.,-19.);

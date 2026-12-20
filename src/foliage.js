@@ -1,3 +1,4 @@
+import { surface } from './surfaces.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -34,8 +35,10 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
   }
 
   function injectBarkSway(mat, cacheTag) {
+    const grain = mat.onBeforeCompile
     mat.customProgramCacheKey = () => cacheTag
     mat.onBeforeCompile = (shader) => {
+      grain(shader)
       shader.uniforms.windTime = uniforms.windTime
       shader.vertexShader =
         `
@@ -63,11 +66,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
   function makeBarkMaterial(srcMat, key) {
     const map = srcMat?.map || null
     if (map) map.anisotropy = 4
-    const mat = new THREE.MeshLambertMaterial({
-      map,
-      vertexColors: true,
-      side: THREE.FrontSide
-    })
+    const mat = surface({map, vertexColors:true, side:THREE.FrontSide}, 'bark')
     return injectBarkSway(mat, 'quaternius-bark-' + key)
   }
 
@@ -118,6 +117,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
     mat.customProgramCacheKey = () => `leaves/${key}/${macroSway}/${rippleSway}/${rimPower}`
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = uniforms.windTime
+      shader.uniforms.sunPower = skyUniforms?.sunIntensityMult || defaultDay
       shader.uniforms.uSolar = uniforms.uSolar
       shader.uniforms.uLunar = uniforms.uLunar
       shader.uniforms.uDay = uniforms.uDay
@@ -147,6 +147,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
 
       shader.fragmentShader =
         `
+        uniform float sunPower, windTime;
         uniform vec3 uSolar;
         uniform vec3 uLunar;
         uniform float uDay;
@@ -188,7 +189,11 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
             float rim = 1. - abs(dot(viewDirF, worldNormalF));
             backlit += rim * rim * wrapLit * 0.64;
             vec3 sssTint = mix(vec3(0.24, 0.42, 0.80), mix(vec3(0.68, 0.92, 0.44), vec3(1.0, 0.72, 0.30), uDusk), uDay);
-            outgoingLight += diffuseColor.rgb * sssTint * (0.55 * backlit + 0.25 * wrapLit) * (0.16 + 0.28 * uDusk * uDay) * ${rimPower.toFixed(3)} * (0.3 + 0.7 * vCanopyGrad) * (0.45 + 0.55 * uDay);
+            float shimmer = .90+.10*sin(dot(vFoliageWorldPos,vec3(3.,2.,4.))-windTime*2.3);
+            float through = pow(max(0.,dot(-viewDirF,keyDirF)),4.)*shimmer;
+            outgoingLight += sqrt(max(diffuseColor.rgb,0.))*mix(vec3(.58,.85,.32),vec3(1.,.53,.14),uDusk)
+              *through*uDay*sunPower*(.064+.26*vCanopyGrad);
+            outgoingLight += sunPower * diffuseColor.rgb * sssTint * (0.55 * backlit + 0.25 * wrapLit) * (0.16 + 0.28 * uDusk * uDay) * ${rimPower.toFixed(3)} * (0.3 + 0.7 * vCanopyGrad) * (0.45 + 0.55 * uDay);
             #include <opaque_fragment>
           `
           )

@@ -59,14 +59,17 @@ export function createCombat(scene,state,sound,ui,camera,overlay=defaultOverlay)
     }
     stop=Math.max(0,stop-dt)
   }
-  function lens(dt,time,space=scene){
+  function lens(dt,time,space=scene,fixedCamera=false){
     const u=skills.ultimate
     if(u>0){
-      camera.translateZ(3*u)
-      camera.position.y+=u*1.23
+      // A Studio camera persists between frames, unlike the gameplay follow camera.
+      if(!fixedCamera){
+        camera.translateZ(3*u)
+        camera.position.y+=u*1.23
+      }
       space.fog?.color.lerp(ultFogColor,u*.47)
     }
-    camera.position.y+=shake*Math.sin(time*94)
+    if(!fixedCamera)camera.position.y+=shake*Math.sin(time*94)
     shake*=Math.exp(-13*dt)
     camera.updateMatrixWorld()
     overlay.update(dt,camera)

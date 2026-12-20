@@ -21,11 +21,11 @@ export function createRoom(run,makeMonster,context){
   Object.assign(key.shadow.camera,{left:-21,right:21,bottom:-21,top:21,near:.4,far:59})
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.mapSize.setScalar(Math.min(quality.shadow,2048))
-  key.shadow.normalBias=.028
-  key.shadow.bias=-.00018
+  key.shadow.normalBias=.009+.40*42/key.shadow.mapSize.x
+  key.shadow.bias=-.00015
   const rim=new T.DirectionalLight(0x9ebfff,1.35)
   rim.position.set(7,6,-9)
-  scene.add(key,rim,new T.HemisphereLight(0xffeddc,colors[dungeon.island],1.68))
+  scene.add(key,rim,new T.HemisphereLight(0xd8f3ff,colors[dungeon.island],1.56))
   const visuals=arena(scene,dungeon)
   const floor=()=>0
   const motor=createMotor(floor,visuals.obstacles,()=>-10,()=>0)

@@ -345,8 +345,9 @@ function gatherFireflyPositions(chart) {
     const hz = (part?.zHalf ?? ISLAND_Z_HALF[id]) * 0.72
     let placed = 0
     for (let tries = 0; tries < want * 20 && placed < want; tries++) {
-      const x = ox + (rand() * 2 - 1) * hx
-      const z = oz + (rand() * 2 - 1) * hz
+      const hearth = id === 0 && placed < 18 ? chart.sites?.CAMPFIRE_SITES?.[placed % 2] : null
+      const x = (hearth?.x ?? ox) + (rand() * 2 - 1) * (hearth ? 6 : hx)
+      const z = (hearth?.z ?? oz) + (rand() * 2 - 1) * (hearth ? 6 : hz)
       const y = heightFn(x, z)
       if (!Number.isFinite(y) || y < 0.35 || y > 16) continue
       xyz.push(x, y + 0.65 + rand() * 2.2, z)
@@ -504,8 +505,9 @@ export function createAmbientLife(scene, sky, chart, state) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp((135.0 + 75.0 * aSeed.z) / max(1.0, -mv.z), 1.5, 22.0);
-        vAlpha = night * pulse * distFade;
-        vWarm = aSeed.y;
+        gl_PointSize *= .78+.32*pulse;
+        vAlpha = night * pulse * distFade * smoothstep(.5,2.,-mv.z);
+        vWarm = .64*aSeed.y+.36*pulse;
       }`,
     fragmentShader: `
       varying float vAlpha;
@@ -515,7 +517,7 @@ export function createAmbientLife(scene, sky, chart, state) {
         float r = length(gl_PointCoord * 2.0 - 1.0);
         float halo = pow(max(0.0, 1.0 - r), 2.2) * 0.62;
         float core = 1.0 - smoothstep(0.08, 0.36, r);
-        vec3 col = mix(vec3(1.0, 0.82, 0.34), vec3(0.95, 0.98, 0.54), vWarm);
+        vec3 col = mix(vec3(1.0, 0.82, 0.34), vec3(0.68, 1.0, 0.47), vWarm);
         gl_FragColor = vec4(col, vAlpha * (halo + core));
         #include <colorspace_fragment>
       }`
@@ -534,14 +536,14 @@ export function createAmbientLife(scene, sky, chart, state) {
   const smokeRand = seeded(5501)
   for (const s of smokeSources) {
     if (s.kind === 'smoke') {
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 26; i++) {
         smokePos.push(s.x, s.y, s.z)
-        smokeSeed.push(smokeRand(), smokeRand(), i / 14)
+        smokeSeed.push(smokeRand(), smokeRand(), i / 26)
       }
     } else {
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 24; i++) {
         emberPos.push(s.x, s.y, s.z)
-        emberSeed.push(smokeRand(), smokeRand(), i / 12)
+        emberSeed.push(smokeRand(), smokeRand(), i / 24)
       }
     }
   }
@@ -575,9 +577,9 @@ export function createAmbientLife(scene, sky, chart, state) {
         float distFade = mix(1.0, 1.0 - smoothstep(105.0, 165.0, distance(p.xz, uFocus.xz)), uHasFocus);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp((160.0 + age * 540.0) / max(1.0, -mv.z), 2.0, 92.0);
+        gl_PointSize = clamp((280.0 + age * 720.0) / max(1.0, -mv.z), 2.0, 92.0);
         vAge = age;
-        vAlpha = sin(age * 3.14159265) * 0.28 * distFade * smoothstep(0.5, 2.5, -mv.z);
+        vAlpha = sin(age * 3.14159265) * 0.12 * distFade * smoothstep(0.5, 2.5, -mv.z);
       }`,
     fragmentShader: `
       uniform float uDay;
@@ -586,7 +588,9 @@ export function createAmbientLife(scene, sky, chart, state) {
       void main() {
         if (vAlpha <= 0.004) discard;
         float d = length(gl_PointCoord * 2.0 - 1.0);
-        float puff = 1.0 - smoothstep(0.18, 0.98, d);
+        vec2 q = gl_PointCoord*2.-1.;
+        float curl = sin(q.x*5.+vAge*8.)*cos(q.y*6.-vAge*4.);
+        float puff = 1.0 - smoothstep(.01, .94, d+.055*curl);
         vec3 dayCol = mix(vec3(1.0, 0.95, 0.90), vec3(0.89, 0.85, 0.95), vAge * 0.65);
         vec3 nightCol = mix(vec3(0.56, 0.52, 0.72), vec3(0.36, 0.39, 0.58), vAge);
         gl_FragColor = vec4(mix(nightCol, dayCol, uDay), vAlpha * puff);
@@ -617,18 +621,26 @@ export function createAmbientLife(scene, sky, chart, state) {
       varying float vAlpha;
       varying float vAge;
       void main() {
-        float age = fract(uTime * (0.28 + aSeed.x * 0.18) + aSeed.z);
+        // First seven particles at each hearth are interleaved flame tongues.
+        float flame = 1.-step(.28,aSeed.z);
+        float age = fract(uTime * mix(.37,.98,flame) * (.75+.51*aSeed.x) + aSeed.z*3.7);
+        float twist = age*7.4+aSeed.x*6.28;
         vec3 p = position + vec3(
           sin(age * 6.0 + aSeed.y * 6.283) * (0.24 + age * 0.55) + age * 0.4,
           age * 3.1,
           cos(age * 5.2 + aSeed.x * 6.283) * (0.22 + age * 0.45)
         );
+        p.xz+=.14*vec2(sin(twist),cos(twist));
+        vec3 tongue=position+vec3(.22*cos(aSeed.y*6.28)+.078*sin(twist),
+          -.33+age*.72, .21*sin(aSeed.y*6.28));
+        p=mix(p,tongue,flame);
         float distFade = mix(1.0, 1.0 - smoothstep(70.0, 115.0, distance(p.xz, uFocus.xz)), uHasFocus);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp((75.0 * (1.0 - age * 0.45)) / max(1.0, -mv.z), 1.5, 14.0);
-        vAge = age;
-        vAlpha = sin(age * 3.14159265) * 0.9 * distFade;
+        gl_PointSize=mix(gl_PointSize,min(220.,(590.-age*320.)/max(1.,-mv.z)),flame);
+        vAge = age+2.*flame;
+        vAlpha = sin(age * 3.14159265) * .9 * distFade*smoothstep(.16,.78,-mv.z);
       }`,
     fragmentShader: `
       varying float vAlpha;
@@ -636,9 +648,19 @@ export function createAmbientLife(scene, sky, chart, state) {
       void main() {
         if (vAlpha <= 0.004) discard;
         float r = length(gl_PointCoord * 2.0 - 1.0);
+        if(vAge>1.){
+          float life=vAge-2.;
+          vec2 p=gl_PointCoord*2.-1.;
+          p.x+=sin(p.y*4.+life*5.)*.105;
+          float body=length(vec2(p.x*(2.3-p.y),p.y));
+          float heat=1.-smoothstep(.04,.88,body);
+          vec3 hot=mix(vec3(1.,.13,.016),vec3(1.8,.84,.17),heat*(1.-life));
+          gl_FragColor=vec4(hot,vAlpha*(.81*heat+.19*exp(-3.*r))*(1.-smoothstep(.79,1.,r)));
+        }else{
         float core = 1.0 - smoothstep(0.05, 0.95, r);
         vec3 col = mix(vec3(1.0, 0.86, 0.44), vec3(1.0, 0.44, 0.18), vAge);
         gl_FragColor = vec4(col, vAlpha * core * core);
+        }
         #include <colorspace_fragment>
       }`
   })
@@ -649,6 +671,69 @@ export function createAmbientLife(scene, sky, chart, state) {
   emberPoints.renderOrder = 3
   emberPoints.raycast = () => {}
   group.add(emberPoints)
+
+  // One point batch for orbiting waystone sparks and sunlit dust.
+  const wisps = [], phases = []
+  for (const stone of chart.stones ?? []) {
+    const y = chart.height(stone.x,stone.z)
+    for (let i=0;i<28;i++) {
+      wisps.push(stone.x,y,stone.z)
+      phases.push(i/28,smokeRand(),1)
+    }
+  }
+  for (let i=0;i<168;i++) {
+    wisps.push(0,0,0)
+    phases.push(smokeRand(),smokeRand(),0)
+  }
+  const wispGeo=new T.BufferGeometry()
+  wispGeo.setAttribute('position',new T.Float32BufferAttribute(wisps,3))
+  wispGeo.setAttribute('seed',new T.Float32BufferAttribute(phases,3))
+  const wispMat=new T.ShaderMaterial({
+    uniforms:{...smokeUniforms, biome:sky?.uniforms?.biome ?? {value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      uniform float uTime,uDay,biome;
+      uniform vec3 uFocus;
+      attribute vec3 seed;
+      varying vec4 ink;
+      void main(){
+        float age=fract(seed.x+uTime*.19);
+        float a=age*6.283+seed.y*12.57;
+        vec3 p=position;
+        if(seed.z>.5){
+          p+=vec3(.65*cos(a),.22+age*2.44,.65*sin(a));
+          ink=vec4(.24,1.1,1.6,.95*(1.-smoothstep(16.,45.,distance(p.xz,uFocus.xz))));
+        }else{
+          vec2 field=fract(seed.xy+vec2(.008,.004)*uTime-uFocus.xz/26.)-.5;
+          p=uFocus+vec3(field.x*26.,.42+fract(31.*seed.y)*4.+.25*sin(a),field.y*26.);
+          float edge=1.-smoothstep(.28,.48,length(field));
+          ink=vec4(1.,.87,.49,uDay*.46*edge);
+          if(biome==4.){
+            float fall=fract(seed.y*21.+uTime*.13);
+            p.y=uFocus.y+7.-fall*7.5;
+            p.x+=.54*sin(a);
+            ink=vec4(.58,.82,1.,edge*sin(3.14159*fall)*(.67+.28*sin(3.*a)));
+          }
+        }
+        vec4 q=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*q;
+        gl_PointSize=clamp(mix(biome==4.?66.:28.,125.,seed.z)/max(1.,-q.z),1.,20.);
+        ink.a*=sin(age*3.14159)*smoothstep(.75,2.,-q.z);
+      }`,
+    fragmentShader:`
+      varying vec4 ink;
+      void main(){
+        float d=length(gl_PointCoord*2.-1.);
+        gl_FragColor=vec4(ink.rgb,ink.a*(1.-smoothstep(.01,.91,d)));
+        #include <colorspace_fragment>
+      }`
+  })
+  const wispsMesh=new T.Points(wispGeo,wispMat)
+  wispsMesh.name='Waystone sparks and dust'
+  wispsMesh.frustumCulled=false
+  wispsMesh.raycast=()=>{}
+  group.add(wispsMesh)
+  ownedGeos.push(wispGeo)
+  ownedMats.push(wispMat)
 
   // 5. Open-Sea Channel Beacons (real floating water_lantern.glb lotus lanterns — zero stick pins)
   const buoyData = gatherBuoys(chart)
@@ -830,7 +915,8 @@ export function createAmbientLife(scene, sky, chart, state) {
     smokeUniforms.uTime.value = time
     smokeUniforms.uDay.value = d
     smokeUniforms.uHasFocus.value = hasFocus ? 1 : 0
-    if (hasFocus) smokeUniforms.uFocus.value.set(fx, 0, fz)
+    if (hasFocus) smokeUniforms.uFocus.value.set(fx, focus.y ?? 0, fz)
+    wispGeo.setDrawRange(0,wisps.length/3-168+Math.floor(168*(scene.userData.contacts?.quality?.density ?? 1)))
     smokePoints.visible = smokePos.length > 0
     emberPoints.visible = emberPos.length > 0
 

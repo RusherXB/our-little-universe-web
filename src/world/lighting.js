@@ -117,7 +117,7 @@ export const EMITTER_PROFILES = {
   },
   hero_lantern: {
     color: 0x90e0ff,
-    intensity: 1.25,
+    intensity: 0.72,
     distance: 3.8,
     atlasRadius: 0,
     atlasStrength: 0,

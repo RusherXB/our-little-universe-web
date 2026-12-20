@@ -6,6 +6,8 @@ import * as T from 'three'
 export function createFilm(renderer, sky, contacts) {
   const filmUniforms = {
     exposure: { value: 1.0 },
+    sunShafts: { value: 1.0 },
+    contactAO: { value: 1.0 },
     bloomStrength: { value: 0.78 },
     bloomThreshold: { value: 1.22 },
     causticsGain: { value: 1.0 }
@@ -48,38 +50,6 @@ export function createFilm(renderer, sky, contacts) {
   }
   const step = new T.Vector2(),
     size = new T.Vector2()
-  const isolate = stage(
-    { frame: { value: color.texture }, px: { value: step }, bloomThreshold: filmUniforms.bloomThreshold },
-    `
-    uniform sampler2D frame;
-    uniform vec2 px;
-    uniform float bloomThreshold;
-    vec3 bright(vec2 p) {
-      vec3 c=texture2D(frame,p).rgb;
-      float l=dot(c,vec3(.24,.69,.07));
-      return min(c,vec3(2.2))*smoothstep(bloomThreshold,bloomThreshold+.42,l);
-    }
-    void main(){
-      vec2 u=vec2(px.x,-px.y);
-      vec3 c=bright(v+px)+bright(v-px)+bright(v+u)+bright(v-u);
-      gl_FragColor=vec4(c*.25,1.);
-    }
-  `
-  )
-  const blur = stage(
-    { frame: { value: a.texture }, delta: { value: new T.Vector2() } },
-    `
-    uniform sampler2D frame;
-    uniform vec2 delta;
-    void main() {
-      vec3 col=texture2D(frame,v).rgb*.196;
-      col+=(texture2D(frame,v+delta*1.41).rgb+texture2D(frame,v-delta*1.41).rgb)*.289;
-      col+=(texture2D(frame,v+delta*3.39).rgb+texture2D(frame,v-delta*3.39).rgb)*.095;
-      col+=(texture2D(frame,v+delta*5.42).rgb+texture2D(frame,v-delta*5.42).rgb)*.018;
-      gl_FragColor=vec4(col,1.);
-    }
-  `
-  )
   const lens = {
     enclosed: {value:false},
     depthMap: { value: color.depthTexture },
@@ -89,14 +59,72 @@ export function createFilm(renderer, sky, contacts) {
     px: { value: step },
     shaftLight: { value: 0 },
     shafts: { value: 0 },
+    aoSamples: { value: 0 },
+    contactAO: filmUniforms.contactAO,
+    projectionScale: { value: 1 },
+    mistColor: { value: new T.Color() },
+    mistDensity: sky.uniforms.fogDensityMult,
+    dusk: sky.uniforms.dusk,
     quality: { value: 0 },
     causticsGain: filmUniforms.causticsGain,
     weather: sky.uniforms.weather,
     time: sky.uniforms.seconds,
     aerial: sky.uniforms.aerial,
+    bathymetry: sky.sea.material.uniforms.bed,
     cells: { value: causticMap() },
     lamps: { value: null }
   }
+  const isolate = stage(
+    { frame: { value: color.texture }, px: lens.px, bloomThreshold: filmUniforms.bloomThreshold,
+      sunScreen: lens.sunScreen, shafts: lens.shafts, depthMap: lens.depthMap, shaftLight: lens.shaftLight },
+    `
+    uniform sampler2D frame;
+    uniform vec2 px;
+    uniform float bloomThreshold,shafts,shaftLight;
+    uniform vec2 sunScreen;
+    uniform sampler2D depthMap;
+    // Integrate sky visibility into the spare alpha channel of quarter-size bloom.
+    // The same separable kernel softens the sparse radial samples.
+    float scattering(){
+      if(shaftLight<=0. || shafts<1.)return 0.;
+      vec2 ray=sunScreen-v;
+      float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      float light=0.;
+      for(int i=0;i<12;i++){
+        if(float(i)>=shafts)break;
+        float u=(float(i)+offset)/shafts;
+        vec2 uv=v+ray*u*.63;
+        float sky=smoothstep(.995,.9996,texture2D(depthMap,uv).r);
+        light+=sky*(1.-.76*u);
+      }
+      return light/shafts;
+    }
+    vec3 bright(vec2 p) {
+      vec3 c=texture2D(frame,p).rgb;
+      float l=dot(c,vec3(.24,.69,.07));
+      return min(c,vec3(2.2))*smoothstep(bloomThreshold,bloomThreshold+.42,l);
+    }
+    void main(){
+      vec2 u=vec2(px.x,-px.y);
+      vec3 c=bright(v+px)+bright(v-px)+bright(v+u)+bright(v-u);
+      gl_FragColor=vec4(c*.25,scattering());
+    }
+  `
+  )
+  const blur = stage(
+    { frame: { value: a.texture }, delta: { value: new T.Vector2() } },
+    `
+    uniform sampler2D frame;
+    uniform vec2 delta;
+    void main() {
+      vec4 col=texture2D(frame,v)*.196;
+      col+=(texture2D(frame,v+delta*1.41)+texture2D(frame,v-delta*1.41))*.289;
+      col+=(texture2D(frame,v+delta*3.39)+texture2D(frame,v-delta*3.39))*.095;
+      col+=(texture2D(frame,v+delta*5.42)+texture2D(frame,v-delta*5.42))*.018;
+      gl_FragColor=col;
+    }
+  `
+  )
   const sun = new T.Vector3()
   const finish = stage(
     {
@@ -115,9 +143,13 @@ export function createFilm(renderer, sky, contacts) {
     ${optics}
     void main(){
       vec3 c=texture2D(frame,v).rgb;
-      if(!enclosed)c=atmosphere(c);
+      vec3 point=reconstruct(v);
+      vec4 scatter=texture2D(glare,v);
+      if(!enclosed)c=atmosphere(c,point,scatter.a);
+      if(enclosed || (aerial<.5 && point.y>level(point.xz)+.015))
+        c*=1.-contactShade(point)*vec3(1.,.92,.84);
       c*=exposure;
-      vec3 glow=texture2D(glare,v).rgb;
+      vec3 glow=scatter.rgb;
       vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
       c*=grade;
       float luma=dot(c,vec3(.24,.69,.07));
@@ -149,11 +181,15 @@ export function createFilm(renderer, sky, contacts) {
     lens.lamps.value ??= lightAtlas(contacts.lamps)
     lens.quality.value = contacts.quality.caustics
     lens.shafts.value = contacts.quality.shafts
+    lens.aoSamples.value = contacts.quality.aoSamples
+    lens.projectionScale.value = .5*camera.projectionMatrix.elements[5]
+    if(scene.fog)lens.mistColor.value.copy(scene.fog.color)
     sun.copy(sky.uniforms.solar.value).multiplyScalar(350).add(camera.position).project(camera)
     lens.sunScreen.value.set(0.5 + 0.5 * sun.x, 0.5 + 0.5 * sun.y)
     lens.shaftLight.value =
-      sun.z < 1 && Math.abs(sun.x) < 1.35 && Math.abs(sun.y) < 1.32
-        ? day * (0.09 + 0.24 * sky.uniforms.dusk.value)
+      !enclosed && sun.z < 1 && sun.z > -1 && sky.uniforms.aerial.value < .5
+        ? day * (.14 + .32 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
+          * sky.uniforms.sunIntensityMult.value * (1 - T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),.94,1.39))
         : 0
     renderer.getDrawingBufferSize(size)
     if (color.width !== size.x || color.height !== size.y) {

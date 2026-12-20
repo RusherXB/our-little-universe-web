@@ -154,6 +154,8 @@ export function createStudioHost(deps = {}) {
 
     const film = getFilm()
     if (film?.uniforms) {
+      if (film.uniforms.contactAO) film.uniforms.contactAO.value = atmosphere.contactAO
+      if (film.uniforms.sunShafts) film.uniforms.sunShafts.value = atmosphere.sunShafts
       if (film.uniforms.exposure) film.uniforms.exposure.value = atmosphere.exposure
       if (film.uniforms.bloomStrength) film.uniforms.bloomStrength.value = atmosphere.bloomStrength
       if (film.uniforms.bloomThreshold) film.uniforms.bloomThreshold.value = atmosphere.bloomThreshold

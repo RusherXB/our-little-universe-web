@@ -90,7 +90,7 @@ uniform mat4 unproject;
 uniform vec3 eye;
 uniform vec2 sunScreen,px;
 uniform float time,shafts,quality,aerial,shaftLight,causticsGain;
-uniform sampler2D depthMap,cells,weather,lamps;
+uniform sampler2D depthMap,cells,weather,lamps,bathymetry;
 float level(vec2 point){
   #ifndef SEA_LEVEL_ONLY
   // Mill race and aqueduct follow the same grade as their stone channel.
@@ -142,14 +142,39 @@ vec3 lampBounce(vec2 cell,vec2 grid,vec3 receiver,vec3 N){
   float flk=ci<.5?(.93+.07*sin(time*7.3+t.g)):(.97+.03*sin(time*4.2+t.g));
   return tint*atten*edge*facing*nearShaft*pwr*flk;
 }
-vec3 atmosphere(vec3 c){
-  if(aerial>.5)return c;
-  vec3 p=reconstruct(v);
+uniform float aoSamples,contactAO,projectionScale,mistDensity,dusk;
+uniform vec3 mistColor;
+// Estimate the visible hemisphere in a local 38 cm neighbourhood. A sloped
+// plane contributes nothing. Reject depth jumps instead of outlining silhouettes.
+float contactShade(vec3 p){
   float range=length(p-eye);
+  if(aoSamples<1. || contactAO<=0. || range>31.)return 0.;
+  vec3 N=surfaceNormal(v,p);
+  float radius=clamp(.32*projectionScale/(px.y*max(range,.2)),3.,42.);
+  vec2 axis=vec2(.924,.383);
+  float blocked=0.;
+  for(int i=0;i<8;i++){
+    if(float(i)>=aoSamples)break;
+    vec2 uv=v+axis*px*radius*(.26+.69*mod(float(i)*.625,1.));
+    vec3 delta=reconstruct(clamp(uv,px,1.-px))-p;
+    float d2=dot(delta,delta);
+    float w=max(0.,1.-d2/.1444);
+    blocked+=w*w*max(0.,(dot(N,delta)-.006)*inversesqrt(d2+.0002)-.08);
+    axis=mat2(-.737,.676,-.676,-.737)*axis;
+  }
+  return min(.34,blocked*1.48*contactAO/aoSamples)*(1.-smoothstep(17.,31.,range));
+}
+vec3 atmosphere(vec3 c,vec3 p,float scatter){
+  if(aerial>.5)return c;
+  float range=length(p-eye);
+  // Use the live fog tint. Keep the sky and transparent ocean (resolved
+  // depth on the seabed) out of the land haze.
+  if(range>22. && p.y>=0. && texture2D(depthMap,v).r<1.){
+    float haze=1.-exp(-.0026*mistDensity*(range-22.));
+    float low=exp(-max(0.,p.y)*.026);
+    c=mix(c,mistColor,haze*(.25+.23*low)*(.6+.4*day));
+  }
   if(range<235.){
-    // A fine veil separates distant tree lines while the near paths stay saturated.
-    float haze=smoothstep(37.,155.,range)*day;
-    c=mix(c,mix(vec3(.51,.57,.74),vec3(dot(c,vec3(.26,.64,.1))),.51),haze*.29*(1.-smoothstep(185.,235.,range)));
     float line=level(p.xz);
     float depth=line-p.y;
     vec3 receiver=p;
@@ -159,6 +184,11 @@ vec3 atmosphere(vec3 c){
       // tint changed abruptly at 6 m depth and a camera range of 105 m.
       if(depth<24. && range<220.){
         float visibility=exp(-max(depth,0.)*.16)*(1.-smoothstep(90.,220.,range));
+        // Submerged arch footings write opaque depth even under deep,
+        // reflective water. Only refract and shade the visible shelf.
+        vec2 bedSize=vec2(textureSize(bathymetry,0));
+        float shelf=texture2D(bathymetry,.5+receiver.xz/bedSize).r;
+        visibility*=1.-smoothstep(5.,16.,line-shelf);
         vec2 st=p.xz+vec2(.31,.46)*p.y;
         vec2 drift=time*vec2(.028,-.021);
         vec2 warp=texture2D(weather,st*.13+drift).gb-.5;
@@ -174,16 +204,16 @@ vec3 atmosphere(vec3 c){
         float glint=texture2D(cells,st*.119+drift*.41+.023*warp).r;
         if(quality>1.) {
           float second=texture2D(cells,st.yx*.156-drift*.62-.027*warp).r;
-          glint=.51*(glint+second)+1.6*glint*second;
+          glint=.53*(glint+second)+1.86*glint*second;
         }
         float light=glint*smoothstep(.02,.46,depth)*exp(-max(depth,0.)*.55);
         // Pure Beer-Lambert attenuation tames bright snow/sand shelves smoothly into deep teal.
         vec3 bedAtten=exp(-vec3(.66,.28,.17)*max(depth,0.));
         c=mix(c,c*bedAtten,visibility);
-        c+=vec3(.68,.95,.92)*light*visibility*(.011+.15*day)*smoothstep(.04,.48,c.g)*causticsGain;
+        c+=vec3(.68,.95,.92)*light*visibility*(.011+.21*day)*smoothstep(.04,.48,c.g)*causticsGain;
       }
     }
-    if(abs(depth)<.25)c*=mix(vec3(.62,.72,.81),vec3(1.),smoothstep(.0,.24,abs(depth)));
+    if(abs(depth)<.25)c*=mix(vec3(.78,.85,.91),vec3(1.),smoothstep(.0,.24,abs(depth)));
     if(day<1.){
       vec2 grid=receiver.xz+${WORLD_HALF}.;
       vec2 base=floor(grid-.5);
@@ -212,16 +242,10 @@ vec3 atmosphere(vec3 c){
     float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
     c*=1.-vec3(.055,.058,.062)*day*smoothstep(.42,.68,cloud)*(1.-smoothstep(165.,235.,range));
   }
-  if(shaftLight>.0 && range<450.){
-    vec2 stepUV=(sunScreen-v)*(.32/shafts);
-    float sum=0.;
-    for(int i=0;i<12;i++){
-      if(float(i)>=shafts)break;
-      vec2 uv=v+stepUV*(float(i)+.5);
-      float z=texture2D(depthMap,uv).r;
-      sum+=smoothstep(.996,1.,z)*(1.-float(i)/shafts);
-    }
-    c+=vec3(1.,.71,.38)*(sum/shafts)*(1.-smoothstep(330.,450.,range))*shaftLight*exp(-length(v-sunScreen)*2.1);
+  if(shaftLight>0.){
+    vec2 direction=(v-sunScreen)*vec2(px.y/px.x,1.);
+    float volume=smoothstep(.3,6.,range)*(1.-smoothstep(180.,680.,range));
+    c+=mix(vec3(1.,.89,.66),vec3(1.,.58,.22),dusk)*scatter*shaftLight*volume*exp(-length(direction)*2.8);
   }
   return c;
 }
@@ -229,5 +253,9 @@ vec3 atmosphere(vec3 c){
 vec3 filmic(vec3 c){
   vec3 x=c*.76;
   vec3 curve=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
-  return mix(c,curve,smoothstep(.045,.96,max(c.r,max(c.g,c.b)))*.81+.16);
+  float peak=max(c.r,max(c.g,c.b));
+  vec3 graded=mix(c,curve,mix(.16,1.,smoothstep(.045,1.32,peak)));
+  // Ease intense filaments into paper white without clipping their colour.
+  vec3 hot=max(graded-.82,0.);
+  return min(graded,.82)+hot/(1.+hot*2.65);
 }`

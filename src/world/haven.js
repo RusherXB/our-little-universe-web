@@ -173,35 +173,12 @@ function welcome(scene,obstacles) {
   at(6,1.36,.55,.66)
   place('wishing_well',-16,18,.74)
   at(-16,18,1.05,2.8)
-  const embers=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-    color:0xff961d,side:T.DoubleSide,transparent:true,map:tex,depthWrite:false,blending:T.AdditiveBlending
-  }),42)
-  embers.frustumCulled=false
-  const dummy=new T.Object3D()
-  fire.add(embers)
-  let embersReady=false
-  return (t,day,focus)=>{
+  return (t,day)=>{
     wisp.material.opacity=.76+.21*sin(t*2.2)
     windows.material.color.set(0xffca72).multiplyScalar(1.58-1.05*day)
     updatePropLanternGlass(day)
     heart.material.opacity=.84+.09*sin(t*14)
     ovHeart.material.opacity=.82+.1*sin(t*13+1.4)
-    if(embersReady&&focus){
-      const dx=focus.x-4,dz=focus.z-1
-      if(dx*dx+dz*dz>48*48)return
-    }
-    for(let j=0;j<42;j++){
-      const flame=j<14,u=(j*.382+t*(flame?1.7:.57))%1
-      const a=j*2.4+u,r=.34*(1-u*.82)
-      dummy.position.set(cos(a)*r+.23*u*u,.16+u*(flame?.63:1.87),sin(a)*r)
-      const s=(1-u)*(flame?.68:.14)
-      dummy.scale.set(s,flame?s*1.65:s,s)
-      dummy.rotation.y=a
-      dummy.updateMatrix()
-      embers.setMatrixAt(j,dummy.matrix)
-    }
-    embers.instanceMatrix.needsUpdate=true
-    embersReady=true
   }
 }
 
