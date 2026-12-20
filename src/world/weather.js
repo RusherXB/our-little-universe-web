@@ -1,3 +1,4 @@
+import {creatures} from './creatures.js'
 import * as T from 'three'
 import {animalBatch,finishBatch,createSheep} from '../animals.js'
 import {createButterflies,createGulls} from '../wildlife.js'
@@ -168,31 +169,8 @@ function habitats(chart){
 }
 
 function walkers(group,chart,name,routes){
-  const batches=[]
-  if(routes.length)loadPropTemplate(name).then(parts=>{
-    for(const p of parts??[])batches.push(animalBatch(group,name,p.geo,p.mat,routes.length))
-  })
-  const pose=new T.Object3D()
-  const owl=name==='owl',crab=name==='coastal_crab'
-  return (t,focus)=>{
-    let n=0
-    for(const p of routes){
-      if((p.x-focus.x)**2+(p.z-focus.z)**2>50**2)continue
-      const beat=t*(crab?2.5:.65)+p.phase
-      const u=beat-.93*sin(beat)
-      const x=p.x+(owl?0:crab?.62:1.9)*cos(u)
-      const z=p.z+(owl||crab?0:1.16)*sin(u)
-      const y=chart.height(x,z)
-      const bounce=owl?0:.028*(1.-cos(beat))*abs(sin(10*u))
-      pose.position.set(x,y+bounce,z)
-      pose.rotation.set(crab?0:.077*sin(beat),owl?p.phase+.56*sin(t):crab?.08*sin(9*u):atan2(-1.9*sin(u),1.16*cos(u)),.034*sin(beat*8))
-      pose.scale.setScalar(p.size)
-      pose.updateMatrix()
-      for(const mesh of batches)mesh.setMatrixAt(n,pose.matrix)
-      n++
-    }
-    for(const mesh of batches)finishBatch(mesh,n)
-  }
+  const id={fox:'meadow_fox',snow_fox:'snow_fox_winter',deer:'woodland_deer',owl:'snow_owl',coastal_crab:'shore_crab'}[name]
+  return creatures(group,id,routes,chart.height)
 }
 
 function reef(group,chart,rings){

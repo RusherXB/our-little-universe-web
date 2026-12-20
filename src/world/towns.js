@@ -246,10 +246,18 @@ export function towns(group,sky,obstacles,chart){
   }
   if(chart.id===1||chart.id===3){
     const center=chart.centers[1]
-    for(const x of [center.x-3,center.x+5]){
+    const ground=group.userData.ground??chart.height
+    const clearWater=(x,z)=>{
+      for(let i=0;i<8;i++){
+        const u=x+2.1*cos(i*PI/4),v=z+2.1*sin(i*PI/4)
+        if(ground(u,v)>-.48)return false
+      }
+      return ground(x,z)<-.74
+    }
+    for(const x of [center.x-9,center.x+10]){
       let z=center.z-23
-      while(z>center.z-55 && chart.height(x,z)>-.74)z--
-      if(chart.height(x,z)>-.74)continue
+      while(z>center.z-65&&!clearWater(x,z))z--
+      if(!clearWater(x,z))continue
       const boat=prop(group,'wooden_rowboat',x,0,z,x)
       moving.push(t=>{
         boat.position.y=.022+.061*sin(2.05*t+x)

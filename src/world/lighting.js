@@ -208,7 +208,7 @@ export function createLampPool(scene, size = POOL_SIZE) {
     }
     if (heroPos) {
       heroEntry.x = heroPos.x
-      heroEntry.y = heroPos.y + 0.95
+      heroEntry.y = heroPos.y
       heroEntry.z = heroPos.z
       consider(heroEntry, EMITTER_PROFILES.hero_lantern)
     }

@@ -69,7 +69,7 @@ export function frontier(land,sky,chart,obstacles,state){
     const soil=noise(x*.011,z*.011)+.24*noise(x*.036,z*.036)+.13*moisture+.07*curvature
     if(i%3===0&&soil>.14&&y<34){
       const id=biome(x,z)
-      heroes.push([x,z,5+rand()*7,id===4?'pine':id===2?'maple':id===1?(rand()<.58?'sakura':'birch'):'broadleaf'])
+      heroes.push([x,z,5+rand()*7,id===3?'palm':id===4?'pine':id===2?'maple':id===1?(rand()<.58?'sakura':'birch'):'broadleaf'])
     }
     if(i%3===0){
       for(let j=0;j<5;j++){

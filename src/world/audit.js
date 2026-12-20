@@ -1,3 +1,4 @@
+import {livingById} from './livingCatalog.js'
 import {HAVEN_PADS,HOME_PLOTS,training,gate,waystone} from './haven.js'
 import {landing,navigable} from './sailing.js'
 
@@ -12,7 +13,7 @@ const havenFixtures=[
  ...[-1,0,1].map(i=>['training_dummy',training.x+i*2.75,training.z-Math.abs(i)*1.5])
 ]
 const buildings=/house|barn|windmill|bakery|cottage|pavilion|vault/
-export function auditGrounding(chart,{trees=[],rocks=[],boats=[],obstacles=[],arches=[]}={}){
+export function auditGrounding(chart,{trees=[],rocks=[],boats=[],obstacles=[],arches=[],living=[]}={}){
   const {height,trail}=chart
   const counts={},violations=[]
   let maxGap=0,treeSlope=0
@@ -56,6 +57,38 @@ export function auditGrounding(chart,{trees=[],rocks=[],boats=[],obstacles=[],ar
     if(!c)continue
     for(const p of c.id?c.townPads:HAVEN_PADS){
       if(Math.abs(x-c.originX-p.x)<p.w/2&&Math.abs(z-c.originZ-p.z)<p.d/2)issue(name,x,z,'parcel',p.build)
+    }
+  }
+  const pads=[...chart.parts.flatMap(c=>(c.pads||HAVEN_PADS).map(c.point)),...chart.pads,...HOME_PLOTS]
+  for(let i=0;i<living.length;i++){
+    const {id,x,y,z,yaw,scale,medium,space}=living[i]
+    const a=livingById.get(id)
+    count(id)
+    const [w,d]=a.feet.map(n=>n*scale)
+    const r=Math.hypot(w,d),c=Math.cos(yaw),s=Math.sin(yaw)
+    const slope=Math.atan(Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5)))*180/Math.PI
+    if(a.category==='trees')treeSlope=Math.max(treeSlope,slope)
+    if(!(slope<=26))issue(id,x,z,'slope',slope)
+    if(Math.abs(height(x,z)-y)>.001)issue(id,x,z,'base',y)
+    if(trail(x,z)<5.75+r)issue(id,x,z,'road',trail(x,z))
+    if(pads.some(p=>Math.abs(x-p.x)<p.w/2+r+.8&&Math.abs(z-p.z)<p.d/2+r+1.7))issue(id,x,z,'parcel')
+    for(const b of chart.bridges){
+      const u=b.bx-b.ax,v=b.bz-b.az
+      const t=Math.max(0,Math.min(1,((x-b.ax)*u+(z-b.az)*v)/(u*u+v*v)))
+      if(Math.hypot(x-b.ax-t*u,z-b.az-t*v)<5.75+r)issue(id,x,z,'deck')
+    }
+    for(const q of living.slice(0,i))
+      if(Math.hypot(x-q.x,z-q.z)<space+q.space)issue(id,x,z,'overlap',q.id)
+    if(medium==='swim'){
+      if(y+a.size[1]*scale>-.1)issue(id,x,z,'depth',y)
+      continue
+    }
+    for(const u of [-w,0,w])for(const v of [-d,0,d]){
+      const h=height(x+u*c+v*s,z+v*c-u*s)
+      if(medium==='sea'?h>=0:h<=.08)issue(id,x,z,'waterline',h)
+      const gap=Math.abs(h-y)
+      maxGap=Math.max(maxGap,gap)
+      if(!(gap<=.08))issue(id,x,z,'gap',gap)
     }
   }
   for(const b of chart.bridges){

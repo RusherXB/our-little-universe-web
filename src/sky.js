@@ -336,12 +336,14 @@ export function createSky(scene, renderer, camera, height, ponds) {
   const midnight=color(0x85b2eb),bounce=color(0x625586),nightFog=color(0x1c2f59)
   const warmSunTint=color(0xffaa55),coolSunTint=color(0x9fd4ff)
   const axes=[axisU,axisV]
+  let azureClarity=0
   function update(time, phase, playerPosition, aerial = 0) {
     const {shadow:resolution,shadowSpan}=contacts.quality
     if(shadow.mapSize.x!==resolution)fitShadow(contacts.quality)
     uniforms.aerial.value = aerial
     hills.visible = ponds?.length!==0 && aerial < .48
-    scene.fog.density = lerp(ponds?.length===0?0.00054:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value
+    azureClarity+=(Number(uniforms.biome.value===3)-azureClarity)*.025
+    scene.fog.density = lerp(ponds?.length===0?0.00054:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value * (1-.115*azureClarity)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value

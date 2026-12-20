@@ -716,6 +716,7 @@ export async function loadQuaterniusFoliage(
 
     const buckets = new Map()
     for (const item of treePlacements) {
+      if(item.species==='palm')continue
       const species = item.sakura ? 'sakura' : item.species
       const variants = treeSpecies[species] || treeSpecies.broadleaf
       if (!variants.length) continue

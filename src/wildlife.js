@@ -1,3 +1,4 @@
+import {creatures} from './world/creatures.js'
 import * as T from 'three'
 import { FIELDS, inStructureFootprint, waterLevelAt } from './island.js'
 import { animalBatch, createSheep, finishBatch } from './animals.js'
@@ -337,28 +338,7 @@ export function crabRuns(height, obstacles = []) {
 
 function createCrabs(scene, height, obstacles) {
   const crabs = crabRuns(height, obstacles)
-  let mesh
-  loadPropTemplate('coastal_crab').then((parts) => {
-    if (!parts?.length) return
-    mesh = animalBatch(scene, 'Sand crabs', parts[0].geo, parts[0].mat, crabs.length)
-    mesh.castShadow = true
-  })
-  const pose = new T.Object3D()
-  return (t, viewer) => {
-    if (!mesh) return
-    let n = 0
-    for (const c of crabs) {
-      if ((c.x - viewer.x) ** 2 + (c.z - viewer.z) ** 2 > 39 ** 2) continue
-      const stride = sin(t * 1.25 + c.phase)
-      const x = c.x + c.dx * stride, z = c.z + c.dz * stride
-      pose.position.set(x, height(x, z) + 0.015, z)
-      scene.userData.contacts?.shade?.(x,pose.position.y,z,.32)
-      pose.rotation.set(0, c.yaw + sin(t * 11 + c.phase) * 0.1, sin(t * 14 + c.phase) * 0.05)
-      pose.updateMatrix()
-      mesh.setMatrixAt(n++, pose.matrix)
-    }
-    finishBatch(mesh, n)
-  }
+  return creatures(scene,'shore_crab',crabs,height)
 }
 
 function createBiomePetals(scene, height, reduced) {

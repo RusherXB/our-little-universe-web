@@ -1,3 +1,4 @@
+import {livingSites} from './livingSites.js'
 import {noise} from '../mineral.js'
 import { surface } from '../surfaces.js'
 import * as T from 'three'
@@ -218,11 +219,13 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
   return focus=>{stems(focus);petals(focus)}
 }
 
-const tints={birch:0xffd26f,broadleaf:0x98e795,sakura:0xff94b9,pine:0x65c69b,maple:0xff744a}
+const tints={palm:0x72ca70,birch:0xffd26f,broadleaf:0x98e795,sakura:0xff94b9,pine:0x65c69b,maple:0xff744a}
 export function woodland(scene,sky,obstacles,state,{
   height, trail, radius, pads, seed=12, heroes=[], prefix='haven', species=()=> 'broadleaf',
   density=1, tint=tints, treeSize=1, exclude=()=>false
 }) {
+  const clearings=livingSites.filter(s=>prefix==='frontier'||s.zone===(prefix==='haven'?0:Number(prefix.slice(4))))
+  const reserved=(x,z,r)=>clearings.some(s=>(x+scene.position.x-s.x)**2+(z+scene.position.z-s.z)**2<(r+s.space)**2)
   const stones=[],trees=[], shrubs=[], rocks=new RockBatch(),rand=seeded(seed)
   // Minimum-distance rejection across neighbouring spatial buckets.
   const occupied=new Map(),key=(x,z)=>Math.floor(x/6)*8192+Math.floor(z/6)
@@ -266,10 +269,20 @@ export function woodland(scene,sky,obstacles,state,{
     const x=side(),z=side(),y=height(x,z)
     if(y < -2.9 || trail(x,z)<5.75 || !open(x,z,2.9))continue
     const r=rand()**2*(y<.6&&y>-.43?.96:.53)+.075,h=r*(.4+.53*rand())
+    if(reserved(x,z,r))continue
     stones.push({x,y,z,r})
     rocks.stone(x,y-.06,z,r,h)
     if(r>.44&&h>.36)obstacles.push({x,z,r:r*.86,top:y+h,ledge:true})
   }
+  // Keep persistent harvest IDs stable by pruning after the seeded pass.
+  for(let i=trees.length-1;i>=0;i--){
+    const tree=trees[i]
+    if(reserved(tree.x,tree.z,1.55)){
+      obstacles.splice(obstacles.indexOf(tree.collider),1)
+      trees.splice(i,1)
+    }
+  }
+  for(let i=shrubs.length-1;i>=0;i--)if(reserved(shrubs[i].x,shrubs[i].z,1.1))shrubs.splice(i,1)
   const rockGroup=rocks.mesh(scene,'Lichen and wet granite')
   for(const child of rockGroup.children){
     if(child.name.endsWith(' / pebbles'))child.castShadow=false

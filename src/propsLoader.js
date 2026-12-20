@@ -29,6 +29,7 @@ const DOUBLE_SIDE_NAMES = /Awning|Canvas|LilyPadLeaf|LotusPetals|WaterLanternPet
 
 function toCozyMaterial(srcMat, meshName, propName) {
   if (!srcMat) return new THREE.MeshLambertMaterial({ color: 0xffffff })
+  if(propName.startsWith('../pass3/'))return srcMat.clone()
   const isGlass = /LanternGlass/i.test(srcMat.name || '') || /LanternGlass/i.test(meshName || '')
   if (isGlass) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffe69c })
@@ -66,6 +67,7 @@ export function loadPropTemplate(name) {
         let partIndex = 0
         root.traverse((child) => {
           if (!child.isMesh) return
+          for(let n=child;n;n=n.parent)if(n.name==='Axe')return
           const idx = partIndex++
           const geo = assetCache.acquire(`prop:${name}:geo:${idx}`, () => {
             const g = child.geometry.clone()

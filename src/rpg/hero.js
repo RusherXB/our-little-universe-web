@@ -1,12 +1,12 @@
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {loadLiving} from '../world/creatures.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {SLOTS,RARITIES} from './config.js'
 
 const speedOf={Walk:1.8,Run:5.2,Sprint:9,Swim_Move:3.9}
 
 export async function loadMender(){
-  const asset=await new GLTFLoader().loadAsync('./models/hero_male.glb')
+  const asset=await loadLiving('hero_zael_chibi')
   // Blender starts each take at frame one. Align its first key with mixer time zero.
   for(const clip of asset.animations){
     for(const track of clip.tracks){
@@ -30,9 +30,15 @@ export async function loadMender(){
       o.receiveShadow=true
       o.frustumCulled=false
       o.material=o.material.clone()
+      if(o.material.name==='Skin'){
+        o.material.emissive.setRGB(.14,.073,.043)
+      }
       o.userData.base=o.material.color.clone()
       o.userData.emission=o.material.emissive.clone()
     })
+    const tuft=model.getObjectByName('Hair_Tuft'),scarf=model.getObjectByName('Scarf_2')
+    const pane=model.getObjectByName('Lantern'),light=new T.Vector3()
+    const lantern=()=>gear.secondary?.visible?pane.getWorldPosition(light):null
     let current,remaining=0,active='',weapon=true,air=false
     function apply(state){
       for(const slot of SLOTS){
@@ -70,19 +76,22 @@ export async function loadMender(){
       active=name
       remaining=once?next.getClip().duration-.075:0
     }
-    function update(t,dt,speed,grounded,vy,swimming,gliding,combat=false){
+    function update(t,dt,speed,grounded,vy,swimming,gliding,combat=false,boat=false){
       remaining-=dt
       if(air&&grounded&&remaining<=0)play('Land_Soft')
-      air=!grounded&&!swimming
+      air=!grounded&&!swimming&&!boat
       if(remaining<=0){
         const idle=combat?'Idle_CombatReady':'Idle_Calm'
-        play(gliding?'Glide':swimming?(speed>.4?'Swim_Move':'Swim_Idle'):
-          air?'Jump_Air':speed<.24?idle:speed<2.8?'Walk':speed<6.4?'Run':'Sprint',false)
+        play(boat?'Boat':gliding?'Glide':swimming?(speed>.4?'Swim_Move':'Swim_Idle'):
+          air?(vy<-.8?'Fall':'Jump_Air'):speed<.24?idle:speed<2.8?'Walk':speed<6.4?'Run':'Sprint',false)
       }
       if(speedOf[active])current.timeScale=T.MathUtils.clamp(speed/speedOf[active],.2,3.5)
       if(axe)axe.visible=active==='Chop_Tree'
       if(gear.weapon)gear.weapon.visible=weapon&&active!=='Chop_Tree'
       mixer.update(dt)
+      const flutter=(1+Math.min(speed,9)*.22)*Math.sin(t*3.7+.4*Math.sin(t))
+      tuft.rotation.z=.042*flutter
+      scarf.rotation.y=.09*flutter
     }
     function reset(){
       mixer.stopAllAction()
@@ -92,6 +101,6 @@ export async function loadMender(){
       mixer.update(0)
     }
     reset()
-    return {root,apply,update,reset,play,model,mixer,actions}
+    return {root,lantern,apply,update,reset,play,model,mixer,actions}
   }
 }

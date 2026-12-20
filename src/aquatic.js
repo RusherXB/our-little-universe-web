@@ -1,3 +1,4 @@
+import {creatures} from './world/creatures.js'
 import * as T from 'three'
 import { BLOSSOM_POND, ORCHARD_POND } from './island.js'
 import { animalBatch, duckFlock, finishBatch } from './animals.js'
@@ -89,39 +90,8 @@ export function sampleFish(f, t, reduced, pose) {
 
 export function createFish(scene, height, reduced, rings, habitats) {
   const shoals = fishRoutes(height, habitats)
-  if(!shoals.length) return () => {}
-  let mesh
-  const pose = new T.Object3D()
-  const clock = { value: 0 }
-  loadPropTemplate('fish_school').then((parts) => {
-    if (!parts?.length) return
-    const geo = parts[0].geo.clone().rotateY(PI)
-    const mat = parts[0].mat.clone()
-    mat.color.setHex(0xffffff)
-    mat.emissive.setHex(0x231708)
-    // Bend only the trailing half of the body, with a phase offset per fish.
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.tailClock = clock
-      shader.vertexShader =
-        'uniform float tailClock;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        transformed.x += .076*smoothstep(.025,.34,-position.z)*
-          sin(10.*tailClock + position.z*8. + instanceMatrix[3].x);`
-        )
-    }
-    mesh = animalBatch(scene, 'Shoals of koi', geo, mat, shoals.length)
-  })
-  return (time, viewer) => {
-    if (!mesh) return
-    clock.value = time
-    let n = 0
-    for (const f of shoals) {
-      if ((f.x - viewer.x) ** 2 + (f.z - viewer.z) ** 2 + (f.level - viewer.y) ** 2 > 48 ** 2) {
-        f.airborne = false
-        continue
-      }
+  const pose=new T.Object3D()
+  return creatures(scene,habitats?'reef_fish_school':'pond_koi_trio',shoals,height,(f,time,model)=>{
       const jumping = sampleFish(f, time, reduced, pose)
       if (jumping !== f.airborne) {
         rings.emit(time, pose.position.x, f.level, pose.position.z, jumping ? 0.52 : 0.9)
@@ -131,12 +101,10 @@ export function createFish(scene, height, reduced, rings, habitats) {
         }
         f.airborne = jumping
       }
-      mesh.setMatrixAt(n, pose.matrix)
-      mesh.setColorAt(n++, f.color)
-    }
-    if (n) mesh.instanceColor.needsUpdate = true
-    finishBatch(mesh, n)
-  }
+      model.position.copy(pose.position)
+      model.rotation.copy(pose.rotation)
+      model.scale.setScalar(f.scale*.54)
+  })
 }
 
 function createDucks(scene, height, rings) {

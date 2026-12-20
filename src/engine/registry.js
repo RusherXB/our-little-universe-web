@@ -1,12 +1,18 @@
+import {livingCatalog} from '../world/livingCatalog.js'
 /**
  * Unified Prefab & Entity Registry.
- * Every `modelName` maps directly to a verified `.glb` inside `public/models/props/`.
+ * Every `modelName` maps directly to a verified `.glb` relative to `public/models/props/`.
  * Procedural cozy trees & boulders carry no `modelName` and are built via Three.js primitives.
  */
 
 import * as T from 'three'
 
 const RAW_PREFABS = [
+  ...livingCatalog.map(({id,category,feet,worker})=>({
+    id,category,icon:category==='lights'?'✧':'✿',radius:Math.max(...feet),defaultScale:1,
+    label:id.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '),
+    modelName:'../pass3/'+worker+'/'+id
+  })),
   // Lights & Beacons
   { id: 'stone_lantern', label: 'Stone Lantern', category: 'lights', icon: '🏮', radius: 0.45, defaultScale: 1, modelName: 'stone_lantern' },
   { id: 'water_lantern', label: 'Water Lantern', category: 'lights', icon: '🪷', radius: 0.4, defaultScale: 1, modelName: 'water_lantern' },

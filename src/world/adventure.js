@@ -16,7 +16,7 @@ const palettes=[
 const species=[
   null,(x,z,u)=>x>104||u<.34?'sakura':u<.5?'birch':u<.75?'broadleaf':'pine',
   (x,z,u)=>u<.58?'maple':'birch',
-  (x,z,u)=>u<.32?'broadleaf':null,()=>'pine',(x,z,u)=>u<.72?'pine':'birch'
+  (x,z,u)=>u<.32?'palm':null,()=>'pine',(x,z,u)=>u<.72?'pine':'birch'
 ]
 
 export function createAdventure(group,sky,obstacles,state,chart){

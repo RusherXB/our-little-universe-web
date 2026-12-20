@@ -1,3 +1,4 @@
+import {creatures} from './creatures.js'
 import {cascade,spray,splashRings} from '../waterscape.js'
 import {havenRoad} from './routes.js'
 import * as T from 'three'
@@ -64,7 +65,7 @@ export function havenHeight(x,z){
 
 export const havenTrail=havenRoad
 const sheep=[
-  [-5,7],[-8,5],[11,-5],[21,15],[-21,-13],[-27,-16],[9,21],
+  [-5,7],[-8,5],[11,-5],[21,15],[-21,-13],[-22,-21],[9,21],
   [36,-14],[40,22],[-34,36],[-22,-32],[18,40]
 ]
 const heroes=[
@@ -179,11 +180,7 @@ function residents(scene,obstacles,havenHeight){
   const birds=createGulls(scene,[[-5,-8,14,18,5,2],[22,6,18,22,5,0],[-44,-26,24,18,4,1],[44,32,20,20,5,3]])
   const ducks=duckFlock(scene,6)
   const bunnySites=[[3,8],[12,11],[-12,8],[-9,-19],[-12,22],[34,-12],[36,24],[-32,28],[16,44]]
-  let bunnyBatch
-  loadPropTemplate('bunny').then(parts=>{
-    if(!parts?.length)return
-    bunnyBatch=animalBatch(scene,'Haven bunnies',parts[0].geo,parts[0].mat,bunnySites.length)
-  })
+  const hares=creatures(scene,'arctic_hare',bunnySites.map(([x,z])=>({x,z,scale:.82})),havenHeight)
   const dummy=new T.Object3D(),pads=[]
   for(let i=0;i<22;i++){
     const a=(i%5)*.22+Math.floor(i/5)*1.42,r=5.8+.58*sin(i*2)
@@ -210,20 +207,7 @@ function residents(scene,obstacles,havenHeight){
       scene.userData.contacts.wet.add(x,0,z,.39)
     }
     finishBatch(ducks,6)
-    if(bunnyBatch){
-      dummy.scale.setScalar(1)
-      for(let i=0;i<bunnySites.length;i++){
-        const [bx0,bz0]=bunnySites[i]
-        const beat=t*.32+i*.35,u=beat%1,d=smootherstep(u,.15,.61)
-        const p=(Math.floor(beat)+d)*1.57
-        const bx=bx0+1.08*cos(p),bz=bz0+1.08*sin(p)
-        dummy.position.set(bx,havenHeight(bx,bz)+.29*abs(sin(PI*2*d)),bz)
-        dummy.rotation.set(-.2*sin(4*PI*d),-p,.042*sin(t*2+i))
-        dummy.updateMatrix()
-        bunnyBatch.setMatrixAt(i,dummy.matrix)
-      }
-      finishBatch(bunnyBatch,bunnySites.length)
-    }
+    hares(t,focus)
   }
 }
 

@@ -1,3 +1,5 @@
+import {assetScope} from './world/creatures.js'
+import {createLiving} from './world/living.js'
 import {indexWorld,nearby} from './world/proximity.js'
 import {auditGrounding} from './world/audit.js'
 import {streamTerrain} from './world/stream.js'
@@ -357,8 +359,9 @@ function loadIsland(id=0,rebuild=false){
 }
 function buildWorld(){
   if(ambient){ambient.dispose();ambient=null}
-  if(land)disposeObject(land)
+  if(land){disposeObject(land);world.living.dispose()}
   land=new T.Group()
+  const scope=assetScope(land)
   land.userData=scene.userData
   contacts.lamps.length=0
   scene.add(land)
@@ -418,12 +421,14 @@ function buildWorld(){
       for(const update of c.updates)update(time)
     }
   }
+  const living=createLiving(land,scope,chart,obstacles,trees,contacts.lamps,sky)
   indexWorld(obstacles)
   indexWorld(trees)
   terrain.plant(trees,sky)
-  world={terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches}),cargo:wild.cargo,ready:Promise.all([wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+  world={living,terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches,living:living.sites}),cargo:wild.cargo,ready:Promise.all([living.ready,wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
 
     wild.update(time,dt,p)
+    living.update(time,dt,day,p)
     for(const c of parts)c.tick(time,dt,day,p)
   }}
   dockBoats()
@@ -813,17 +818,24 @@ function tickFrame({dt}){
     fog(t,dt,day)
     boatFrame()
     ambient?.update(t,dt,day,p)
-    const lampFocus=studioHost.isStudioCameraActive()
-      ? screenPoint.set(0,0,-1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position)
-      : p
-    lampPool.update(contacts.lamps,lampFocus,day,t,started&&!aboard?p:null,!top)
+
   }
   shade.visible=started&&motor.grounded&&p.y>=0
   shade.position.set(p.x,p.y+.027,p.z)
-  hero.root.visible=started&&!aboard&&mode!=='create'
+  hero.root.visible=started&&mode!=='create'
   hero.root.position.copy(p)
-  hero.root.rotation.y=-motor.heading
-  hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room)
+  hero.root.rotation.set(0,-motor.heading,0)
+  if(aboard){
+    hero.root.rotation.copy(aboard.mesh.rotation)
+    hero.root.position.y=aboard.mesh.position.y+.23
+  }
+  hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room,!!aboard)
+  if(!room){
+    const lampFocus=studioHost.isStudioCameraActive()
+      ? screenPoint.set(0,0,-1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position)
+      : p
+    lampPool.update(contacts.lamps,lampFocus,day,t,hero.root.visible?hero.lantern():null,!top)
+  }
   if(!started&&!studioHost.isStudioCameraActive()){
     camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
     camera.lookAt(-1,2,-4)
