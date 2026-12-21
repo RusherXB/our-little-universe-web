@@ -56,9 +56,32 @@ test('All six regions and every new environmental asset pass oriented footprint,
   assert.ok(maxGap<.08&&treeSlope<26)
   for(const id of types)assert.ok(counts[id]>=livingSites.filter(s=>s.id===id).length)
 })
+test('Pass 4 hubs reserve lanes and stay below the slope limit',()=>{
+  const additions=livingSites.filter(s=>s.pass4)
+  assert.ok(additions.length>=100)
+  assert.equal(new Set(additions.map(s=>s.zone)).size,6)
+  for(const {x,y,z,space} of additions){
+    assert.ok(sea.trail(x,z)-space>=2.8)
+    assert.ok(Math.abs(y-sea.height(x,z))<.001)
+    assert.ok(Math.hypot(sea.height(x+.5,z)-sea.height(x-.5,z),sea.height(x,z+.5)-sea.height(x,z-.5))<=Math.tan(26*Math.PI/180))
+  }
+})
 test('Moving a living asset into a plot, duplicate location or bridge fails the audit',()=>{
   const s=livingSites[0],b=sea.bridges[0]
   const living=[s,{...s,y:s.y+1},{...s,x:b.ax,z:b.az},{...s,x:6,z:-9}]
   const failures=new Set(auditGrounding(sea,{living}).violations.map(v=>v.reason))
   for(const r of ['parcel','overlap','base','gap','deck'])assert.ok(failures.has(r),r)
+})
+
+import {keeperSites} from '../src/world/keepers.js'
+import {hubs} from '../src/world/hubs.js'
+
+test('All eight keepers have ground support outside the road lanes',()=>{
+  const hosts=keeperSites(sea)
+  assert.equal(hosts.length,hubs.length)
+  for(const k of hosts){
+    assert.equal(k.y,sea.height(k.x,k.z))
+    assert.ok(k.y>.3&&sea.trail(k.x,k.z)>3.5)
+    assert.ok(livingSites.every(s=>Math.hypot(k.x-s.x,k.z-s.z)>=s.space+.53))
+  }
 })

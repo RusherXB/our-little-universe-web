@@ -143,7 +143,7 @@ test('createAmbientLife builds living layers within safe caps, stays finite acro
   const life = createAmbientLife(scene, sky, sea, progression.createState())
   const st = life.stats()
 
-  assert.ok(st.birds >= 48 && st.birds <= 60, `birds count ${st.birds}`)
+  assert.equal(st.birds,88, `birds count ${st.birds}`)
   assert.ok(st.butterflies > 0 && st.butterflies <= 60, `butterflies count ${st.butterflies}`)
   assert.ok(st.fireflies > 0 && st.fireflies <= 120, `fireflies count ${st.fireflies}`)
   assert.ok(st.smokePlumes > 0 && st.smokePlumes <= 24, `smokePlumes count ${st.smokePlumes}`)

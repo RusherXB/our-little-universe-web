@@ -243,8 +243,8 @@ function gatherBirdData(chart) {
   const birds = []
   const stacks = chart?.seaStacks || SEA_STACKS
   const rand = seeded(2027)
-  // Per-island flock budgets totaling 40 island birds + 16 sea-stack birds = 56 gulls.
-  const islandCounts = [8, 8, 6, 8, 6, 4]
+  // Larger flocks at the lagoon and harbors.
+  const islandCounts = [12, 12, 10, 22, 9, 7]
   const islandHeights = [19, 23, 27, 20, 31, 37]
   const islandRadii = [44, 66, 56, 58, 60, 62]
   for (let id = 0; id < origins.length; id++) {

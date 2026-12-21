@@ -16,7 +16,7 @@ export const DEFAULT_ATMOSPHERE = Object.freeze({
   /** -1 = cooler silver/azure, 0 = neutral default, +1 = warm amber gold. */
   sunWarmth: 0.0,
   fogDensity: 1.0,
-  motionBlur:.46, depthOfField:.64, dapple:1, vibrance:1,
+  motionBlur:0, focusMode:0, aperture:.72, depthOfField:.64, dapple:1, vibrance:1,
   contactAO: 1.0,
   sunShafts: 1.0,
   exposure: 1.0,
@@ -53,7 +53,7 @@ export const PARAM_BOUNDS = Object.freeze({
   timeOfDay: [0, 24],
   sunIntensity: [0.25, 2.2],
   sunWarmth: [-1.0, 1.0],
-  motionBlur:[0,1], depthOfField:[0,1], dapple:[0,1], vibrance:[0,1],
+  focusMode:[0,2], aperture:[0,1], motionBlur:[0,1], depthOfField:[0,1], dapple:[0,1], vibrance:[0,1],
   contactAO: [0, 2],
   sunShafts: [0, 2],
   fogDensity: [0.0, 2.5],
@@ -106,7 +106,7 @@ export function clampAtmosphere(patch = {}, base = DEFAULT_ATMOSPHERE) {
       out.timeOfDay = Number.isFinite(n) ? ((n % 24) + 24) % 24 : out.timeOfDay
     }
   }
-  for (const key of ['sunIntensity', 'sunWarmth', 'fogDensity', 'motionBlur', 'depthOfField', 'dapple', 'vibrance', 'contactAO', 'sunShafts', 'exposure', 'bloomStrength', 'bloomThreshold', 'auroraBoost']) {
+  for (const key of ['sunIntensity', 'sunWarmth', 'fogDensity', 'motionBlur', 'focusMode', 'aperture', 'depthOfField', 'dapple', 'vibrance', 'contactAO', 'sunShafts', 'exposure', 'bloomStrength', 'bloomThreshold', 'auroraBoost']) {
     if (patch[key] !== undefined) out[key] = clampParam(key, patch[key], out[key])
   }
   if (patch.skyTint !== undefined) out.skyTint = sanitizeHexColor(patch.skyTint)

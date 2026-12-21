@@ -8,11 +8,11 @@ const count = (n) => Number.isSafeInteger(n) && n >= 0
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const validName = (name) => typeof name === 'string' && name.trim().length >= 2 && name.trim().length <= 16
 
-export function createState(name = 'Zael') {
+export function createState(name = 'Sarah') {
   const items = starterGear()
   const state = {
     version: 1,
-    name: validName(name) ? name.trim() : 'Zael',
+    name: validName(name) ? name.trim() : 'Sarah',
     appearance: { ...appearance },
     level: 1,
     exp: 0,

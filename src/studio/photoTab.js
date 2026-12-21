@@ -125,9 +125,40 @@ export function createPhotoTab({ host, ui, onAfterMutate, notify }) {
   bmList.dataset.testid = 'bookmark-list'
 
   bmSec.append(saveRow, bmList)
-  root.append(lensSec, bmSec)
+  const slot=ui.section('Playable hero · Sarah')
+  const drop=document.createElement('label'),picker=document.createElement('input')
+  picker.type='file';picker.accept='.vrm,.glb';picker.hidden=true
+  drop.className='olu-studio-btn'
+  drop.style.cssText='border:1px dashed #dfba72;padding:12px;cursor:pointer'
+  drop.textContent='Drop or choose .vrm / .glb'
+  const back=document.createElement('button')
+  back.className='olu-studio-btn compact';back.textContent='Restore Sarah'
+  async function swap(file){
+    try{
+      await host.swapHero(file)
+      drop.firstChild.textContent=file?.name??'Drop or choose .vrm / .glb'
+      notify?.('Live preview applied for this session','success')
+    }catch(e){notify?.(e.message,'error')}
+  }
+  picker.onchange=()=>{if(picker.files[0])swap(picker.files[0]);picker.value=''}
+  drop.ondragover=e=>e.preventDefault()
+  drop.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0])swap(e.dataTransfer.files[0])}
+  back.onclick=()=>swap(null)
+  drop.append(picker)
+  slot.append(drop,back)
+  const controls=ui.section('Bokeh · F8')
+  const sliders=[]
+  for(const [key,label] of [['depthOfField','DoF Strength'],['focusMode','Focus Mode'],['aperture','Aperture']]){
+    const mode=key==='focusMode'
+    const slider=ui.slider({label,testId:'lens-'+key,min:0,max:mode?2:1,step:mode?1:.01,
+      format:v=>mode?['Auto','Explore','Portrait'][v]:Math.round(v*100)+'%',
+      onInput:v=>{host.applyAtmosphere({[key]:v});onAfterMutate?.('atmosphere')}})
+    sliders.push([key,slider]);controls.append(slider.el)
+  }
+  root.append(slot,controls,lensSec,bmSec)
 
   function refresh() {
+    for(const [key,slider] of sliders)slider.set(host.getAtmosphere()[key])
     const cam = host.getStudioCamera?.() || {}
     fovSlider.set(cam.fov ?? 56)
     hudToggle.checked = Boolean(cam.hudHidden)

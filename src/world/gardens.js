@@ -1,3 +1,4 @@
+import {hubs} from './hubs.js'
 import {livingSites} from './livingSites.js'
 import {noise} from '../mineral.js'
 import { surface } from '../surfaces.js'
@@ -149,6 +150,7 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
 export function groundCover(scene,sky,points,bloom,palette){
   const parcels=new Map()
   for(const p of points){
+    if(!p[3])continue
     const x=floor(p[0]/32),z=floor(p[2]/32),k=x*8192+z
     if(!parcels.has(k))parcels.set(k,{x:x*32+16,z:z*32+16,items:[]})
     parcels.get(k).items.push(p)
@@ -190,6 +192,58 @@ export function groundCover(scene,sky,points,bloom,palette){
   }
 }
 
+const colors=[0xff2345,0xffb306,0x4543ff,0xfffcf4,0xc275ff].map(v=>new T.Color(v))
+
+// Scatter around the actual accepted seeds so pads and lanes stay clear.
+// Keep the original RNG untouched and report counts before distance LOD.
+export function thicken(scene,grass,flowers,height,trail,pads,verges=false){
+  const rand=seeded(verges?418:54),ox=scene.position.x,oz=scene.position.z
+  const centers=hubs.map(([x,z,id])=>[x-ox,z-oz,id])
+  const sites=livingSites.filter(s=>s.medium==='ground'&&Math.abs(s.x-ox)<310&&Math.abs(s.z-oz)<310)
+  function blanket(x,z){
+    const bx=x+ox+26,bz=z+oz+13.6
+    return abs(.853*bx+.523*bz)<1.12&&abs(-.523*bx+.853*bz)<.98
+  }
+  const stats=scene.userData.planting={}
+  for(const [kind,items,bloom] of [['grass',grass,false],['flowers',flowers,true]]){
+    const initial=items.length
+    let baseline=0
+    for(let i=0;i<initial;i++){
+      const a=items[i],x=a[0],z=a[2]
+      if(blanket(x,z)){a[3]=0;continue}
+      const path=trail(x,z)
+      const hub=!verges&&centers.find(([u,v])=>(x-u)**2+(z-v)**2<24**2)
+      if(!hub&&path>5.2)continue
+      if(path<2.8){a[3]=0;continue}
+      const paved=hub&&hub[2]!==3
+      if(paved&&(hub[0]-x)**2+(hub[1]-z)**2<4.35**2){a[3]=0;continue}
+      baseline++
+      if(bloom)a[4]=colors[i%colors.length]
+      for(let j=0;j<9;j++){
+        const radius=(bloom?.76:1.2)*Math.sqrt(rand()),angle=rand()*6.283
+        const u=x+radius*cos(angle),v=z+radius*sin(angle)
+        if(blanket(u,v)||trail(u,v)<2.8||(!verges&&!clear(pads,u,v,.16)))continue
+        if(paved&&(hub[0]-u)**2+(hub[1]-v)**2<4.35**2)continue
+        const y=height(u,v)
+        if(y<.28||Math.hypot(height(u+.5,v)-height(u-.5,v),height(u,v+.5)-height(u,v-.5))>.48)continue
+        items.push([u,y,v,(bloom?.8:.47)+rand()*.7,bloom?a[4]:null])
+      }
+    }
+    stats[kind]={baseline,after:items.length-initial+baseline}
+    if(!verges){
+      // Small companion plants along the feet of masonry and fence posts.
+      for(const site of sites)for(let j=0;j<(bloom?7:16);j++){
+        const r=site.space*(.88+.36*rand()),t=j*2.4
+        const x=site.x-ox+r*cos(t),z=site.z-oz+r*sin(t),y=height(x,z)
+        if(blanket(x,z)||y<.29||trail(x,z)<2.8||!clear(pads,x,z,.02))continue
+        if(Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5))>.48)continue
+        items.push([x,y,z,.23+.49*rand(),bloom?colors[floor(rand()*5)]:null])
+      }
+    }
+    stats[kind].edges=items.length-initial+baseline-stats[kind].after
+  }
+}
+
 export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=56000,seed=34}) {
   const rand=seeded(seed), grass=[], flowers=[]
   const blooms=(palette.petals ?? [0xffb339,0xff7154,0xfff9e0,0xbda0ff]).map(c=>new T.Color(c))
@@ -214,6 +268,7 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
       for(let i=-p.d/2;i<p.d/2;i+=.53)plant(p.x+s*(p.w/2+.65),p.z+i,4)
     }
   }
+  thicken(scene,grass,flowers,height,trail,pads)
   const stems=groundCover(scene,sky,grass,false,palette)
   const petals=groundCover(scene,sky,flowers,true,palette)
   return focus=>{stems(focus);petals(focus)}

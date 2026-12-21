@@ -155,7 +155,7 @@ export function createStudioHost(deps = {}) {
 
     const film = getFilm()
     if (film?.uniforms) {
-      for(const key of ['motionBlur','depthOfField','vibrance'])if(film.uniforms[key])film.uniforms[key].value=atmosphere[key]
+      for(const key of ['motionBlur','depthOfField','focusMode','aperture','vibrance'])if(film.uniforms[key])film.uniforms[key].value=atmosphere[key]
       if (film.uniforms.contactAO) film.uniforms.contactAO.value = atmosphere.contactAO
       if (film.uniforms.sunShafts) film.uniforms.sunShafts.value = atmosphere.sunShafts
       if (film.uniforms.exposure) film.uniforms.exposure.value = atmosphere.exposure

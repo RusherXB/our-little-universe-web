@@ -3,17 +3,32 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { SLOTS, SKILLS } from '../src/rpg/config.js'
+import {equipHands} from '../src/engine/heroLoader.js'
+import { SKILLS } from '../src/rpg/config.js'
 
 const base = 'public/models/pass3/'
-const hero = 'hero_new/hero_zael_chibi.glb'
+const hero = '../hero/sarah/sarah.glb'
 const animals = readdirSync(base+'wildlife').filter(n=>n.endsWith('.glb'))
 const load = async file => {
   const b=readFileSync(base+file)
   assert.equal(b.readUInt32LE(8),b.length)
-  return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')
+  // Node has no browser image decoder. Check embedded PNGs directly and
+  // leave texture decoding and cutout validation to the Chromium suite.
+  const loader=new GLTFLoader()
+  if(file===hero){
+    const end=20+b.readUInt32LE(12),g=JSON.parse(b.toString('utf8',20,end))
+    assert.equal(g.images.length,13)
+    for(const im of g.images){
+      const pos=end+8+g.bufferViews[im.bufferView].byteOffset
+      assert.equal(b.toString('ascii',pos+1,pos+4),'PNG')
+      assert.ok(b.readUInt32BE(pos+16)<=2048&&b.readUInt32BE(pos+20)<=2048)
+    }
+    assert.equal(g.materials[4].alphaMode,'MASK')
+    loader.register(()=>({name:'NodeTexture',loadTexture:()=>Promise.resolve(new T.Texture())}))
+  }
+  return loader.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')
 }
-const loops = new Set(['Idle','Move','Idle_Calm','Idle_CombatReady','Run','Walk','Sprint','Glide','Jump_Air','Fall','Swim_Move','Swim_Idle','Boat','Sit'])
+const loops = new Set(['Idle','Move','Idle_Calm','Idle_CombatReady','Run','Walk','Sprint','Glide','Jump_Air','Fall','Swim_Move','Swim_Idle','Boat','Sit','Bench'])
 for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
   test('Play and sample skinned GLB • '+file, async()=>{
     const {scene,animations}=await load(file)
@@ -43,7 +58,7 @@ for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
     })
     for(const required of file===hero?
       ['Idle_Calm','Idle_CombatReady','Walk','Run','Sprint','Jump_Start','Jump_Air','Land_Soft','Glide','Swim_Idle',
-        'Swim_Move','Chop_Tree','Interact','Dodge_Dash','Hit_React','Victory_LevelUp','Sit','Boat','Fall','Open_Palm','Closed_Fist',
+        'Swim_Move','Chop_Tree','Interact','Dodge_Dash','Hit_React','Victory_LevelUp','Sit','Bench','Boat','Fall','Open_Palm','Closed_Fist',
         ...SKILLS.map(s=>'Cast_'+s.id)]:['Idle','Move'])assert.ok(animations.some(a=>a.name===required),required)
     for(const clip of animations){
       assert.ok(clip.duration>0 && clip.validate() && clip.tracks.length>1)
@@ -75,9 +90,16 @@ for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
     if(file!==hero)return
     mixer.stopAllAction()
     const node=n=>scene.getObjectByName(n)
-    for(const slot of SLOTS)assert.ok(node('Gear_'+slot))
+    for(const n of ['Blink_L','Blink_R','Hair','Skirt'])assert.ok(bones.has(n))
+    assert.equal(bones.size,50)
+    assert.equal(animations.length,28)
     const h=new T.Box3().setFromObject(scene,true).getSize(new T.Vector3()).y
-    assert.ok(Math.abs(h-1.838871)<.001)
+    assert.ok(Math.abs(h-1.69)<.001)
+    assert.ok(Math.abs(new T.Box3().setFromObject(scene,true).min.y)<.001)
+    equipHands(scene)
+    assert.equal(node('Gear_weapon').parent.name,'StaffSocket')
+    assert.equal(node('Gear_secondary').parent.name,'LanternSocket')
+    assert.ok(node('Lantern'))
     for(const side of ['L','R']){
       for(const digit of ['thumb','index','middle','ring','pinky']){
         let joint=node('Hand_'+side)
@@ -89,10 +111,12 @@ for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
         }
       }
       const socket=node(side==='L'?'LanternSocket':'StaffSocket')
-      assert.equal(socket.parent.parent.name,'Hand_'+side)
-      assert.ok(socket.position.length()<1e-6&&socket.quaternion.w===1)
-      assert.ok(socket.parent.position.distanceTo(new T.Vector3(side==='L'?-.018:.018,-.002,.056))<1e-5)
-      assert.ok(bones.has(socket.name))
+      assert.equal(socket.parent.name,'Hand_'+side)
+      assert.ok(socket.position.length()>.08&&socket.position.length()<.115)
+      for(const digit of ['middle','index','ring']){
+        const tip=node(digit+'_03_'+side)
+        assert.ok(tip.getWorldPosition(new T.Vector3()).distanceTo(socket.getWorldPosition(new T.Vector3()))<.12)
+      }
     }
     const idle=animations.find(a=>a.name==='Idle_Calm')
     mixer.clipAction(idle).play()
@@ -130,4 +154,37 @@ test('Every living model is addressable exactly once in Studio',()=>{
     assert.equal(rows.length,1,id)
     assert.equal(rows[0].modelName,'../pass3/'+a.worker+'/'+id)
   }
+})
+
+import {heroFactory} from '../src/rpg/hero.js'
+import {createState} from '../src/rpg/progression.js'
+import {DEFAULT_ATMOSPHERE,clampAtmosphere} from '../src/engine/contract.js'
+import {EMITTER_PROFILES} from '../src/world/lighting.js'
+
+test('Sarah moves through travel states with bounded hair and skirt response and removable light',async()=>{
+  const make=heroFactory(await load(hero)),h=make(),state=createState()
+  assert.equal(state.name,'Sarah')
+  h.apply(state)
+  const hair=h.model.getObjectByName('Hair'),cloth=h.model.getObjectByName('Skirt')
+  const motion=new Set()
+  for(let i=0;i<300;i++){
+    const speed=i<120?5:0
+    h.update(i/60,1/60,speed,true,0,false,false,false,i>=180&&i<240,i>=240?'picnic_tea_blanket':null)
+    assert.ok(Math.abs(hair.rotation.z)<.2&&Math.abs(cloth.rotation.z)<.1)
+    motion.add(hair.rotation.z.toFixed(4))
+    assert.equal(Boolean(h.lantern()),i<240)
+    if(i===100)assert.ok(h.actions.get('Run').isRunning())
+    if(i===205)assert.ok(h.actions.get('Boat').isRunning())
+    if(i===270)assert.ok(h.actions.get('Sit').isRunning()&&cloth.rotation.x < -1)
+  }
+  assert.ok(motion.size>60)
+  assert.equal(EMITTER_PROFILES.hero_lantern.intensity,.72)
+  state.equipment.secondary=null
+  h.apply(state);h.reset();assert.equal(h.lantern(),null)
+})
+
+test('Camera defaults keep velocity blur off and validate lens controls',()=>{
+  assert.equal(DEFAULT_ATMOSPHERE.motionBlur,0)
+  const lens=clampAtmosphere({aperture:1.6,focusMode:5,depthOfField:-.1})
+  assert.deepEqual([lens.aperture,lens.focusMode,lens.depthOfField],[1,2,0])
 })

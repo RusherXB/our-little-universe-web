@@ -4,6 +4,8 @@ import {livingById} from './livingCatalog.js'
 import {livingSites} from './livingSites.js'
 import {creatures,loadLiving} from './creatures.js'
 import {makeLamp} from './lighting.js'
+import {archDetails} from './arcade.js'
+import {paint} from '../textures/painterlyAtlas.js'
 import {microEffects} from './microEffects.js'
 
 const {sin,cos,min,max}=Math
@@ -12,10 +14,10 @@ function material(sky){
   mat.onBeforeCompile=s=>{
     s.uniforms.breezeClock=sky.uniforms.seconds
     s.uniforms.region=sky.uniforms.biome
-    s.vertexShader='attribute vec4 detail; attribute vec2 finishBand; varying vec2 surfaceBand; varying vec3 glowTint; uniform float region; uniform float breezeClock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='attribute vec4 detail; attribute vec3 finishBand; varying vec3 surfaceBand,paintP,paintN; varying vec3 glowTint; uniform float region; uniform float breezeClock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       glowTint=detail.rgb;
-      surfaceBand=finishBand;
+      surfaceBand=finishBand;paintP=position;paintN=abs(normal);
       float offset=dot(instanceMatrix[3].xz,vec2(.324,.436));
       float beat=breezeClock*2.3+offset;
       float gust=.69+.23*sin(breezeClock*.73+offset*.35);
@@ -23,11 +25,15 @@ function material(sky){
       float ripple=sin(beat+position.x*1.97+position.y*1.56);
       transformed.xz+=detail.w*gust*vec2(.55*sin(beat)+.18*ripple,.5*sin(beat*.82)+.6*ripple);
     `)
-    s.fragmentShader='varying vec2 surfaceBand; varying vec3 glowTint;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+    s.fragmentShader='varying vec3 surfaceBand,paintP,paintN; varying vec3 glowTint;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=glowTint;
     `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=surfaceBand.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=surfaceBand.y;')
+    paint(s,`
+      vec2 uvPaint=paintN.y>.61?paintP.xz:paintN.x>paintN.z?paintP.zy:paintP.xy;
+      vec3 atlasCoord=vec3(uvPaint*(surfaceBand.z==6.?1.4:.67),surfaceBand.z);
+      float paintAmount=surfaceBand.z==1.?.32:.92;`)
   }
   return mat
 }
@@ -54,15 +60,18 @@ function parts(root,id){
       const g=o.geometry.clone(),v=g.attributes.position
       const data=new T.BufferAttribute(new Float32Array(v.count*4),4)
       const e=o.material.emissive
-      const finish=new T.BufferAttribute(new Float32Array(v.count*2),2)
+      const finish=new T.BufferAttribute(new Float32Array(v.count*3),3)
+      const kind=o.material.name
+      const tile=/cloth|fabric/.test(kind)?6:/stone|rock/.test(kind)?2:/wood|rope/.test(kind)?3:/snow/.test(kind)?5:1
       for(let i=0;i<v.count;i++){
-        finish.setXY(i,o.material.roughness,o.material.metalness)
+        finish.setXYZ(i,o.material.roughness,o.material.metalness,tile)
         data.setXYZW(i,e.r*.83,e.g*.83,e.b*.83,bend(id,v.getX(i),v.getY(i),o.material.name))
       }
       g.setAttribute('finishBand',finish)
       g.setAttribute('detail',data)
       segments.push(g)
     })
+    if(id==='mossy_ruin_arch')segments.push(archDetails())
     const geometry=mergeGeometries(segments)
     for(const g of segments)g.dispose()
     result.push({geometry,node})

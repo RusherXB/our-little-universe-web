@@ -33,6 +33,7 @@ import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem,migrateEn
 import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
 import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
+import {keepers} from './world/keepers.js'
 import {createAmbientLife} from './world/ambientLife.js'
 import {createLampPool} from './world/lighting.js'
 import {spawnPropInstances} from './propsLoader.js'
@@ -97,6 +98,19 @@ const studioHost=createStudioHost({
   drawFrame:()=>film.draw(room?.scene??scene,camera,day,!!room)
 })
 
+let photoMode=false,seat=null,conversation=null,conversationEnd=0
+studioHost.swapHero=async file=>{
+  const make=await loadMender(file)
+  const next=make(),display=make()
+  next.apply(state);display.apply(state)
+  for(const [old,fresh] of [[hero,next],[preview,display]]){
+    old.root.parent?.add(fresh.root)
+    old.root.removeFromParent()
+    old.root.traverse(o=>{o.skeleton?.dispose();o.material?.dispose();o.geometry?.dispose()})
+  }
+  hero=next;preview=display;makeHero=make
+  combat.bind(hero,motor,attributes,room?.battle.enemies??world?.foes)
+}
 async function toggleStudio(){
   if(studioLoading)return studioLoading
   if(!studioApi){
@@ -346,6 +360,7 @@ function boatFrame(){
   }
 }
 function loadIsland(id=0,rebuild=false){
+  seat=conversation=null
   if(!land||rebuild&&(world.cargo.some(c=>!c.chest.visible!==state.salvaged.includes(c.id))||state.felled.length||world.trees.some(tree=>tree.source?.felled||tree.felled)))buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
@@ -421,13 +436,15 @@ function buildWorld(){
       for(const update of c.updates)update(time)
     }
   }
+  const villagers=keepers(land,chart)
   const living=createLiving(land,scope,chart,obstacles,trees,contacts.lamps,sky)
   indexWorld(obstacles)
   indexWorld(trees)
   terrain.plant(trees,sky)
-  world={living,terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches,living:living.sites}),cargo:wild.cargo,ready:Promise.all([living.ready,wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
+  world={living,villagers,terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches,living:living.sites}),cargo:wild.cargo,ready:Promise.all([living.ready,wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
 
     wild.update(time,dt,p)
+    villagers.update(time,p)
     living.update(time,dt,day,p)
     for(const c of parts)c.tick(time,dt,day,p)
   }}
@@ -458,6 +475,7 @@ function warning(zone){
   return 'Discover '+(previous??zone)?.name+' first'
 }
 function teleport(x,z,yaw=0){
+  seat=conversation=null
   if(room){
     if(Math.hypot(x,z)>16)return false
     motor.reset(x,z)
@@ -615,7 +633,7 @@ function emit(action,value){
     case 'fullscreen':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});break
     case 'fx':
       studioHost.applyAtmosphere(value,{recordUndo:false})
-      localStorage.setItem('olu.fx',JSON.stringify(Object.fromEntries(['motionBlur','depthOfField','dapple','vibrance','contactAO','sunShafts'].map(k=>[k,studioHost.getAtmosphere()[k]]))))
+      localStorage.setItem('olu.fx',JSON.stringify(Object.fromEntries(['motionBlur','depthOfField','focusMode','aperture','dapple','vibrance','contactAO','sunShafts'].map(k=>[k,studioHost.getAtmosphere()[k]]))))
       break
     case 'quality':settings.quality=value;localStorage.setItem('olu.quality',value);resize();break
     case 'audio':sound.setChannel(...value);break
@@ -640,6 +658,7 @@ function emit(action,value){
 }
 function nearest(){
   if(room)return room.nearest()
+  if(seat)return {action:'stand',label:'Stand up',target:seat}
   const p=motor.position
   for(const c of world.cargo)if(c.chest.visible&&c.raft===!!aboard&&Math.hypot(c.x-p.x,c.z-p.z)<(aboard?6.7:3.25))
     return {target:c,label:'Recover supplies',action:'salvage'}
@@ -656,6 +675,8 @@ function nearest(){
   }
   for(const portal of chart.portals)consider(portal,'Enter Dungeon','portal')
   for(const tree of nearby(world.trees,p.x,p.z))if(!tree.source.felled&&Math.abs(tree.x-p.x)<dist&&Math.abs(tree.z-p.z)<dist)consider(tree,'Chop','tree')
+  for(const s of world.villagers.sites)consider(s,'Talk to '+s.name,'talk')
+  for(const s of world.living.sites)if(s.id==='picnic_tea_blanket'||s.id==='fallen_maple_bench')consider(s,'Sit down','sit')
   if(best&& (best.action!=='sail'||dist<2.2))return best
   for(const b of boats)if(canBoard(p,b)&&navigable(chart,state,world.obstacles,b.x,b.z))
     return {target:b,label:'Board boat',action:'board'}
@@ -673,6 +694,17 @@ function interact(){
   if(room){
     if(hit.action==='exit')exitRoom()
     else room.interact(hit.action)
+    return
+  }
+  if(hit.action==='talk'){
+    conversation=hit.target;conversationEnd=t+4.5
+    ui.toast(conversation.name+' · '+conversation.line)
+    return
+  }
+  if(hit.action==='stand'){seat=null;hero.reset();return}
+  if(hit.action==='sit'){
+    seat=hit.target;conversation=null
+    hero.reset()
     return
   }
   if(hit.action==='salvage'){
@@ -709,6 +741,12 @@ let dashUntil=0
 function dash(){if(!aboard&&t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
 function keydown(e){
   const k=e.code
+  if(k==='F8'&&!e.repeat&&started){
+    e.preventDefault()
+    photoMode=!photoMode
+    studioHost.setStudioCamera({hudHidden:photoMode})
+    return
+  }
   if(k==='F9'){
     e.preventDefault()
     if(!e.repeat)toggleStudio()
@@ -763,6 +801,12 @@ window.onresize=resize
 let barrier=0
 function move(dt){
   const has=k=>Number(keys.has(k))
+  if(seat||conversation){
+    if(has('KeyW')||has('KeyA')||has('KeyS')||has('KeyD')||jump){
+      seat=conversation=null
+      hero.reset()
+    }else if(seat)return
+  }
   if(aboard)return sail(dt,has)
   const surge=dashUntil>t&&!motor.flyMode
   motor.speedMult=settings.speed*attributes.moveSpeed/5.2*(surge?2:1)
@@ -829,7 +873,13 @@ function tickFrame({dt}){
     hero.root.rotation.copy(aboard.mesh.rotation)
     hero.root.position.y=aboard.mesh.position.y+.23
   }
-  hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room,!!aboard)
+  if(seat){
+    const bench=seat.id==='fallen_maple_bench'
+    hero.root.position.set(seat.x+(bench?0:.987),seat.y+(bench?.43:.039),seat.z-(bench?0:.4))
+    hero.root.rotation.y=seat.yaw+Math.PI+(bench?0:.1)
+    shade.visible=false
+  }
+  hero.update(t,combat.paused?0:dt,playing?motor.speed:0,motor.grounded,motor.vy,motor.swimming,motor.gliding,!!room,!!aboard,seat?.id)
   if(!room){
     const lampFocus=studioHost.isStudioCameraActive()
       ? screenPoint.set(0,0,-1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position)
@@ -857,6 +907,18 @@ function tickFrame({dt}){
   const space=room?.scene??scene
   if(playing)combat.lens(dt,t,space,studioHost.isStudioCameraActive())
   if(!room)world.terrain.update(p,camera)
+  if(t>conversationEnd)conversation=null
+  const subject=seat||conversation
+  if(subject&&!top&&!room&&!studioHost.isStudioCameraActive()){
+    const {x,y,z}=subject
+    const bench=seat?.id==='fallen_maple_bench'
+    const yaw=seat?seat.yaw+.65:Math.atan2(p.x-x,p.z-z)+.78
+    camera.position.set(x+3*Math.sin(yaw),y+1.43,z+3*Math.cos(yaw))
+    camera.lookAt(x+(seat&&!bench?.42:0),y+(bench?.97:.6),z)
+  }
+  film.uniforms.subjectDepth.value=subject&&!studioHost.isStudioCameraActive()
+    ?camera.position.distanceTo(screenPoint.set(subject.x,subject.y+.6,subject.z)):0
+  film.uniforms.portrait.value=!top&&!room&&(photoMode||!!subject||camera.position.distanceTo(p)<3.1)
   film.draw(space,camera,day,!!room)
   if(mode==='gear'||mode==='create')showcase(dt)
   if(playing&&!hudHidden){

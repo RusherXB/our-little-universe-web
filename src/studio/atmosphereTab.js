@@ -195,7 +195,7 @@ export function createAtmosphereTab({ host, ui, onAfterMutate, notify }) {
     }
   })
 
-  const depthControls = [['contactAO', 'Contact AO'], ['sunShafts', 'Sun Shafts'], ['motionBlur','Motion Blur'], ['depthOfField','Distant DoF'], ['dapple','Dappled light'], ['vibrance','Vibrance']].map(([key, label]) => ({
+  const depthControls = [['contactAO', 'Contact AO'], ['sunShafts', 'Sun Shafts'], ['motionBlur','Motion Blur'], ['depthOfField','Bokeh DoF'], ['dapple','Dappled light'], ['vibrance','Vibrance']].map(([key, label]) => ({
     key,
     slider: ui.slider({
       label, testId: 'slider-' + key,

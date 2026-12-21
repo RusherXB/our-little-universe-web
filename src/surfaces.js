@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {paint} from './textures/painterlyAtlas.js'
+import {hubs} from './world/hubs.js'
 import { stoneNoise } from './mineral.js'
 
 // Share the mipmapped mineral field. Project from object space on moving
@@ -31,7 +33,19 @@ export function surface(options, kind = 'joinery') {
         vec3 perturb = mat3(viewMatrix)*vec3(fine.g,broad.g,fine.b);
         normal = normalize(normal+.083*perturb);
       `)
-    if(kind==='relief')relief(shader,mat)
+    if(kind==='relief'){
+      relief(shader,mat)
+      paint(shader,`
+        float tile=cliff>.55?4.:snow>.46?5.:1.;
+        float laid=max(cover,court);
+        vec2 planar=tile==4.?(abs(N.x)>abs(N.z)?P.zy:P.xy):uv;
+        vec3 atlasCoord=vec3(planar*(laid>.46?.36:.48),laid>.46?0.:tile);
+        float paintAmount=smoothstep(.12,.65,y)*(.77+.23*laid);
+      `)
+    }else if(bark||kind==='joinery')paint(shader,`
+      vec3 atlasCoord=vec3(coord*.58,3.);
+      float paintAmount=.49;`)
+
   }
   return mat
 }
@@ -83,7 +97,7 @@ function relief(shader,mat){
     float snow=1.-smoothstep(-978.,-729.,P.z+border);
     float slate=smoothstep(624.,944.,P.x)*snow;
     float reef=smoothstep(162.,360.,P.z)*smoothstep(247.,456.,P.x);
-    vec3 meadow=mix(vec3(.042,.255,.077),vec3(.38,.71,.112),clamp(.22+patchiness,0.,1.));
+    vec3 meadow=mix(vec3(.019,.192,.054),vec3(.285,.63,.103),clamp(.22+patchiness,0.,1.));
     meadow=mix(meadow,vec3(.55,.71,.121),.59*(1.-smoothstep(-790.,-345.,P.x)));
     meadow=mix(meadow,vec3(.39,.175,.031)+patchiness*vec3(.42,.23,.038),amber);
     meadow=mix(meadow,vec3(.73,.86,1.)+.12*patchiness+.014*sin(uv.x*3.+broad.r*7.),snow);
@@ -117,8 +131,12 @@ function relief(shader,mat){
     vec3 loam=mix(vec3(.49,.284,.135),vec3(.6,.428,.304),paving);
     loam+=vec3(.125,.103,.093)*(stone.y*paving+fleck+fine.g)-.044*rut+.143*broad.g;
     loam=mix(loam,loam*.51+vec3(.27,.34,.44),snow);
+    float squareDistance=1.e5;
+    ${hubs.filter(h=>h[2]!==3).map(([x,z])=>`squareDistance=min(squareDistance,length(uv-vec2(${x}.,${z}.)));`).join('\n')}
+    float court=1.-smoothstep(4.2,5.3,squareDistance+.55*broad.g+.12*fine.r);
     float damp=1.-smoothstep(0.,.98,abs(y)+.13*broad.g);
     diffuseColor.rgb=mix(earth,loam,cover)*(1.+.17*fine.g+.14*broad.g+.08*fine.b-.18*damp);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.54,.455,.34),vec3(.55,.64,.78),snow),court);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.089,.112),smoothstep(.08,6.,-y));
     float shade=texture2D(canopy,.5+uv/size).r;
     vec2 wind=vec2(.015,.009)*breeze+.038*sin(.41*breeze+uv*.83);

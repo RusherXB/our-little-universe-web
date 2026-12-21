@@ -1,4 +1,5 @@
 // Curated in blender/pass3/compose.mjs, resolved against the continent raster.
+import {additions} from './pass4Sites.js'
 export const livingSites = [
   {"id":"waterwheel_mill","zone":0,"x":-37.8,"z":-18.8,"y":2.51744,"yaw":0.25,"scale":1,"medium":"ground","space":2.896},
   {"id":"stone_fountain","zone":0,"x":-32,"z":-15,"y":2.26972,"yaw":0,"scale":0.78,"medium":"ground","space":1.401},
@@ -141,4 +142,4 @@ export const livingSites = [
   {"id":"moon_mittens","zone":4,"x":-392.2,"z":-1018,"y":4.12141,"yaw":0.33,"scale":1,"medium":"ground","space":0.897},
   {"id":"orbit_astrolabe","zone":5,"x":1210.2,"z":-867.8,"y":14.78846,"yaw":0.73,"scale":1,"medium":"ground","space":0.801},
   {"id":"thunder_drum","zone":5,"x":1201.6,"z":-865.8,"y":14.85442,"yaw":0.73,"scale":1,"medium":"ground","space":0.812}
-]
+].concat(additions)

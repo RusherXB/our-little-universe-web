@@ -5,7 +5,7 @@ import * as T from 'three'
 // brightest parts of the image, diffuse them at quarter size, then grade.
 export function createFilm(renderer, sky, contacts) {
   const filmUniforms = {
-    motionBlur:{value:.46},depthOfField:{value:.64},vibrance:{value:1},
+    motionBlur:{value:0},subjectDepth:{value:0},focusMode:{value:0},portrait:{value:false},aperture:{value:.72},depthOfField:{value:.64},vibrance:{value:1},
     exposure: { value: 1.0 },
     sunShafts: { value: 1.0 },
     contactAO: { value: 1.0 },
@@ -53,7 +53,8 @@ export function createFilm(renderer, sky, contacts) {
     size = new T.Vector2()
   const lens = {
     previousVP:{value:new T.Matrix4()},motion:{value:0},defocus:{value:0},vibrance:filmUniforms.vibrance,
-    enclosed: {value:false},
+    portrait:{value:false},subjectDepth:filmUniforms.subjectDepth,aperture:filmUniforms.aperture,
+    planes:{value:new T.Vector2()},enclosed: {value:false},
     depthMap: { value: color.depthTexture },
     unproject: { value: new T.Matrix4() },
     eye: { value: new T.Vector3() },
@@ -155,11 +156,44 @@ export function createFilm(renderer, sky, contacts) {
     `
     uniform sampler2D frame,glare;
     uniform float day,exposure,bloomStrength;
-    uniform bool enclosed;
+    uniform bool enclosed,portrait;
+    uniform vec2 planes;
+    uniform float aperture,subjectDepth;
     uniform mat4 previousVP;
     uniform float motion,defocus,vibrance;
     ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
+    float linearZ(vec2 uv){
+      float d=texture2D(depthMap,uv).r;
+      return planes.x*planes.y/(planes.y-d*(planes.y-planes.x));
+    }
+    // Rear focus only. Reject taps whose own blur disk cannot cover the
+    // destination. Opaque cutout hair writes the same depth as skin.
+    vec3 bokeh(vec3 source){
+      if(defocus<=0.||aperture<=0.)return source;
+      float z=linearZ(v);
+      float focus=portrait?(subjectDepth>0.?subjectDepth:min(45.,linearZ(vec2(.5)))):45.;
+      float edge=portrait?focus+max(.13,.045*focus):65.;
+      if(z<=edge)return source;
+      float coc=portrait?smoothstep(0.,.76,1.-edge/z):smoothstep(65.,140.,z);
+      float radius=aperture*coc*(portrait?15.:3.3);
+      if(radius<.25)return source;
+      float taps=portrait?48.:9.;
+      vec2 dir=vec2(1.,0.);
+      vec3 sum=source;float w=1.;
+      for(int i=0;i<48;i++){
+        if(float(i)>=taps)break;
+        float r=sqrt((float(i)+.5)/taps);
+        dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+        vec2 uv=clamp(v+dir*px*r*radius,px,1.-px);
+        float sampleZ=linearZ(uv);
+        if(sampleZ<=edge)continue;
+        vec3 col=texture2D(frame,uv).rgb;
+        float k=smoothstep(edge,edge*1.07,sampleZ)*(1.+.65*smoothstep(.7,2.,dot(col,vec3(.25,.66,.09))));
+        sum+=k*col;w+=k;
+      }
+      return mix(source,sum/w,min(1.,defocus*(portrait?1.6:.48))*smoothstep(0.,.35,coc));
+    }
     void main(){
       vec3 c=texture2D(frame,v).rgb;
       vec3 point=reconstruct(v);
@@ -167,18 +201,19 @@ export function createFilm(renderer, sky, contacts) {
       // protect the subject at screen centre, and never sample the DOM HUD.
       float depth=texture2D(depthMap,v).r;
       float range=length(point-eye);
-      if(aerial<.1&&depth<.99998){
+      if(aerial<.1)c=bokeh(c);
+      if(aerial<.1&&motion>0.&&depth<.99998){
         vec4 old=previousVP*vec4(point,1.);
         vec2 delta=(v-.5-.5*old.xy/max(old.w,.001))/px;
         float speed=length(delta);
         float protect=smoothstep(.095,.37,length((v-.5)*vec2(1.5,1.)));
         vec2 velocity=delta/max(speed,.001)*min(5.5,speed*motion)*protect;
-        float farBlur=defocus*smoothstep(75.,410.,range)*2.3;
-        if((motion>0.&&length(velocity)>.38)||farBlur>.19){
+
+        if(length(velocity)>.38){
           vec3 acc=c; float weights=1.;
           for(int i=0;i<5;i++){
-            float t=float(i)*2.51327;
-            vec2 offset=velocity*(float(i)*.41-.64)+farBlur*vec2(cos(t),sin(t));
+
+            vec2 offset=velocity*(float(i)*.41-.64);
             vec2 uv=clamp(v+px*offset,px,1.-px);
             float z=texture2D(depthMap,uv).r;
             float w=1.-smoothstep(.015,.09,abs(z-depth)/max(1.-depth,.00005));
@@ -195,6 +230,8 @@ export function createFilm(renderer, sky, contacts) {
       vec3 glow=scatter.rgb;
       vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
       c*=grade;
+      float shade=1.-smoothstep(.035,.32,dot(c,vec3(.24,.69,.07)));
+      c+=day*shade*vec3(.009,.019,.064);
       float luma=dot(c,vec3(.24,.69,.07));
       c=mix(vec3(luma),c,1.+day*(.076+.112*vibrance));
       c=max(c,vec3(0.));
@@ -230,8 +267,11 @@ export function createFilm(renderer, sky, contacts) {
     const full=contacts.quality.shafts>=12
     lens.shafts.value=full?28:contacts.quality.shafts
     const cut=scene!==lastScene||camera.position.distanceToSquared(lastEye)>16||lastOrientation.angleTo(camera.quaternion)>.38
-    lens.motion.value=full&&!cut?filmUniforms.motionBlur.value:0
-    lens.defocus.value=full&&!enclosed?filmUniforms.depthOfField.value:0
+    lens.motion.value=!cut?filmUniforms.motionBlur.value:0
+    lens.planes.value.set(camera.near,camera.far)
+    const mode=filmUniforms.focusMode.value
+    lens.portrait.value=mode===2||(mode===0&&filmUniforms.portrait.value)
+    lens.defocus.value=!enclosed?filmUniforms.depthOfField.value:0
     if(cut)lens.previousVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     lens.aoSamples.value = contacts.quality.aoSamples
     lens.projectionScale.value = .5*camera.projectionMatrix.elements[5]

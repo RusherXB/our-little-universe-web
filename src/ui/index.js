@@ -75,7 +75,7 @@ const mistFilter=`<svg width="0" height="0" style="position:absolute" aria-hidde
 const portrait=({hair,skin,scarf,coat})=>`<svg viewBox="0 0 60 60">
 <circle fill="${coat}" cx="30" cy="30" r="30"/><path fill="${scarf}" d="M5 60Q10 29 56 48L60 60Z"/>
 <ellipse fill="${skin}" cx="30" cy="29" rx="18" ry="19"/>
-<path fill="${hair}" d="M11 40Q6 27 9 20L4 22Q9 11 15 11L11 7L28 6Q39 0 50 15L55 18L50 20Q55 29 48 38L44 21Q39 27 34 27L36 20Q26 27 17 28L21 23L15 26Z"/>
+<path fill="${hair}" d="M6 54Q10 41 8 22C7 0 49 -3 51 20Q50 42 56 54L43 49Q50 31 41 19Q34 16 31 11Q28 18 18 21Q11 35 20 49Z"/>
 <path stroke="#4b3132" stroke-linecap="round" stroke-width="3" d="M24 32v3m14-3v3"/><path d="M29 40q3 2 5 0" stroke="#4b3132" fill="none"/>
 </svg>`
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -87,9 +87,9 @@ const meter=id=>`<div class="meter ${id}"><i></i><i></i><span></span></div>`
 function creator(state,saved){
   return `<div id="turntable"></div><section class="card creator">${close('title')}
   <small>Haven Heartlands &nbsp; / &nbsp; New Journey</small><h2>Create Character</h2>
-  <div class="row"><div class="archetype active">${portrait(state.appearance)}<strong>Storm Mender</strong>Male · Electric AoE & Heal</div>
-  <div class="archetype">${portrait(state.appearance)}<strong>Coming Soon</strong>Female</div></div>
+  <div class="row"><div class="archetype active">${portrait(state.appearance)}<strong>Sarah · Storm Mender</strong>Female · Electric AoE & Heal</div></div>
   <label class="row"><small>Name</small><input required type="text" minlength="2" maxlength="16" id="heroName" value="${esc(state.name)}" placeholder="2–16 characters"></label>
+  <small>HUD portrait colors</small>
   ${Object.entries(palettes).map(([k,colors])=>`<div class="row palette"><span>${k}</span>${colors.map(hex=>btn('swatch','','swatch',k+':#'+hex,`style="background:#${hex}" aria-label="${k} ${hex}" aria-pressed="${state.appearance[k]==='#'+hex}"`)).join('')}</div>`).join('')}
   <small>Storm arts</small><div class="row">${skillButtons}</div>
   <small>Apprentice set</small><div class="row">${SLOTS.map((k,i)=>`<span title="${esc(state.items[i]?.name)}" class="chip">${icon(k)}</span>`).join('')}</div>
@@ -154,9 +154,10 @@ function settings({quality,channels,fromTitle,fx={}}){
   <div class="segments">${['performance','balanced','cinematic'].map((q,i)=>btn('preset',['Perf','Balanced','Cinematic'][i],'',q,`aria-pressed="${quality===q}"`)).join('')}</div>
   <select hidden id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:12px;margin-top:9px">
-  ${Object.entries({motionBlur:'Motion Blur',depthOfField:'Distant DoF',sunShafts:'Sun Shafts',contactAO:'Contact AO',dapple:'Dappled Light',vibrance:'Vibrance'}).map(([k,label])=>`<label><input type="checkbox" data-fx="${k}" ${fx[k]>0?'checked':''}> ${label}</label>`).join('')}
-  </div><label class="row" style="font-size:12px">Blur strength<input type="range" id="blurStrength" value="${Math.round((fx.motionBlur??.46)*100)}" min="0" max="100"><output>${Math.round((fx.motionBlur??.46)*100)}</output></label>
-  <small>Blur & DoF use Cinematic</small>
+  ${Object.entries({motionBlur:'Motion Blur',depthOfField:'Bokeh DoF',sunShafts:'Sun Shafts',contactAO:'Contact AO',dapple:'Dappled Light',vibrance:'Vibrance'}).map(([k,label])=>`<label><input type="checkbox" data-fx="${k}" ${fx[k]>0?'checked':''}> ${label}</label>`).join('')}
+  </div><label class="row" style="font-size:12px">Blur strength<input type="range" id="blurStrength" value="${Math.round((fx.motionBlur??0)*100)}" min="0" max="100"><output>${Math.round((fx.motionBlur??0)*100)}</output></label>
+  <small>F8 · Photo mode</small>
+  ${[['depthOfField','DoF Strength'],['aperture','Aperture'],['focusMode','Focus Mode']].map(([k,name])=>`<label class="row" style="font-size:12px">${name}<input type="range" min="0" max="${k==='focusMode'?2:1}" step="${k==='focusMode'?1:.01}" data-lens="${k}" value="${fx[k]}"><output>${k==='focusMode'?['Auto','Far','Portrait'][fx[k]]:fx[k]}</output></label>`).join('')}
   </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
   ${btn('defaults','Reset Defaults')}</div></div>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
@@ -264,6 +265,12 @@ export function createUI(root,emit){
   })
   root.addEventListener('input',({target:t})=>{
     if(t.type==='range')t.style.setProperty('--progress',100*(+t.value-Number(t.min))/(Number(t.max||100)-Number(t.min))+'%')
+    if(t.dataset.lens){
+      const k=t.dataset.lens
+      emit('fx',{[k]:+t.value})
+      t.nextElementSibling.value=k==='focusMode'?['Auto','Far','Portrait'][t.value]:t.value
+      if(k==='depthOfField')$('[data-fx=depthOfField]').checked=+t.value>0
+    }
     if(t.dataset.fx){
       const k=t.dataset.fx,v=t.checked?(k==='motionBlur'?.46:k==='depthOfField'?.64:1):0
       emit('fx',{[k]:v})

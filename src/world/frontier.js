@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { crossing,salvage,biome } from './continent.js'
-import { prop,woodland,seeded,groundCover } from './gardens.js'
+import { prop,woodland,seeded,groundCover,thicken } from './gardens.js'
 import { rail } from '../joinery.js'
 import { makeLamp } from './lighting.js'
 import { noise } from '../mineral.js'
@@ -100,6 +100,7 @@ export function frontier(land,sky,chart,obstacles,state){
       }
     }
   }
+  thicken(group,grass,flowers,height,trail,pads,true)
   const stems=groundCover(group,sky,grass,false,{})
   const petals=groundCover(group,sky,flowers,true,{})
   const grove=woodland(group,sky,obstacles,state,{height,trail,radius:0,pads,heroes,prefix:'frontier'})

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {paint} from '../textures/painterlyAtlas.js'
 import {assetCache} from '../engine/assets.js'
 import {livingById} from './livingCatalog.js'
 
@@ -69,6 +70,14 @@ export function creatures(group,id,routes,height,fishPose){
     model.traverse(m=>{
       if(!m.isSkinnedMesh)return
       m.castShadow=m.receiveShadow=true
+      if(!m.material.userData.painted){
+        m.material.userData.painted=true
+        m.material.onBeforeCompile=shader=>{
+          shader.vertexShader='varying vec3 fur;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfur=position;')
+          shader.fragmentShader='varying vec3 fur;\n'+shader.fragmentShader
+          paint(shader,'vec3 atlasCoord=vec3(fur.xy+fur.z*.31,6.);float paintAmount=.16;')
+        }
+      }
       m.frustumCulled=false
       scope?.skeletons.add(m.skeleton)
     })

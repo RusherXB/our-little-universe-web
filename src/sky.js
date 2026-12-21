@@ -101,8 +101,8 @@ function makeSky(uniforms) {
           float dm = length(d-lunar);
           float facing = max(0., dot(solar,d));
           float glow = pow(facing,5.);
-          vec3 zenith = mix(vec3(.015,.024,.093),mix(vec3(.092,.391,.751),vec3(.135,.262,.509),dusk),day);
-          vec3 mid = mix(vec3(.055,.096,.234),mix(vec3(.381,.712,.939),vec3(.266,.395,.69),dusk),day);
+          vec3 zenith = mix(vec3(.015,.024,.093),mix(vec3(.036,.246,.76),vec3(.135,.262,.509),dusk),day);
+          vec3 mid = mix(vec3(.055,.096,.234),mix(vec3(.13,.55,.965),vec3(.266,.395,.69),dusk),day);
           vec3 col = mix(horizon(),mid,smoothstep(.045,.389,h));
           col = mix(col,zenith,smoothstep(.32,.77,h));
           col += day * dusk * vec3(.216,-.021,.069) * exp(-3.55*h);
@@ -148,18 +148,26 @@ function makeSky(uniforms) {
           float veil = texture2D(weather,uv*vec2(.65,2.23)-drift*1.68+.17*a).r;
           col = mix(col,mix(vec3(.21,.28,.48),mix(vec3(.90,.95,1.),peach,dusk),day),
             .31*smoothstep(.44,.68,veil)*smoothstep(.035,.27,h));
-          float cloud = smoothstep(.444,.513,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
+          float cloud = smoothstep(.431,.462,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
           float edge = smoothstep(.453,.598,density);
           float lower = texture2D(weather,uv*1.053-drift*.053).r;
           float bright = clamp(.94-edge+max(0.,a-lower)*5.4,0.,1.);
-          vec3 clouds = mix(vec3(.665,.764,.914),vec3(.94,.975,1.),bright);
+          vec3 clouds = mix(vec3(.42,.54,.84),vec3(1.56,1.49,1.32),smoothstep(.27,.51,bright));
           clouds = mix(clouds,mix(vec3(.615,.376,.502),vec3(1.,.757,.542),bright),dusk);
           clouds = mix(vec3(.078,.113,.246),clouds,day);
           float lining=(1.-edge)*pow(facing,5.)*.46;
           clouds+=vec3(.33,.49,.84)*(1.-day)*exp(-dm*5.)*(1.-edge);
           cloud*=mix(smoothstep(.032,.155,dm),1.,day);
           clouds+=1.24*day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
-          col = mix(col,clouds,cloud*.88);
+          col = mix(col,clouds,cloud*.96);
+          float az=atan(d.z,d.x);
+          for(int i=0;i<3;i++){
+            float k=float(i);
+            float peak=.092-.022*k+.028*sin(az*9.+k)+.029*sin(az*5.+k*4.)+.024*abs(fract(az*6.3662+k*.36)-.5)*2.
+                       +.015*abs(fract(az*18.1436+k*.58)-.5)*2.;
+            vec3 ridge=mix(vec3(.42,.64,.9),vec3(.22,.42,.71),.42*k);
+            col=mix(col,ridge,day*(1.-dusk*.76)*.48*(1.-smoothstep(peak-.002,peak,h))*smoothstep(-.03,.055,d.y));
+          }
           vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.07,.97,.91),day);
           if(biome==3.) col*=vec3(.86,1.06,1.04);
           if(biome==4.) col*=vec3(.89,1.,1.12);
@@ -373,7 +381,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
       target.addScaledVector(axis,Math.round(d/step)*step-d)
     }
     sun.position.multiplyScalar(135).add(target)
-    sun.color.set(0xfff9ed).lerp(sunColor, dusk)
+    sun.color.set(0xffefd6).lerp(sunColor, dusk)
     sun.intensity = (2.72 + dusk * 0.49) * smoothstep(solar.y, -0.025, 0.107)
     if (key === lunar) {
       sun.color.set(0x7faef8)
@@ -384,11 +392,11 @@ export function createSky(scene, renderer, camera, height, ponds) {
     else if (warmth < 0) sun.color.lerp(coolSunTint, Math.min(1, -warmth) * 0.55)
     sun.intensity *= uniforms.sunIntensityMult.value
     hemi.color
-      .set(0xc2eaff)
+      .set(0xabcaff)
       .lerp(skyColor, dusk)
       .lerp(midnight, 1 - day)
     hemi.groundColor
-      .set(0xa2babb)
+      .set(0x8995ca)
       .lerp(groundColor, dusk)
       .lerp(bounce, 1 - day)
     hemi.intensity = lerp(0.81, 1.71, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
