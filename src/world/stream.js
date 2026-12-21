@@ -1,3 +1,5 @@
+import {understory} from './understory.js'
+import {distance,horizon} from '../distance.js'
 import * as T from 'three'
 import {surface} from '../surfaces.js'
 
@@ -67,6 +69,7 @@ export function streamTerrain(land,chart){
   }
   land.userData.contacts.rootHeight=rootSampler(packed,n)
   const bed=texture(packed,n,T.HalfFloatType),routes=texture(roads,n,T.UnsignedByteType)
+  let cover
   const mat=surface({},'relief')
   mat.userData.bed=bed
   mat.userData.routes=routes
@@ -80,13 +83,13 @@ export function streamTerrain(land,chart){
     land.add(mesh)
     return mesh
   })
-  const bottom=new T.Mesh(new T.PlaneGeometry(9200,9200).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:0x284e5c}))
+  const bottom=new T.Mesh(new T.PlaneGeometry(15500,15500).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:0x284e5c}))
   bottom.position.y=-24.09
   bottom.name='Continental shelf'
   land.add(bottom)
   const matrix=new T.Matrix4()
   const frustum=new T.Frustum(),last=new T.Quaternion()
-  let lastX=Infinity,lastZ=Infinity,lastFov=0,lastAspect=0
+  let lastRange=0,lastDetail=0,lastFlora=0,lastX=Infinity,lastZ=Infinity,lastFov=0,lastAspect=0
   const eye=new T.Vector3(Infinity,0,0)
   const cameraView={frustum,eye},groves=[]
   function registerGroves(){
@@ -96,9 +99,11 @@ export function streamTerrain(land,chart){
     lastX=Infinity
   }
   function update(p,camera){
+    cover?.(p)
     if(camera){
-      if(Math.abs(lastX-p.x)+Math.abs(lastZ-p.z)<9&&eye.distanceToSquared(camera.position)<36&&
+      if(lastRange===horizon.value&&lastDetail===distance.detail&&lastFlora===distance.flora&&Math.abs(lastX-p.x)+Math.abs(lastZ-p.z)<9&&eye.distanceToSquared(camera.position)<36&&
          last.angleTo(camera.quaternion)<.035&&lastFov===camera.fov&&lastAspect===camera.aspect)return
+      lastRange=horizon.value;lastDetail=distance.detail;lastFlora=distance.flora
       last.copy(camera.quaternion)
       eye.copy(camera.position)
       lastFov=camera.fov;lastAspect=camera.aspect
@@ -112,7 +117,8 @@ export function streamTerrain(land,chart){
       if(camera&&!frustum.intersectsBox(box))continue
       const d=Math.max(Math.abs(x+tile/2-p.x),Math.abs(z+tile/2-p.z))
       // Keep every live ground-cover root on the same 1 m triangles used by height().
-      const m=levels[d<104+tile/2+9?0:d<380?1:2]
+      if(camera&&d>horizon.value+110)continue
+      const m=levels[d<distance.flora+tile/2+9?0:d<380*distance.detail?1:2]
       m.setMatrixAt(m.count++,matrix.makeTranslation(x,0,z))
     }
     for(const m of levels)m.instanceMatrix.needsUpdate=true
@@ -120,6 +126,23 @@ export function streamTerrain(land,chart){
   update({x:0,z:0})
   function plant(trees,sky){
     const side=half,shade=new Uint8Array(side*side)
+    // Soft ellipses follow occupied foundations only. A spare parcel
+    // must never clear an entire garden.
+    const garden=new Uint8Array(side*side).fill(255)
+    function mask(x,z,rx,rz){
+      const u=(x+half)/2-.5,v=(z+half)/2-.5
+      for(let j=Math.floor(v-rz*.5-1);j<=v+rz*.5+1;j++)
+        for(let i=Math.floor(u-rx*.5-1);i<=u+rx*.5+1;i++){
+          const k=j*side+i,r=2*Math.hypot((i-u)/rx,(j-v)/rz)
+          garden[k]=Math.min(garden[k],255*T.MathUtils.smoothstep(r,.68,1.14))
+        }
+    }
+    for(const c of chart.parts)for(const a of c.townPads||[])
+      mask(a.x+c.originX,a.z+c.originZ,a.w*.54,a.d*.54)
+    for(const a of chart.landmarks)mask(a.x,a.z,a.build==='tea_pavilion'?9:4,4)
+    const plots=texture(garden,side,T.UnsignedByteType)
+    mat.addEventListener('dispose',()=>plots.dispose())
+    cover=understory(land,sky,bed,routes,plots)
     for(const t of trees){
       if(t.felled)continue
       const u=(t.x+half)*.5,v=(t.z+half)*.5,r=t.h*.31

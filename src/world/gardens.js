@@ -1,3 +1,4 @@
+import {floraRadius} from '../distance.js'
 import {hubs} from './hubs.js'
 import {livingSites} from './livingSites.js'
 import {noise} from '../mineral.js'
@@ -108,13 +109,14 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const center=mat.userData.center=new T.Vector2()
   mat.onBeforeCompile=s=>{
+    s.uniforms.floraRadius=floraRadius
     s.uniforms.coverFocus={value:center}
     s.uniforms.walkers=scene.userData.contacts.dry.uniform
     s.uniforms.seconds=sky.uniforms.seconds
     s.uniforms.solar=sky.uniforms.solar
     s.uniforms.sunGain=sky.uniforms.sunIntensityMult
     s.uniforms.day=sky.uniforms.day
-    s.vertexShader = bendGLSL+'uniform vec2 coverFocus; varying vec2 leafLight; uniform float seconds; uniform vec3 solar;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader = bendGLSL+'uniform float floraRadius; uniform vec2 coverFocus; varying vec2 leafLight; uniform float seconds; uniform vec3 solar;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
@@ -128,7 +130,7 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     // independent of light, wind and camera orientation.
     vec2 site=instanceMatrix[3].xz;
     float seed=fract(dot(fract(site*vec2(.1031,.11369)),vec2(31.7,57.3)));
-    float end=mix(60.,104.,seed);
+    float end=floraRadius*mix(.58,1.,seed);
     transformed*=1.-smoothstep(end-24.,end,distance(site,coverFocus));`)
     s.fragmentShader='varying vec2 leafLight; uniform float sunGain,day;\n'+s.fragmentShader
       .replace('#include <opaque_fragment>',`
@@ -156,13 +158,13 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
   return mesh
 }
 
-// Compact contiguous runs of 32 m meadow parcels on movement only.
+// Compact contiguous runs of 8 m meadow parcels on movement only.
 export function groundCover(scene,sky,points,bloom,palette){
   const parcels=new Map()
   for(const p of points){
     if(!p[3])continue
-    const x=floor(p[0]/32),z=floor(p[2]/32),k=x*8192+z
-    if(!parcels.has(k))parcels.set(k,{x:x*32+16,z:z*32+16,items:[]})
+    const x=floor(p[0]/8),z=floor(p[2]/8),k=x*8192+z
+    if(!parcels.has(k))parcels.set(k,{x:x*8+4,z:z*8+4,items:[]})
     parcels.get(k).items.push(p)
   }
   const sorted=[],random=seeded(931)
@@ -187,14 +189,14 @@ export function groundCover(scene,sky,points,bloom,palette){
     if(!focus)return
     mesh.material.userData.center.set(focus.x,focus.z)
     const density=bloom?1:scene.userData.contacts.quality.density
-    if(last===density&&(focus.x-x)**2+(focus.z-z)**2<81)return
-    x=focus.x;z=focus.z;last=density
+    if(last===density+floraRadius.value&&(focus.x-x)**2+(focus.z-z)**2<81)return
+    x=focus.x;z=focus.z;last=density+floraRadius.value
     let n=0
     for(const p of parcels.values()){
       const d=(p.x-x)**2+(p.z-z)**2
       // No parcel can be dropped until its nearest corner is fully faded,
       // including the entire 9 m interval between compactions.
-      if(d>(104+16*Math.SQRT2+9)**2)continue
+      if(d>(floraRadius.value+4*Math.SQRT2+9)**2)continue
       const count=floor(p.count*density)
       for(const {attr,all} of buffers){
         const k=attr.itemSize
@@ -264,6 +266,9 @@ export function thicken(scene,grass,flowers,height,trail,pads,verges=false){
 }
 
 export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=56000,seed=34}) {
+  // Reserve home plots for construction in physics only. The meadow grows
+  // until a house actually occupies it. Clip real corners to rounded edges.
+  pads=pads.map(p=>p.border?{x:p.x,z:p.z-3,w:6,d:6}:{...p,w:p.w*.88,d:p.d*.88})
   const rand=seeded(seed), grass=[], flowers=[]
   const blooms=(palette.petals ?? [0xffb339,0xff7154,0xfff9e0,0xbda0ff]).map(c=>new T.Color(c))
   const plant=(x,z,n)=>{
@@ -280,12 +285,6 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
     if(y<.78||!clear(pads,x,z,.22)||trail(x,z)<.67+rand()*.54)continue
     grass.push([x,y,z,.53+rand()*.72])
     if(rand()<.029)plant(x,z,3+rand()*4)
-  }
-  for(const p of pads)if(p.border){
-    for(const s of [-1,1]){
-      for(let i=-p.w/2;i<p.w/2;i+=.53)plant(p.x+i,p.z+s*(p.d/2+.65),4)
-      for(let i=-p.d/2;i<p.d/2;i+=.53)plant(p.x+s*(p.w/2+.65),p.z+i,4)
-    }
   }
   thicken(scene,grass,flowers,height,trail,pads)
   // A short understory fills gaps between taller clumps and thins into the outer fields.
@@ -305,11 +304,12 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
     if(y<.78||Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5))>.48)continue
     grass.push([x,y,z,(.38+.45*under())*(1-smoothstep(edge,0,24))])
   }
-  // Feather the mowing line without placing stems on buildable foundations.
-  for(const p of pads)if(p.border){
+  for(const p of pads){
     for(const a of grass){
-      const d=distanceToPad(p,a[0],a[2])
-      if(d<2.3)a[3]*=.25+.75*smoothstep(d,.12,1.65+.55*sin(a[0]+a[2]))
+      const u=abs(a[0]-p.x)-p.w/2,v=abs(a[2]-p.z)-p.d/2
+      if(max(u,v)>2)continue
+      const d=Math.hypot(max(u,0),max(v,0))+.33*sin(a[0]*1.8+a[2])
+      a[3]*=smoothstep(d,-.25,1.4)
     }
   }
   const stems=groundCover(scene,sky,grass,false,palette)

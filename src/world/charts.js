@@ -83,7 +83,7 @@ export function adventureChart(id){
   const pins=[],stones=[],ferries=[],bridges=[],portals=[],edges=[],clouds=[],paths=[]
   const pad=(p,w,d,y)=>pads.push({...p,w,d,y})
   for(const [i,c] of centers.entries()){
-    const portal={x:c.x+10,z:c.z-11,zone:c.zone}
+    const portal={x:c.x+12,z:c.z-10,zone:c.zone}
     portals.push(portal)
     pins.push({...portal,icon:'✧',color:['','#b0f5a5','#ffba6b','#78f4ff','#d3f1ff','#f1a5ff'][id]})
     pad(portal,7,6,c.y)

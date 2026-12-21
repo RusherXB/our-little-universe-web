@@ -1,3 +1,6 @@
+import {distance,horizon} from './distance.js'
+import {distantTowns} from './world/horizon.js'
+import {prospects} from './world/prospects.js'
 import {assetScope} from './world/creatures.js'
 import {createLiving} from './world/living.js'
 import {indexWorld,nearby} from './world/proximity.js'
@@ -32,7 +35,8 @@ import {DUNGEONS,ZONES,makeGear,SLOTS} from './rpg/config.js'
 import {readGame,saveGame,createState,stats,expForLevel,addExp,addItem,migrateEntranceCoords} from './rpg/progression.js'
 import {discoverZone,isAccessible,resetDiscovery} from './rpg/discovery.js'
 import {harvest,permitted} from './rpg/travel.js'
-import {clouds,mapView,mapPoint,mapFocus,plot} from './chart.js'
+import {openAtlas,diorama} from './ui/map3d.js'
+import {clouds} from './chart.js'
 import {keepers} from './world/keepers.js'
 import {createAmbientLife} from './world/ambientLife.js'
 import {createLampPool} from './world/lighting.js'
@@ -58,7 +62,7 @@ const state=createState()
 const settings={teleport:false,speed:1,fly:false,quality:localStorage.getItem('olu.quality')||'cinematic'}
 const keys=new Set(),ctrl=createCtrlTap()
 let mode='title',started=false,cursor=true,t=0,last=0,phase=.18,day=1,chart,land,world,motor,view
-let fog,ambient,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,aerial=false,prompt,jump=false,stamp=-1
+let fog,ambient,hero,attributes,preview,turn,spin=Math.PI+.25,map,mini,miniRenderer,muted=false,waypoint,prompt,jump=false,stamp=-1
 const screenPoint=new T.Vector3()
 const shade=new T.Mesh(new T.PlaneGeometry(1.44,1.12).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
   map:radialTexture(),transparent:true,depthWrite:false,color:0x30192d,opacity:.8
@@ -90,7 +94,7 @@ const studioHost=createStudioHost({
     if(hudHidden)sailing.hidden=true
   },
   onCameraChange:st=>{
-    if(!st.studioActive&&started&&!(map&&aerial)){
+    if(!st.studioActive&&started&&!map){
       camera.fov=56
       camera.updateProjectionMatrix()
     }
@@ -361,6 +365,7 @@ function boatFrame(){
 }
 function loadIsland(id=0,rebuild=false){
   seat=conversation=null
+  if(!started){waypoint=null;beacon.visible=false}
   if(!land||rebuild&&(world.cargo.some(c=>!c.chest.visible!==state.salvaged.includes(c.id))||state.felled.length||world.trees.some(tree=>tree.source?.felled||tree.felled)))buildWorld()
   const c=chart.parts[id],spawn=c.point(c.spawn)
   state.island=id
@@ -411,7 +416,7 @@ function buildWorld(){
       if(land!==builtLand)return
       const q=group.getObjectByName('Quaternius Stylized Nature')
       if(!q)return
-      for(const ch of [...q.children])if(ch.name?.startsWith('Distant grove '))far.add(ch)
+      for(const ch of [...q.children])if(ch.name?.startsWith('Distant grove ')||ch.name?.startsWith('Horizon foliage '))far.add(ch)
     })
     c.updates=c.portals.map(point=>{
       const y=point.y=c.height(point.x,point.z)
@@ -429,20 +434,24 @@ function buildWorld(){
     const focus=new T.Vector3()
     c.tick=(time,dt,day,p)=>{
       const d=c.distance(p.x,p.z)
-      far.visible=d<2200
-      group.visible=d<210
+      far.visible=d<horizon.value+45
+      group.visible=d<Math.max(210,275*distance.detail)
       if(!group.visible)return
       grove.update(time,dt,day,focus.copy(p).sub(group.position))
       for(const update of c.updates)update(time)
     }
   }
-  const villagers=keepers(land,chart)
+  const silhouettes=distantTowns(land,chart,trees)
+  const skyline=prospects(land,chart,obstacles)
+  const villagers=keepers(land,chart,obstacles)
   const living=createLiving(land,scope,chart,obstacles,trees,contacts.lamps,sky)
   indexWorld(obstacles)
   indexWorld(trees)
   terrain.plant(trees,sky)
   world={living,villagers,terrain,audit:()=>auditGrounding(chart,{trees,rocks,boats,obstacles,arches,living:living.sites}),cargo:wild.cargo,ready:Promise.all([living.ready,wild.ready,...parts.map(c=>c.ready)]).then(terrain.registerGroves),foes,trees,obstacles,chop:tree=>tree.grove.chop(tree.source),update(time,dt,day,p){
 
+    silhouettes(p)
+    skyline(time,p,day)
     wild.update(time,dt,p)
     villagers.update(time,p)
     living.update(time,dt,day,p)
@@ -572,6 +581,7 @@ function exitRoom(defeat=false){
   persist()
 }
 function show(next){
+  map?.close();map=null;mini=null
   mode=next
   keys.clear()
   jump=false
@@ -582,25 +592,28 @@ function show(next){
   if(!sailing.isConnected)root.append(sailing)
   const slot=root.querySelector('#turntable')
   if(slot)attachPreview(slot)
-  map=mode==='map'?mapView(root.querySelector("#screen"),state,room?.chart??chart,aerial,()=>show('play'),settings):null
-  mini=root.querySelector('#minimap')
-  if(mini)mini.width=mini.height=372
-  const c=map||mini
-  if(c)c.onclick=e=>{
-    if(!settings.teleport){
-      if(mini){aerial=false;show('map')}
-      return
+  if(mode==='map'){
+    const travelTo=(x,z)=>{
+      if(teleport(x,z)){sound.teleport();show('play');persist()}
     }
-    const rect=c.getBoundingClientRect()
-    const frame=c.frame??mapFocus(room?.chart??chart)
-    const point=mapPoint(frame,(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
-    if(teleport(point.x,point.z)){
-      sound.teleport()
-      if(map)show('play')
+    const mark=(x,z)=>{
+      waypoint={x,z,icon:'✦',name:'My waypoint',kind:'Waypoints'}
+      beacon.position.set(x,Math.max(0,chart.height(x,z))+28,z)
+      beacon.visible=true
+      show('play')
     }
+    map=openAtlas(root.querySelector('#screen'),camera,room?.scene??scene,room?.chart??chart,motor.position,travelTo,mark,room?null:waypoint)
+  }
+  if(mode==='play'){
+    mini=miniRenderer??=diorama()
+    mini.attach(root.querySelector('.mini'),()=>show('map'))
+    root.classList.toggle('muted',muted)
   }
   stamp=-1
 }
+const beacon=new T.Mesh(new T.CylinderGeometry(.12,.8,56,12),new T.MeshBasicMaterial({color:0xffbf45,transparent:true,opacity:.63,depthWrite:false,blending:T.AdditiveBlending}))
+beacon.visible=false
+scene.add(beacon)
 function persist(){
   if(started&&!saveGame(state))ui.toast('Unable to save locally')
 }
@@ -619,6 +632,10 @@ function emit(action,value){
   sound.start()
   if(room&&['title','unlock','reset'].includes(action))exitRoom()
   switch(action){
+    case 'map':show('map');break
+    case 'photo':togglePhoto();break
+    case 'mute':sound.setMuted(muted=!muted);root.classList.toggle('muted',muted);break
+    case 'swap':studioHost.swapHero(value).then(()=>ui.toast('Hero ready')).catch(e=>alert(e.message));break
     case 'enter':enter();break
     case 'new': Object.assign(state,createState(),{unlockAllOverride:false});dress();show('create');break
     case 'continue':
@@ -665,6 +682,7 @@ function nearest(){
   if(aboard)return {target:p,action:'board',label:''}
   let best=null,dist=3.3
   function consider(target,label,action){
+    if(Math.abs(p.x-target.x)>dist||Math.abs(p.z-target.z)>dist)return
     const d=Math.hypot(p.x-target.x,p.z-target.z,p.y-chart.height(target.x,target.z))
     if(d<dist){best={target,label,action};dist=d}
   }
@@ -698,7 +716,7 @@ function interact(){
   }
   if(hit.action==='talk'){
     conversation=hit.target;conversationEnd=t+4.5
-    ui.toast(conversation.name+' · '+conversation.line)
+    ui.dialogue(conversation)
     return
   }
   if(hit.action==='stand'){seat=null;hero.reset();return}
@@ -739,14 +757,21 @@ function interact(){
 }
 let dashUntil=0
 function dash(){if(!aboard&&t>dashUntil+1){dashUntil=t+.22;hero.play("Dodge_Dash")}}
+function togglePhoto(){
+  if(!started||mode!=='play')return
+  photoMode=!photoMode
+  if(photoMode)document.exitPointerLock?.()
+  studioHost.setStudioCamera({hudHidden:photoMode})
+  ui.photo(photoMode,phase,studioHost.getAtmosphere())
+}
 function keydown(e){
   const k=e.code
   if(k==='F8'&&!e.repeat&&started){
     e.preventDefault()
-    photoMode=!photoMode
-    studioHost.setStudioCamera({hudHidden:photoMode})
+    togglePhoto()
     return
   }
+  if(photoMode){if(k==='Escape')togglePhoto();return}
   if(k==='F9'){
     e.preventDefault()
     if(!e.repeat)toggleStudio()
@@ -764,8 +789,7 @@ function keydown(e){
   if(k === 'KeyX')show(mode==='tools'?'play':'tools')
   else if(k==='KeyC'||k==='KeyI')show(mode==='gear'?'play':'gear')
   else if(k==='KeyM'||k==='Tab'){
-    const same=mode==='map'&&aerial===(k==='KeyM')
-    aerial=k==='KeyM';show(same?'play':'map')
+    show(mode==='map'?'play':'map')
   }else if(mode==='play'){
     keys.add(k)
     if(aboard){if(k==='KeyE')interact();return}
@@ -790,7 +814,7 @@ window.addEventListener('keyup',e=>{
 document.addEventListener('pointerlockchange',()=>cursor=document.pointerLockElement!==canvas)
 canvas.onpointerdown=e=>{if(mode==='play'&&!studioApi?.isOpen()&&!cursor&&!document.pointerLockElement)lock()}
 document.addEventListener('mousemove',e=>{
-  if(mode!=='play'||studioHost.isGizmoDragging()||(cursor&&!(e.buttons&1)))return
+  if(e.target.closest?.('#ui')||mode!=='play'||studioHost.isGizmoDragging()||(cursor&&!(e.buttons&1)))return
   view.yaw+=e.movementX*.003
   view.pitch=T.MathUtils.clamp(view.pitch+e.movementY*.003,-.68,1.35)
 })
@@ -833,8 +857,14 @@ function move(dt){
 
 function tickFrame({dt}){
   t+=dt
-  const playing=mode==='play',p=motor.position,top=!!map&&aerial
-  map?.pan(dt)
+  const playing=mode==='play',p=motor.position,top=!!map
+  map?.update(dt)
+  beacon.visible=!!waypoint&&!top&&!room
+  const desired=top||distance.unlimited?10000:distance.range
+  horizon.value=top||desired===10000||horizon.value>2400?desired:T.MathUtils.damp(horizon.value,desired,13,dt)
+  if(Math.abs(desired-horizon.value)<.5)horizon.value=desired
+  if(camera.far!==horizon.value){camera.far=horizon.value;camera.updateProjectionMatrix()}
+  contacts.drawShadows=distance.shadows*2
   if(playing&&!studioApi?.isOpen()){
     if(!combat.paused)move(dt)
     combat.update(dt,motor)
@@ -857,7 +887,14 @@ function tickFrame({dt}){
     const activePhase=studioTimeOfDay!==null?((studioTimeOfDay-6)/24+1)%1:phase
     const altitude=studioHost.isStudioCameraActive()?T.MathUtils.smoothstep(camera.position.y,160,850):0
     day=sky.update(t,activePhase,p,top?1:altitude)
-    world.update(t,dt,day,p)
+    if(top||distance.unlimited){
+      scene.fog.near=top?4000:900+distance.clarity*3600
+      scene.fog.far=top?14000:8200+distance.clarity*4000
+    }else{
+      scene.fog.near=horizon.value*(.08+distance.clarity*.21)
+      scene.fog.far=horizon.value/Math.max(1,sky.uniforms.fogDensityMult.value)
+    }
+    world.update(t,dt,day,map?.focus??p)
 
     fog(t,dt,day)
     boatFrame()
@@ -866,9 +903,9 @@ function tickFrame({dt}){
   }
   shade.visible=started&&motor.grounded&&p.y>=0
   shade.position.set(p.x,p.y+.027,p.z)
-  hero.root.visible=started&&mode!=='create'
+  hero.root.visible=mode!=='create'
   hero.root.position.copy(p)
-  hero.root.rotation.set(0,-motor.heading,0)
+  hero.root.rotation.set(0,started?-motor.heading:Math.PI+.18,0)
   if(aboard){
     hero.root.rotation.copy(aboard.mesh.rotation)
     hero.root.position.y=aboard.mesh.position.y+.23
@@ -887,16 +924,9 @@ function tickFrame({dt}){
     lampPool.update(contacts.lamps,lampFocus,day,t,hero.root.visible?hero.lantern():null,!top)
   }
   if(!started&&!studioHost.isStudioCameraActive()){
-    camera.position.set(Math.sin(t*.13)*1.5,4.3,11)
-    camera.lookAt(-1,2,-4)
-  }else if(top){
-    camera.fov=62
-    const {x,z,half}=map.frame
-    const fit=Math.min(.76,.96*camera.aspect)
-    camera.position.set(x,half/fit/Math.tan(camera.fov*Math.PI/360),z+.001)
-    camera.lookAt(x,0,z)
-    camera.updateProjectionMatrix()
-  }else if(!studioHost.isStudioCameraActive()){
+    camera.position.set(-1.45+.9*Math.sin(t*.13),p.y+1.38+.18*Math.sin(t*.17),p.z+3.4)
+    camera.lookAt(p.x-1.7,p.y+.94,p.z)
+  }else if(!top&&!studioHost.isStudioCameraActive()){
     view.update(motor,dt,1,t,false)
     if(studioApi?.isOpen()){
       const stFov=studioHost.getStudioCamera().fov
@@ -906,7 +936,7 @@ function tickFrame({dt}){
   sound.update(t,day,started?motor:null,view.yaw,null,p=>room?'stone':p.y<0?'water':p.y<.9?'sand':p.y>chart.height(p.x,p.z)+.02?'stone':'grass',chart.height,sky.uniforms.dusk.value)
   const space=room?.scene??scene
   if(playing)combat.lens(dt,t,space,studioHost.isStudioCameraActive())
-  if(!room)world.terrain.update(p,camera)
+  if(!room)world.terrain.update(map?.focus??p,camera)
   if(t>conversationEnd)conversation=null
   const subject=seat||conversation
   if(subject&&!top&&!room&&!studioHost.isStudioCameraActive()){
@@ -934,20 +964,19 @@ function tickFrame({dt}){
       const {x,z}=prompt.target
       screenPoint.set(x,(room||prompt.action==='board'||prompt.action==='call'?0:chart.height(x,z))+1.7,z).project(camera)
     }
-    ui.prompt(prompt&&screenPoint.z<1?prompt.label:'',(screenPoint.x+1)*innerWidth/2,(1-screenPoint.y)*innerHeight/2)
+    ui.prompt(!conversation&&prompt&&screenPoint.z<1?prompt.label:'',(screenPoint.x+1)*innerWidth/2,(1-screenPoint.y)*innerHeight/2)
   }
-  if(map||t-stamp>.055){
+  if(t-stamp>.055){
     stamp=t
     if(playing||mode==='tools'){
       const zone=room?.run.dungeon??(aboard?{name:'Coastal waters'}:chart.cell(p.x,p.z)?.zone)??{name:'Open Sea'}
-      const waypoint=room?room.chart.pins[0]:
+      const destination=room?room.chart.pins[0]:waypoint||
         chart.stones.find(s=>!state.discovered.includes(s.zone)&&!state.unlockAllOverride)||
         chart.pins.find(s=>s.zone===zone.id) || chart.ferries.at(-1)
-      ui.update({state,position:p,waypoint,region:zone.name+(!zone.id?'':zone.island?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns,boss:room?.battle.boss})
+      ui.update({state,position:p,waypoint:destination,region:zone.name+(!zone.id?'':zone.island?' · Lv '+zone.level+'–'+zone.maxLevel:' · Safe'),day,yaw:view.yaw,cooldowns,boss:room?.battle.boss})
     }
     if(room)room.mapPins()
-    if(mini)mini.frame={x:p.x,z:p.z,half:136}
-    if(map||mini)plot(map||mini,room?.chart??chart,state,p,view.yaw,t,top)
+    if(mini&&!hudHidden)mini.draw(room?.chart??chart,p,view.yaw,world.trees,t,room?null:waypoint)
   }
 }
 loadMender().then(make=>{
@@ -956,6 +985,7 @@ loadMender().then(make=>{
   dress()
   loadIsland()
   studioHost.loadSavedDraft()
+  document.querySelector("#boot")?.remove()
   show('title')
   runtime.start(tickFrame)
 })

@@ -23,14 +23,19 @@ test('Haven plots stay level and clear, with a continuous brook, pond and deep o
   }
   const {world,obstacles,scene}=haven(createState())
   for (const obj of [...world.trees,...obstacles])assert.ok(clear(HOME_PLOTS,obj.x,obj.z,.1))
-  const m=new Matrix4()
+  const filled=[0,0,0],m=new Matrix4()
   scene.traverse(mesh=>{
     if(!mesh.isInstancedMesh||!/^groundcover (daisies|fescue)$/.test(mesh.name))return
     for(let i=0;i<mesh.count;i++){
       mesh.getMatrixAt(i,m)
-      assert.ok(clear(HOME_PLOTS,m.elements[12],m.elements[14],.1))
+      for(const [i,p] of HOME_PLOTS.entries()){
+        const dx=Math.abs(p.x-m.elements[12]),dz=m.elements[14]-p.z
+        if(dx<7&&dz>1&&dz<7)filled[i]++
+        assert.ok(dx>2.9||Math.abs(dz+3)>2.9)
+      }
     }
   })
+  assert.ok(filled.every(n=>n>30))
   assert.ok(havenHeight(training.x,training.z)>1)
   assert.ok(havenHeight(gate.x,gate.z)>1)
   assert.ok(havenHeight(-11,-4)<-1)

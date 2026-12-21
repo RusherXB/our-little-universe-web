@@ -128,7 +128,7 @@ function crop(kind) {
   return g.setIndex(indices)
 }
 
-function fields(scene, height, rand) {
+export function fields(scene, height, rand, plots=FIELDS, roads=pathDistance) {
   const wind = { value: 0 },
     walker = { value: v(0, 0, 0) }
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
@@ -157,7 +157,7 @@ function fields(scene, height, rand) {
     )
   }
   const models = {}
-  const beds = FIELDS.map(({ x, z, rx, rz, kind }) => {
+  const beds = plots.map(({ x, z, rx, rz, kind }) => {
     const places = []
     const pitch = kind === 'lavender' ? 0.95 : 0.63
     for (let row = -rz; row < rz; row += pitch)
@@ -165,7 +165,7 @@ function fields(scene, height, rand) {
         const w = row + 0.48 * sin(u * 0.15) + rand(-0.09, 0.09)
         const a = x + u + rand(-0.11, 0.11),
           b = z + w
-        if ((u / rx) ** 2 + (w / rz) ** 2 > rand(0.93, 1.03) || pathDistance(a, b) < 1.75) continue
+        if ((u / rx) ** 2 + (w / rz) ** 2 > rand(0.93, 1.03) || roads(a, b) < 1.75) continue
         if (VALLEY_MILLS.some(([mx, mz]) => hypot(a - mx, b - mz) < 4.4) || hypot(a + 194, b + 157) < 6) continue
         if ((abs(a + 170) < 1.8 && b > -162 && b < -134) || (a > -171 && a < -150 && abs(b + 136.1) < 1.8)) continue
         if (hypot(a + 188, b + 150) < 2.5) continue

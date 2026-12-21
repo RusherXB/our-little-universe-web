@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -90 320 180" fill="#fce7a9" stroke="#ffe5a1" stroke-linecap="round">
+<defs>
+ <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff2c1"/><stop offset=".55" stop-color="#ffd477"/><stop offset="1" stop-color="#c78238"/></linearGradient>
+ <path id="star" d="M0-12Q1-1 9 0Q1 1 0 12Q-1 1-9 0Q-1-1 0-12" fill="#fff1bb"/>
+ <g id="sprig"><path fill="none" stroke-width="2" d="M6 58Q85 66 129-15"/>
+ <path d="M45 54q4-17 20-23-2 13-20 23m22-9q12-8 34-1-18 8-34 1m12-11q-5-21 10-32 4 16-10 32m22-16q12-12 33-14-9 15-33 14m14-19q-3-22 13-31 2 23-13 31" fill="url(#metal)"/>
+ <circle cx="71" cy="17" r="3"/><circle cx="139" cy="-11" r="2"/>
+ <use href="#star" transform="translate(90 -37) scale(.8)"/></g>
+</defs>
+<g stroke="url(#metal)" fill="none"><circle r="54" stroke-width="2.7"/><circle r="60"/><ellipse rx="108" ry="20" transform="rotate(-19)"/><path d="M0-80V79M-75 0H75"/></g>
+<path d="M-6-41A40 40 0 1 0 40 8A36 36 0 0 1-6-41" fill="url(#metal)"/>
+<use href="#sprig"/><use href="#sprig" transform="scale(-1 1)"/><use href="#star" transform="translate(10 -10) scale(2.1)"/><use href="#star" y="-70"/><use href="#star" y="66"/><use href="#star" x="35" y="-35"/>
+</svg>

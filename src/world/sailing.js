@@ -2,10 +2,11 @@ import {nearby} from './proximity.js'
 import {MathUtils} from 'three'
 
 const {sin,cos,hypot,abs,PI}=Math
-function clear(obstacles,x,z,r){
+function clear(obstacles,x,z,r,boat=false){
   for(const o of nearby(obstacles,x,z)){
     const b=o.bridgeSpec||o.rail
     if(b){
+      if(boat&&b.overWater)continue
       const u=(x-b.ax)*b.ux+(z-b.az)*b.uz
       if(u>=-r&&u<=b.span+r&&abs((x-b.ax)*b.uz-(z-b.az)*b.ux)<r+(b.outerHalfW??b.radius))return false
     }else if((x-o.x)**2+(z-o.z)**2<(r+o.r)**2)return false
@@ -13,7 +14,7 @@ function clear(obstacles,x,z,r){
   return true
 }
 export function navigable(sea,state,obstacles,x,z){
-  if(Math.max(abs(x),abs(z))+2>sea.half||!clear(obstacles,x,z,1.85))return false
+  if(Math.max(abs(x),abs(z))+2>sea.half||!clear(obstacles,x,z,1.85,true))return false
   for(let i=0;i<=12;i++){
     const a=i*PI/6,u=i?x+1.85*cos(a):x,v=i?z+1.85*sin(a):z
     if(sea.blocked(state,u,v)||sea.height(u,v)>-.31)return false

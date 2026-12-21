@@ -1,3 +1,4 @@
+import {creatures} from './world/creatures.js'
 import * as T from 'three'
 import { modelKit } from './beacon.js'
 import { inStructureFootprint, pathDistance } from './island.js'
@@ -91,93 +92,5 @@ export function grazingRoutes(height, obstacles) {
 }
 
 export function createSheep(scene, height, obstacles, flock = grazingRoutes(height, obstacles)) {
-  const wool = 0xfff3d6,
-    cream = 0xffe2b6,
-    face = 0x584146,
-    dark = 0x2d2028
-  const body = paintedAnimal(scene, 'Pasture sheep', flock.length, (oval) => {
-    oval(wool, 0, 0, 0, 0.376, 0.378, 0.594)
-    for (const s of sides) {
-      for (let i = -1; i <= 1; i++) {
-        oval(wool, s * 0.175, 0.023, i * 0.255, 0.24, 0.32, 0.267)
-        oval(wool, s * 0.111, 0.21, i * 0.239, 0.177, 0.19, 0.209)
-      }
-    }
-    oval(cream, 0, 0.035, -0.55, 0.132, 0.135, 0.127)
-  })
-  const head = paintedAnimal(scene, 'Sheep faces', flock.length, (oval) => {
-    oval(face, 0, 0, 0.052, 0.19, 0.223, 0.191)
-    oval(face, 0, -0.086, 0.151, 0.136, 0.134, 0.157)
-    oval(dark, 0, -0.083, 0.3, 0.059, 0.03, 0.024)
-    oval(cream, 0, -0.014, -0.132, 0.202, 0.204, 0.203)
-    oval(0xffb227, 0, -0.203, -0.04, 0.056, 0.066, 0.061)
-    for (const s of sides) {
-      oval(face, s * 0.217, 0.046, 0, 0.135, 0.054, 0.078, 0, -0.42 * s)
-      oval(0xed9874, s * 0.232, 0.044, 0.049, 0.088, 0.036, 0.029, 0, -0.42 * s)
-      oval(dark, s * 0.127, 0.023, 0.192, 0.038, 0.049, 0.038)
-      oval(0xffffff, s * 0.138, 0.04, 0.224, 0.012, 0.015, 0.012)
-      oval(wool, s * 0.106, 0.164, 0.059, 0.122, 0.105, 0.139)
-    }
-    oval(wool, 0, 0.181, 0.127, 0.123, 0.116, 0.132)
-  })
-  const leg = paintedAnimal(scene, 'Sheep hooves', 4 * flock.length, (oval, kit) => {
-    kit.cyl(face, 0.078, 0.051, 0.34, 0, 0.238, 0, 7)
-    oval(dark, 0, 0.061, 0.011, 0.071, 0.081, 0.081)
-    oval(cream, 0, 0.347, 0, 0.117, 0.14, 0.118)
-  })
-  const pose = new T.Object3D()
-  pose.rotation.order = 'YXZ'
-  return (time, viewer) => {
-    let n = 0,
-      feet = 0
-    for (const sheep of flock) {
-      if ((sheep.x - viewer.x) ** 2 + (sheep.z - viewer.z) ** 2 + (sheep.y - viewer.y) ** 2 > 65 ** 2) continue
-      // Each quarter-turn is a short walk followed by a pause to graze.
-      const beat = time * 0.103 + sheep.phase
-      const u = beat % 1
-      const step = smoothstep(u, 0, 0.46)
-      const a = ((Math.floor(beat) + step) * PI) / 2 + sheep.phase
-      const x = sheep.x + 1.18 * cos(a),
-        z = sheep.z + 1.18 * sin(a)
-      const dx = -sin(a),
-        dz = cos(a)
-      const s = sheep.size
-      const walk = smoothstep(u, 0, 0.12) * (1 - smoothstep(u, 0.34, 0.46))
-      const stride = step * 3 * TAU
-      const y = height(x, z) + s * (0.61 + walk * 0.024 * sin(2 * stride))
-      scene.userData.contacts?.dry.add(x,y-s*.61,z,.67*s)
-      scene.userData.contacts?.shade?.(x,y-s*.61,z,1.04*s,.72*s,-a)
-      const slope = atan2(height(x - dx * 0.4, z - dz * 0.4) - height(x + dx * 0.4, z + dz * 0.4), 0.8)
-      pose.scale.setScalar(s)
-      pose.position.set(x, y, z)
-      pose.rotation.set(slope, -a, 0.035 * sin(stride) * walk)
-      pose.updateMatrix()
-      body.setMatrixAt(n, pose.matrix)
-      const near = (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 10
-      const bite = near ? 0 : smoothstep(u, 0.48, 0.58) * (1 - smoothstep(u, 0.88, 1))
-      const reach = s * (0.53 + bite * 0.12)
-      const mx = x + dx * reach,
-        mz = z + dz * reach
-      const headY = height(mx, mz) + s * (0.793 - bite * 0.505 + 0.026 * sin(time * 4 + sheep.phase))
-      pose.position.set(mx, headY, mz)
-      pose.rotation.set(0.08 + 0.89 * bite, -a + 0.16 * sin(beat * 9), 0.066 * cos(beat * 13))
-      pose.updateMatrix()
-      head.setMatrixAt(n++, pose.matrix)
-      for (const side of sides) {
-        for (const end of sides) {
-          const swing = stride + (end * side < 0 ? PI : 0)
-          const along = end * 0.283 + 0.123 * cos(swing) * walk
-          const fx = x + s * (along * dx + side * 0.175 * dz)
-          const fz = z + s * (along * dz - side * 0.175 * dx)
-          pose.position.set(fx, height(fx, fz) + s * 0.09 * max(0, -sin(swing)) * walk, fz)
-          pose.rotation.set(-0.31 * cos(swing) * walk, -a, 0)
-          pose.updateMatrix()
-          leg.setMatrixAt(feet++, pose.matrix)
-        }
-      }
-    }
-    finishBatch(body, n)
-    finishBatch(head, n)
-    finishBatch(leg, feet)
-  }
+  return creatures(scene,'sheep',flock,height,null,obstacles)
 }

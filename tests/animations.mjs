@@ -15,21 +15,22 @@ const load = async file => {
   // Node has no browser image decoder. Check embedded PNGs directly and
   // leave texture decoding and cutout validation to the Chromium suite.
   const loader=new GLTFLoader()
-  if(file===hero){
-    const end=20+b.readUInt32LE(12),g=JSON.parse(b.toString('utf8',20,end))
-    assert.equal(g.images.length,13)
+  const end=20+b.readUInt32LE(12),g=JSON.parse(b.toString('utf8',20,end))
+  if(file===hero||file.includes('pass5')||g.animations.length>2){
+    assert.equal(g.images.length,file===hero?13:3)
+    if(file!==hero)assert.ok(Number.isInteger(g.meshes[0].primitives[0].attributes.TEXCOORD_0))
     for(const im of g.images){
       const pos=end+8+g.bufferViews[im.bufferView].byteOffset
       assert.equal(b.toString('ascii',pos+1,pos+4),'PNG')
       assert.ok(b.readUInt32BE(pos+16)<=2048&&b.readUInt32BE(pos+20)<=2048)
     }
-    assert.equal(g.materials[4].alphaMode,'MASK')
+    if(file===hero)assert.equal(g.materials[4].alphaMode,'MASK')
     loader.register(()=>({name:'NodeTexture',loadTexture:()=>Promise.resolve(new T.Texture())}))
   }
   return loader.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')
 }
 const loops = new Set(['Idle','Move','Idle_Calm','Idle_CombatReady','Run','Walk','Sprint','Glide','Jump_Air','Fall','Swim_Move','Swim_Idle','Boat','Sit','Bench'])
-for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
+for (const file of [hero,...animals.map(n=>'wildlife/'+n),...['villager','sheep','goat'].map(n=>'../pass5/'+n+'.glb')]) {
   test('Play and sample skinned GLB • '+file, async()=>{
     const {scene,animations}=await load(file)
     const mixer=new T.AnimationMixer(scene)
@@ -68,7 +69,7 @@ for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
         assert.ok(v.every(Number.isFinite)&&tr.times.every((t,i,a)=>Number.isFinite(t)&&(!i||t>a[i-1])))
         if(v.some((x,i)=>Math.abs(x-v[i%k])>.001))moving++
         if(tr.name.endsWith('.scale'))assert.ok(v.every(x=>x>0))
-        if(loops.has(clip.name))for(let j=0;j<k;j++)assert.ok(Math.abs(v[j]-v[v.length-k+j])<.001,clip.name+' '+tr.name)
+        if(file!==hero||loops.has(clip.name))for(let j=0;j<k;j++)assert.ok(Math.abs(v[j]-v[v.length-k+j])<.001,clip.name+' '+tr.name)
         if(tr.name.endsWith('.quaternion')){
           for(let i=0;i<v.length;i+=4){
             assert.ok(Math.abs(Math.hypot(...v.subarray(i,i+4))-1)<.001)
@@ -79,10 +80,29 @@ for (const file of [hero,...animals.map(n=>'wildlife/'+n)]) {
       assert.ok(moving>0,clip.name)
       mixer.stopAllAction()
       mixer.clipAction(clip).play()
-      for(let i=0;i<12;i++){
-        mixer.setTime(clip.duration*i/12)
+      const bounds=new T.Box3(),vertex=new T.Vector3(),last=new Map()
+      for(let i=0;i<=16;i++){
+        mixer.setTime(clip.duration*i/16)
         scene.updateMatrixWorld(true)
         scene.traverse(o=>{
+          if(file!==hero&&o.isSkinnedMesh){
+            bounds.makeEmpty()
+            o.skeleton.update()
+            if(!last.has(o))last.set(o,new Float32Array(o.geometry.attributes.position.count*3))
+            const prev=last.get(o)
+            for(let j=0;j<o.geometry.attributes.position.count;j++){
+              o.getVertexPosition(j,vertex).applyMatrix4(o.matrixWorld)
+              bounds.expandByPoint(vertex)
+              const k=j*3
+              if(i)assert.ok((vertex.x-prev[k])**2+(vertex.y-prev[k+1])**2+(vertex.z-prev[k+2])**2<1.44,clip.name+' vertex jump')
+              vertex.toArray(prev,k)
+            }
+            assert.ok(!bounds.isEmpty()&&bounds.max.length()<4&&bounds.min.length()<4)
+            if(/sheep|goat|villager|deer|fox|hare/.test(file)){
+              assert.ok(bounds.min.y>-.19&&bounds.min.y<.32,clip.name+' ground '+bounds.min.y)
+              if(clip.name==='Walk')assert.ok(Math.abs(bounds.min.y)<.013,clip.name+' stance '+bounds.min.y)
+            }
+          }
           if(o.isBone)assert.ok(o.matrixWorld.elements.every(Number.isFinite)&&o.matrixWorld.determinant()>0)
         })
       }
@@ -142,7 +162,7 @@ test('Every featured actor has a repeatable independent start phase and bounded 
   const clocks=actors.map((s,i)=>cadence(s.x,s.z,i))
   assert.equal(new Set(clocks.map(c=>c.phase)).size,actors.length)
   for(const [i,c] of clocks.entries()){
-    assert.ok(c.rate>=.82&&c.rate<=1.18&&c.phase>=0&&c.phase<1)
+    assert.ok(c.rate>=.88&&c.rate<=1.12&&c.phase>=0&&c.phase<1)
     assert.deepEqual(c,cadence(actors[i].x,actors[i].z,i))
   }
 })

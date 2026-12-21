@@ -22,17 +22,7 @@ import {
 } from '../src/island.js'
 import { createLandmarks, getBridgeSurfaceHeight } from '../src/landmarks.js'
 import { createGame } from '../src/game.js'
-import {
-  pixel,
-  worldCoord,
-  shardAt,
-  scale,
-  projectMinimap,
-  minimapWindow,
-  MINIMAP_CROP,
-  mapToWorld,
-  minimapToWorld
-} from '../src/map.js'
+
 
 const still = { forward: 0, side: 0, jump: false, turn: 0, tilt: 0 }
 
@@ -223,27 +213,10 @@ test('render distance camera far, linear fog, and M overhead aerial mode match f
   assert.ok(game.scene.fog.near<250 && game.scene.fog.far<1400, 'fog range should restore on exit')
 })
 
-test('Tab 2D map and live desktop minimap project 1:1 with MAP_HALF across core and outer coordinates', () => {
-  const expectedScale = 360 / MAP_HALF
-  assert.ok(Math.abs(scale - expectedScale) < 1e-9)
-  assert.equal(pixel(-MAP_HALF), 0)
-  assert.equal(pixel(MAP_HALF), 720)
-  assert.ok(Math.abs(worldCoord(pixel(-124)) - -124) < 1e-6)
-  assert.ok(Math.abs(worldCoord(pixel(102)) - 102) < 1e-6)
-
-  const rect = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 720 }) }
-  const edgeShard = { x: 136, z: 86, found: false }
-  assert.equal(shardAt(rect, pixel(edgeShard.x), pixel(edgeShard.z), [edgeShard]), edgeShard)
-
-  // Live minimap viewport centers on player and maps relative coordinates identically to pixel().
-  const player = { x: 102, z: 92 }
-  const win = minimapWindow(player)
-  const [mx, my] = projectMinimap(102, 92, player, 220)
-  assert.ok(Math.abs(mx - 110) < 1e-6 && Math.abs(my - 110) < 1e-6)
-  const [bx, by] = projectMinimap(70, 98, player, 220)
-  const expectedBx = ((pixel(70) - win.sx) / MINIMAP_CROP) * 220
-  const expectedBy = ((pixel(98) - win.sy) / MINIMAP_CROP) * 220
-  assert.ok(Math.abs(bx - expectedBx) < 1e-6 && Math.abs(by - expectedBy) < 1e-6)
+test('distance preferences recover safely from damaged local data',async()=>{
+  const {normalize}=await import('../src/distance.js')
+  assert.equal(normalize().range,1200)
+  assert.deepEqual(normalize({range:1,unlimited:'false',flora:900,detail:NaN}),{range:180,unlimited:false,flora:160,detail:1,shadows:52,clarity:.5})
 })
 
 test('cheat menu teleportTo lands cleanly atop every regional landmark surface', () => {
@@ -273,17 +246,7 @@ test('cheat menu teleportTo lands cleanly atop every regional landmark surface',
   assert.equal(game.motor.swimming, true)
 })
 
-test('mapToWorld and minimapToWorld inverse projections round-trip cleanly and all 20 Blender GLB props exist', () => {
-  const mapRect = { left: 10, top: 20, width: 720, height: 720 }
-  const round = mapToWorld(10 + pixel(-124), 20 + pixel(102), mapRect)
-  assert.ok(Math.abs(round.x - -124) < 1e-6 && Math.abs(round.z - 102) < 1e-6)
-
-  const player = { x: 102, z: 92 }
-  const miniRect = { left: 16, top: 500, width: 220, height: 220 }
-  const [mx, my] = projectMinimap(70, 98, player, 220)
-  const miniRound = minimapToWorld(16 + mx, 500 + my, miniRect, player)
-  assert.ok(Math.abs(miniRound.x - 70) < 1e-6 && Math.abs(miniRound.z - 98) < 1e-6)
-
+test('All 20 Blender GLB props exist',()=>{
   const expectedGlbs = [
     'tea_pavilion.glb',
     'market_stall.glb',

@@ -1,7 +1,7 @@
 import {isAccessible} from '../rpg/discovery.js'
 
 import {continent,crossing} from './continent.js'
-export const HALF = 2176
+export const HALF = 2560
 export const ISLAND_SCALE = 1.7
 export const origins = [[0,0],[-800,-420],[520,-405],[765,470],[-385,-1050],[1210,-910]]
 export const ISLAND_HALF = [155, 278, 226, 226, 226, 226]
@@ -11,11 +11,11 @@ export const ISLAND_ENVELOPE_Z = [130, 170, 170, 170, 170, 170]
 
 // Coastal sailing lanes for marker buoys, sightlines, and tests.
 export const SEA_CHANNELS = Object.freeze([
-  [[-475,420],[80,387]],[[80,387],[397,825]],[[540,1002],[1239,838]],
-  [[1255,731],[1282,-487]],[[1600,-664],[1727,-1189]],[[-1516,-585],[-1440,-139]]
+  [[-475,420],[80,387]],[[80,387],[397,825]],[[540,1510],[1480,1420]],
+  [[1600,860],[1780,-487]],[[2320,-664],[2360,-1310]],[[-2160,-645],[-2130,-139]]
 ])
 export const SEA_STACKS = Object.freeze([
-  [-340,540],[78,407],[1160,420],[578,840],[-1500,-410],[1690,-920],[-923,187],[1315,-240]
+  [-340,540],[78,407],[1680,420],[482,1120],[-2110,-410],[2260,-920],[-923,187],[1460,-240]
 ].map(([x,z],i)=>({x,z,id:'sanctuary-'+i,r:12,h:16})))
 
 export function place(c) {
@@ -81,8 +81,8 @@ export function layout(parts) {
     depth: (ISLAND_Z_HALF[c.id] ?? 170) + 10
   })))
   // Disjoint frontiers meet at the two watersheds. Split each at its actual passes.
-  const regions=[[-316,294,-752,430],[-1550,-316,-752,430],[294,1670,-752,143],
-    [294,1670,143,1030],[-1550,630,-1650,-752],[630,1670,-1650,-752]]
+  const regions=[[-316,294,-752,430],[-2320,-316,-752,430],[294,2320,-752,143],
+    [294,2320,143,1800],[-2320,630,-2320,-752],[630,2320,-2320,-752]]
   for(const b of cells){
     const id=b.zone.island,c=parts[id]
     const [left,right,north,south]=regions[id]

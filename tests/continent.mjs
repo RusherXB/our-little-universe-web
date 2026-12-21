@@ -10,14 +10,15 @@ import {survey} from '../src/world/survey.js'
 import {lightAtlas} from '../src/optics.js'
 import {ZONES} from '../src/rpg/config.js'
 import {migrateEntranceCoords} from '../src/rpg/progression.js'
-import {steer} from '../src/world/sailing.js'
+import {river} from '../src/world/relief.js'
+import {navigable,steer} from '../src/world/sailing.js'
 
 const haven={id:0,height:havenHeight,zones:[ZONES[0]],edges:[],sites:{}}
 export const sea=layout([haven,...[1,2,3,4,5].map(adventureChart)].map(place))
 for(const c of sea.parts)c.walk=c.surface??c.height
 
 test('Mainland road network stays walkable including the gorge and southern pier',()=>{
-  assert.equal(HALF,2176)
+  assert.equal(HALF,2560)
   assert.equal(sea.portals.length,16)
   for(const line of sea.roads){
     let previous
@@ -29,14 +30,15 @@ test('Mainland road network stays walkable including the gorge and southern pier
     }
   }
 })
-test('Every metre of dry land is reachable without a boat and all road edits stay bounded',()=>{
+test('One continuous mainland and four sailing destinations and all road edits stay bounded',()=>{
   const result=survey(sea)
-  assert.deepEqual(result.detached,[])
+  assert.equal(result.detached.length,4)
+  assert.ok(result.detached.every(p=>p[2]>40000))
   assert.ok(result.area.every(n=>n>200000))
-  assert.ok(result.dry>3000000)
+  assert.ok(result.dry/3219266>1.8 && result.dry/3219266<2.5)
   assert.ok(result.bounds[2]-result.bounds[0]>2600)
-  assert.ok(result.slope<32&&result.peak<=55)
-  assert.ok(result.low>65&&result.low<78)
+  assert.ok(result.slope<=26&&result.peak<=55)
+  assert.ok(result.low>46&&result.low<58)
   assert.ok(result.cutFill>0&&result.cutFill<=1.2)
 })
 test('Coastal salvage floats in navigable water and the speed cap is 24 m/s',()=>{
@@ -44,6 +46,11 @@ test('Coastal salvage floats in navigable water and the speed cap is 24 m/s',()=
   const b={x:0,z:315,speed:0,heading:Math.PI}
   for(let i=0;i<100;i++)steer(b,.05,1,0,true,()=>true,true)
   assert.ok(b.speed>23.99&&b.speed<=24)
+})
+test('The river stays deep enough for a boat from the lake to open water',()=>{
+  const state={unlockAllOverride:true}
+  const rails=[-2,2].map(dz=>({x:256,z:-300+dz,r:0,rail:{ax:244,az:-300+dz,ux:1,uz:0,span:24,radius:.14,overWater:true}}))
+  for(let z=-460;z<=480;z++)assert.ok(navigable(sea,state,rails,river(z),z),'river '+z)
 })
 test('Recenter is hysteretic and preserves packed lamp bytes across a window shift',()=>{
   const tex=lightAtlas([{x:43,y:2,z:0,kind:'lantern'}])

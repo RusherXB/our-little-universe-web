@@ -1,3 +1,4 @@
+import {distance,horizon} from '../distance.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {livingById} from './livingCatalog.js'
@@ -122,7 +123,7 @@ export function createLiving(land,scope,chart,obstacles,trees,lamps,sky){
   for(const [id,list] of entries){
     const info=livingById.get(id)
     if(info.worker==='wildlife'){
-      actors.push(creatures(land,id,list,chart.height))
+      actors.push(creatures(land,id,list,chart.height,null,obstacles))
       continue
     }
     loads.push(loadLiving(id,land).then(asset=>{
@@ -133,24 +134,32 @@ export function createLiving(land,scope,chart,obstacles,trees,lamps,sky){
         mesh.visible=mesh.frustumCulled=false
         mesh.castShadow=mesh.receiveShadow=true
         land.add(mesh)
-        batches.push({mesh,node,list,range:min(310,65+info.size[1]*29)**2,
+        batches.push({mesh,node,list,major:info.size[1]>=3,range:min(310,65+info.size[1]*29)**2,
           animated:node.name==='Core'||node.name==='Wheel'})
       }
     }))
   }
-  let lastX=Infinity,lastZ=Infinity
+  const pastures=chart.landmarks.filter(p=>p.build==='windmill')
+  for(const [i,id] of ['sheep','goat'].entries()){
+    const flock=pastures.flatMap(p=>Array.from({length:4},(_,j)=>({x:p.x+9+4*i,z:p.z+4*j-7,scale:.84+.06*j})))
+    actors.push(creatures(land,id,flock,chart.height,null,obstacles))
+  }
+  let lastX=Infinity,lastZ=Infinity,lastRange=0,lastDetail=0
   function update(t,dt,day,p){
-    const moved=(p.x-lastX)**2+(p.z-lastZ)**2>6**2
-    if(moved){lastX=p.x;lastZ=p.z}
+    const moved=lastRange!==horizon.value||lastDetail!==distance.detail||(p.x-lastX)**2+(p.z-lastZ)**2>6**2
+    if(moved){lastRange=horizon.value;lastDetail=distance.detail;lastX=p.x;lastZ=p.z}
     for(const b of batches){
       const {mesh,node,list,range,animated}=b
-      if(!moved&&!animated&&b.ready&&!b.palms)continue
+      if(!moved&&!animated&&b.ready&&(!b.palms||!b.falling))continue
+      b.falling=false
       b.ready=true
       b.palms=list.length>1&&list[0].id.startsWith('palm_')
       let n=0
+      const limit=b.palms?(175*distance.detail)**2:b.major?horizon.value**2:range*distance.detail**2
       for(const s of list){
-        if((s.x-p.x)**2+(s.z-p.z)**2>range||s.source?.felled&&!s.source.fallMatrix)continue
+        if((s.x-p.x)**2+(s.z-p.z)**2>limit||s.source?.felled&&!s.source.fallMatrix)continue
         if(s.source?.fallMatrix){
+          b.falling=true
           const h=livingById.get(s.id).size[1]
           pose.matrix.makeTranslation(s.x-s.source.x,0,s.z-s.source.z).multiply(s.source.fallMatrix)
           pose.scale.setScalar(1/h)

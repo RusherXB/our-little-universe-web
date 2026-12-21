@@ -156,25 +156,34 @@ class Skin:
             mat = arr.reshape(len(arr),-1)
             dim = mat.shape[1]
             rec = dict(bufferView=len(views)-1,componentType=5123 if integer else 5126,
-                       count=len(arr),type={1:'SCALAR',3:'VEC3',4:'VEC4',16:'MAT4'}[dim])
+                       count=len(arr),type={1:'SCALAR',2:'VEC2',3:'VEC3',4:'VEC4',16:'MAT4'}[dim])
             if dim!=16:
                 rec.update(min=mat.min(0).tolist(),max=mat.max(0).tolist())
             acc.append(rec)
             return len(acc)-1
-        attributes = dict(POSITION=data(vertices),NORMAL=data(normals),COLOR_0=data(colors),
-                          JOINTS_0=data(self.joints,True),WEIGHTS_0=data(self.blend))
+        ids = np.arange(len(vertices))
+        if hasattr(self,'unwrap'):
+            ids,tri,uv = self.unwrap(vertices,tri)
+        attributes = dict(POSITION=data(vertices[ids]),NORMAL=data(normals[ids]),COLOR_0=data(colors[ids]),
+                          JOINTS_0=data(np.array(self.joints)[ids],True),WEIGHTS_0=data(np.array(self.blend)[ids]))
+        if hasattr(self,'unwrap'):
+            attributes['TEXCOORD_0'] = data(uv)
         mesh = dict(name=self.name,primitives=[dict(attributes=attributes,indices=data(tri.flatten(),True),material=0)])
         binds = np.tile(np.eye(4),(len(self.parts),1,1))
         binds[:,3,:3] = shift-np.array(self.pivot)*scale
         skin = dict(inverseBindMatrices=data(binds),joints=list(range(len(self.parts))),skeleton=0)
         animations = []
-        for move,duration in enumerate([3.95,speed]):
+        takes = [('Idle',3.95,0),('Move',speed,1)] + getattr(self,'takes',[])
+        for label,duration,move in takes:
             samples,channels = [],[]
             times = data(np.linspace(0,duration,65))
             for index,path,fn in self.tracks:
                 keys=[]
                 for i in range(64):
-                    v = fn(tau*i/64,move)
+                    t = tau*i/64
+                    v = fn(t,move)
+                    if hasattr(self,'pose'):
+                        v = self.pose(label,self.parts[index]['name'],path,t,v)
                     if path=='rotation':
                         v = quat(*v)
                     if path=='translation':
@@ -185,12 +194,14 @@ class Skin:
                     assert (np.sum(np.array(keys[1:])*keys[:-1],axis=1)>0).all()
                 channels.append(dict(sampler=len(samples),target=dict(node=index,path=path)))
                 samples.append(dict(input=times,output=data(keys)))
-            animations.append(dict(name=['Idle','Move'][move],samplers=samples,channels=channels))
+            animations.append(dict(name=label,samplers=samples,channels=channels))
         doc = dict(asset={'version':'2.0','generator':'OLU Spirit Trail'},scene=0,
                    scenes=[dict(nodes=[0,len(self.parts)])],nodes=self.parts+[dict(mesh=0,skin=0,name=self.name)],
                    meshes=[mesh],skins=[skin],animations=animations,
                    materials=[dict(name='Fauna',pbrMetallicRoughness=dict(metallicFactor=0,roughnessFactor=.74))],
                    accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(buf))])
+        if hasattr(self,'finish'):
+            self.finish(doc,buf)
         raw = json.dumps(doc,separators=(',',':')).encode()
         raw += b' '*(-len(raw)%4)
         buf += b'\x00'*(-len(buf)%4)
@@ -199,12 +210,12 @@ class Skin:
                                    struct.pack('<I4s',len(buf),b'BIN\x00')+buf)
         catalog.append(dict(filename=filename,worker='wildlife',biome=self.biome,category='fauna',
                             tris=len(self.t),dimensions=(high-low).round(4).tolist(),pivot='bottom center',
-                            animation='armature',clips=['Idle','Move'],joints=len(self.parts),
+                            animation='armature',clips=[a[0] for a in takes],joints=len(self.parts),
                             material='Fauna',vfx=None,light=None))
         print(filename,len(self.t),catalog[-1]['dimensions'])
 
 
-def woodland(name,biome):
+def woodland(name,biome,extend=None):
     deer, hare, snow = 'deer' in name,'hare' in name,'winter' in name
     fur = 'c87943' if deer else 'eefaff' if hare else 'd5f3ff' if snow else 'eb6222'
     cheeks = 'fff6df' if deer else 'fffcf5'
@@ -266,7 +277,7 @@ def woodland(name,biome):
             phase = (0 if s*f==1 else tau/2) if not hare else f*.58
             x,lz = s*.111,f*bodylen*.55
             def stride(t,m,phase=phase):
-                return ((.31 if deer else .48)*m*sin(t+phase),0,0)
+                return (-(.31 if deer else .48)*m*sin(t+phase),0,0)
             def lift(t,m,phase=phase):
                 if hare:
                     return m*(.152*hop(t)+.049*hop(t+phase))
@@ -283,6 +294,7 @@ def woodland(name,biome):
         a.form(tail,[fur]*5+[cheeks]*3,[(0,y,-.23),(0,y,-.366,.092),(0,y+.01,-.495,.127),
              (0,y+.045,-.613,.148),(0,y+.12,-.729,.141),(0,y+.22,-.84,.121),
              (0,y+.3,-.964,.075),(0,y+.398,-1.027)],10)
+    if extend: extend(a)
     a.export(.65 if hare else .84,.69 if hare else 1.17 if deer else .92)
 
 

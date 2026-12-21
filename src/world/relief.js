@@ -21,8 +21,17 @@ const cape=[
  [178,203],[15,264],[-175,338],[-425,295],[-655,114],[-427,74],[-363,-51],
  [-658,-118],[-878,24],[-1098,-1],[-1011,-177],[-1252,-208],[-1394,-300]
 ]
-const coast=new CatmullRomCurve3(cape.map(([x,z])=>new Vector3(x,0,z)),true).getPoints(380)
-const pitch=8,ox=-1664,oz=-1664,width=3457,height=2817
+// Stretch the outer watersheds while preserving the inner delta and Haven inlet.
+export const islands=[
+  ['Beacon Lighthouse Isle',215,752,148,104,'lighthouse'],
+  ['Blossom Hermit Atoll',-1120,661,213,165,'tea_pavilion'],
+  ['Windmill Quarry Cay',-1785,227,138,106,'windmill'],
+  ['Sunken Ruin Ring',1970,408,195,170,'ruin']
+]
+const coast=new CatmullRomCurve3(cape.map(([x,z])=>new Vector3(
+  x*(1+.39*fade(abs(x),330,1200)),0,
+  z*(1+.44*fade(abs(z),360,950)))),true).getPoints(480)
+const pitch=8,ox=-2432,oz=-2368,width=4865,height=4033
 const nx=(width-1)/pitch+1,nz=(height-1)/pitch+1
 const inside=(x,z)=>x>=ox&&x<ox+width-1&&z>=oz&&z<oz+height-1
 const idx=(x,z)=>(z-oz)*width+x-ox
@@ -40,7 +49,17 @@ export function river(z){
   return 256+fade(abs(z+300),20,95)*(30*sin(z*.018)+15*cos(z*.032))
 }
 function field(x,z){
-  const bank=distance(x,z)+11*noise(x*.013,z*.013)+4*noise(x*.038,z*.038)
+  let shore=distance(x,z)
+  for(const [,cx,cz,w,d] of islands){
+    const a=x-cx,b=z-cz
+    if(abs(a)>w+180||abs(b)>d+180)continue
+    const r=hypot((a+16*sin(b*.029))/w,(b+9*sin(a*.034))/d)
+    let edge=(1-r)*d
+    if(cx===1970)edge=min(edge,(r-.42)*d)
+    if(cx===-1120)edge=min(edge,hypot(a-110,b-44)-86)
+    shore=max(shore,edge)
+  }
+  const bank=shore+11*noise(x*.013,z*.013)+4*noise(x*.038,z*.038)
   if(bank<=-118)return -24
   if(bank<0)return -3*fade(-bank,0,26)-5*fade(-bank,18,46)-8*fade(-bank,36,79)-8*fade(-bank,71,118)
   const a=.8*x+.6*z,b=.8*z-.6*x
@@ -50,6 +69,8 @@ function field(x,z){
   const ridge=1-abs(noise(.004*a+1,.004*b+roll*.33))
   let y=8.1+2.6*roll+3.8*hills+1.15*noise(x*.019,z*.019)
   y+=max(snow,high)*(.38+.62*ridge)*34+fade(-x,400,1370)*ridge*9
+  const terrace=fade(-x,1200,1680)*fade(-z,70,380)
+  y+=terrace*(6*fade(roll,-.4,.1)+7*fade(roll,.25,.72))
   y=min(54,y)*fade(bank,0,66+max(snow,high)*103)
   // A finger lake and its meandering outlet. The narrow crossing is
   // stamped below at metre resolution, independently of road grading.
@@ -71,9 +92,9 @@ function sample(data,w,x,z){
   return mix(mix(data[k],data[k+1],u),mix(data[k+w],data[k+w+1],u),v)
 }
 // Two separable sweeps form the upper and lower slope envelopes of fixed
-// foundations. Limit each axis so the diagonal never exceeds atan(.41*sqrt(2)).
+// foundations. Limit each axis so the diagonal never exceeds atan(.344*sqrt(2)).
 function limit(data,sign){
-  const step=.41
+  const step=.344
   for(let i=0;i<data.length;i+=width){
     const end=i+width-1
     for(let k=i+1;k<=end;k++)if(sign*(data[k]-data[k-1])>step)data[k]=data[k-1]+sign*step
@@ -141,15 +162,16 @@ export function sculpt(parts){
     }
     for(const p of c.pads)parcel(x+p.x,z+p.z,p.w,p.d,p.y)
   }
+  parcel(766,429,6,6,-1.1,4)
   stamp(256,-300,58,62,(h,u,v)=>{
-    const level=mix(-1.6,3.2,fade(abs(u),1,12))
+    const level=mix(-1.6,2.7,fade(abs(u),1,12))
     return mix(level,h,max(fade(abs(u),20,58),fade(abs(v),6,62)))
   })
-  for(const x of [242,270])parcel(x,-300,5,6,3.2,4)
+  for(const x of [242,270])parcel(x,-300,4,6,2.7,4)
   const docks=[]
   for(const [id,x,z,dx,dz] of [[0,0,135,0,1],[1,-1200,-470,-1,0],[2,960,-395,1,0],[3,974,503,1,0],[4,-540,-1250,0,-1],[5,1270,-1020,0,-1]]){
     let j=0
-    while(j<400&&read(x+dx*j,z+dz*j)>.05)j++
+    while(j<1250&&read(x+dx*j,z+dz*j)>.05)j++
     const ax=x+dx*(j-2),az=z+dz*(j-2)
     stamp(ax,az,46,46,(h,a,b)=>{
       const u=a*dx+b*dz,v=abs(a*dz-b*dx)
@@ -159,12 +181,41 @@ export function sculpt(parts){
     docks.push({id,ax,az,dx,dz,bx:ax+24*dx,bz:az+24*dz,width:4.36,y:1.25})
   }
   const pads=[]
+  const prospects=[
+    ['Sun-Spire Observatory',0,-102,-97,'observatory_telescope'],
+    ['Sakura Pagoda',1,-1190,-538,'tea_pavilion'],
+    ['Lantern Viaduct',2,786,-557,'torii_gate'],
+    ['Turquoise Light',3,1288,548,'lighthouse'],
+    ['Crystal Baths',4,-730,-1430,'tea_pavilion'],
+    ['Storm Sanctuary',5,1535,-1310,'storm_arch'],
+    ['Marigold Pasture',0,104,31,'windmill'],
+    ['Willow Mill',0,-94,5,'orchard_barn'],
+    ...islands.map(([name,x,z,w,d,build],i)=>[name,[0,1,1,3][i],i===3?x-132:x,z,build])
+  ]
+  const landmarks=[]
+  for(const [name,zone,x,z,build] of prospects){
+    const y=read(x,z)
+    if(y<.5)throw Error('Submerged landmark '+name)
+    parcel(x,z,build==="tea_pavilion"?66:22,build==="tea_pavilion"?66:22,y,16)
+    landmarks.push({x,z,y,name,build,zone,w:24,d:24})
+  }
   for(const line of highway.lines)for(let j=42;j<line.length-24;j+=79){
     const p=line[j],q=line[j+1],x=Math.round(p.x+(q.z-p.z)*11),z=Math.round(p.z-(q.x-p.x)*11)
     const y=read(x,z)
-    if(y<2||highway(x,z)<19||parts.some(c=>c.distance(x,z)<5)||pads.some(p=>hypot(p.x-x,p.z-z)<32))continue
+    if((z>-500&&z<220&&abs(x-river(z))<32)||y<2||highway(x,z)<19||parts.some(c=>c.distance(x,z)<5)||landmarks.some(p=>hypot(p.x-x,p.z-z)<34)||pads.some(p=>hypot(p.x-x,p.z-z)<32))continue
     pads.push({x,z,y,w:14,d:14})
     parcel(x,z,14,14,y,12)
+  }
+  // Recut the shipping lane at full resolution after grading the bridge
+  // approaches. A coarse coastal sample alone can seal the channel.
+  for(let z=-475;z<=193;z++){
+    const center=river(z)
+    for(let x=Math.floor(center)-22;x<=center+22;x++){
+      const k=idx(x,z)
+      if(seeds.has(k))continue
+      const influence=(1-fade(abs(x-center),4,21))*fade(z,-475,-460)*(1-fade(z,170,193))
+      data[k]=min(data[k],mix(data[k],-1.76,influence))
+    }
   }
   shape(data,seeds)
   // Feather a local 8 m cross-section toward its mean. Immutable inputs
@@ -185,5 +236,5 @@ export function sculpt(parts){
   shape(data,seeds)
   let cutFill=0
   for(let k=0;k<data.length;k++)cutFill=max(cutFill,abs(data[k]-raw[k]))
-  return {height:read,docks,pads,cutFill}
+  return {height:read,docks,pads,cutFill,landmarks}
 }

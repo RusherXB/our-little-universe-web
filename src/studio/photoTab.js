@@ -1,3 +1,4 @@
+import {distanceControls} from '../distance.js'
 import { PARAM_BOUNDS } from '../engine/contract.js'
 
 export function createPhotoTab({ host, ui, onAfterMutate, notify }) {
@@ -155,9 +156,13 @@ export function createPhotoTab({ host, ui, onAfterMutate, notify }) {
       onInput:v=>{host.applyAtmosphere({[key]:v});onAfterMutate?.('atmosphere')}})
     sliders.push([key,slider]);controls.append(slider.el)
   }
-  root.append(slot,controls,lensSec,bmSec)
+  const draw=ui.section('World visibility')
+  const visibility=distanceControls()
+  draw.append(visibility.panel)
+  root.append(slot,draw,controls,lensSec,bmSec)
 
   function refresh() {
+    visibility.sync()
     for(const [key,slider] of sliders)slider.set(host.getAtmosphere()[key])
     const cam = host.getStudioCamera?.() || {}
     fovSlider.set(cam.fov ?? 56)

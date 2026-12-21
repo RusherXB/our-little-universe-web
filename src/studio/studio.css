@@ -1,19 +1,19 @@
-/* OLU Studio — Cozy twilight-teal & butter-gold lazy stylesheet.
+/* OLU Studio — Warm walnut & butter-gold lazy stylesheet.
  * Strictly scoped under #olu-studio-root / .olu-studio-* so zero styles bleed into game UI.
  */
 
 #olu-studio-root {
-  --st-void: #0b1c22;
+  --st-void: #36291f;
   --st-cream: #fff3da;
   --st-cream-soft: #f7e8cb;
-  --st-muted: #b4d4cf;
+  --st-muted: #ead1b3;
   --st-gold: #f7ca72;
   --st-gold-hi: #ffe5a0;
   --st-gold-lip: #c48e3b;
-  --st-teal-top: rgba(35, 71, 84, 0.93);
-  --st-teal-bot: rgba(22, 45, 55, 0.92);
-  --st-recess: rgba(12, 34, 44, 0.82);
-  --st-recess-deep: rgba(8, 24, 32, 0.9);
+  --st-teal-top: rgba(93, 65, 47, 0.93);
+  --st-teal-bot: rgba(60, 42, 34, 0.92);
+  --st-recess: rgba(55, 37, 27, 0.82);
+  --st-recess-deep: rgba(43, 32, 26, 0.9);
   --st-ok: #5de09e;
   --st-danger: #ff8b80;
   --st-sky: #68d1ff;
@@ -349,7 +349,7 @@
 }
 
 #olu-studio-root .olu-studio-body::-webkit-scrollbar-track {
-  background: rgba(12, 34, 44, 0.45);
+  background: rgba(55, 37, 27, 0.45);
   border-radius: 999px;
 }
 
@@ -1112,3 +1112,8 @@
     transform: none;
   }
 }
+
+#olu-studio-root .distances label{display:flex;align-items:center;gap:6px;margin:10px 0}
+#olu-studio-root .distances span{flex:1}
+#olu-studio-root .distances input[type=range]{width:40%}
+#olu-studio-root .distances output{width:52px;text-align:right}

@@ -1,3 +1,4 @@
+import {horizon as drawHorizon} from './distance.js'
 import * as T from 'three'
 import { Water } from 'three/addons/objects/Water.js'
 import { SEA_FLOOR, WORLD_HALF, BLOSSOM_POND, ORCHARD_POND } from './island.js'
@@ -68,7 +69,7 @@ const fragment = /*glsl*/ `
   uniform sampler2D mirrorSampler,weather;
   uniform vec3 solar,lunar,extinction;
   uniform vec4 swimmers[8];
-  uniform float seconds,day,dusk,aerial,beaconLit,hasMirror;
+  uniform float drawDistance,seconds,day,dusk,aerial,beaconLit,hasMirror;
   uniform float fresnelScale,waveHeight,foamIntensity;
   uniform float biome,influence,sunIntensityMult;
   uniform vec2 icePool;
@@ -173,7 +174,7 @@ const fragment = /*glsl*/ `
       float beam=(1.-smoothstep(.0,1.,side/max(1.,run*.088)))*smoothstep(21.,45.,run)*(1.-smoothstep(143.,180.,run));
       col+=vec3(.84,.43,.13)*beam*smoothstep(.36,.79,fine.a)*(.91-.62*day);
     }
-    col=mix(col,horizon*alpha,.89*smoothstep(340.,1780.,dist)*(1.-.94*aerial));
+    col=mix(col,horizon*alpha,.89*smoothstep(min(340.,.44*drawDistance),min(1780.,.97*drawDistance),dist)*(1.-.94*aerial));
     // Return straight alpha to the renderer. Bed absorption and caustics
     // are computed from the resolved opaque depth in the optical pass.
     gl_FragColor=vec4(max(vec3(0.),col)/max(.0001,alpha),alpha*edge);
@@ -188,13 +189,14 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
   let exclude = [],
     version = -1
   const waterDefaults = {
+    drawDistance: drawHorizon,
     extinction: uniforms.extinction ?? { value: new T.Vector3(...extinction) },
     fresnelScale: uniforms.fresnelScale ?? { value: 1.0 },
     waveHeight: uniforms.waveHeight ?? { value: 1.0 },
     foamIntensity: uniforms.foamIntensity ?? { value: 1.0 }
   }
   function plane(pond) {
-    const geometry = pond ? new T.CircleGeometry(1.065, 96) : new T.PlaneGeometry(ponds.length?5600:9000, ponds.length?5600:9000)
+    const geometry = pond ? new T.CircleGeometry(1.065, 96) : new T.PlaneGeometry(ponds.length?5600:15500, ponds.length?5600:15500)
     const mesh = new Water(geometry, { textureWidth: 4, textureHeight: 4, clipBias: 0.001 })
     mesh.rotation.x = -Math.PI / 2
     if (pond) {

@@ -1,9 +1,14 @@
+import {distanceControls} from '../distance.js'
 import './theme.css'
 import { SKILLS, ZONES, SLOTS, SLOT_LABELS, RARITIES, MATERIALS } from '../rpg/config.js'
 import { equipItem, unequipSlot, removeItem, stats, expForLevel } from '../rpg/progression.js'
 import { isAccessible } from '../rpg/discovery.js'
 
 const paths = {
+  photo:'M4 12h8l4-5h8l4 5h8v21H4z M27 22a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+  atlas:'M3 9l10-4 14 5 10-4v25l-10 4-14-5-10 4z M13 5v25M27 10v25',
+  settings:'M20 3l4 6 8-1v7l6 5-6 5v7l-8-1-4 6-4-6-8 1v-7l-6-5 6-5V8l8 1z M26 20a6 6 0 1 1-12 0 6 6 0 0 1 12 0',
+  mute:'M4 15h7L21 7v26l-10-8H4z M27 14q6 6 0 12M32 9q10 11 0 22',
   VoltArc:'M22 3 9 22h10l-3 15 15-22H21z M10 8l-5 8m24 14 6-10',
   StaticSurge:'M21 3 13 17h7l-1 9 8-14h-7z M11 20C-5 23 8 30 20 30S45 23 29 20 M6 29Q20 39 34 29',
   MendingPulse:'M20 34C5 23 4 19 7 13Q12 6 20 14Q28 6 33 13C36 19 35 23 20 34M20 17v9m-5-4.5h10M20 4v5',
@@ -60,18 +65,10 @@ function icon(id){
   const [fill,trim,accent='#ffdc88']=enamel[id]||[]
   const simple=id==='sun'||id==='moon'
   return `<svg class="charm" viewBox="0 0 40 40" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-    <path d="${paths[id]??paths.secondary}" fill="${fill||'none'}" stroke="${fill?(simple?fill:'#18374a'):'currentColor'}" stroke-width="${fill?(simple?3:2):4}"/>
+    <path d="${paths[id]??paths.secondary}" fill="${fill||'none'}" stroke="${fill?(simple?fill:'#18374a'):'currentColor'}" stroke-width="${fill?(simple?3:2):2.5}"/>
     ${trim?`<path d="${trim}" fill="${accent}" fill-rule="evenodd"/>${simple?'':`<path d="M5 8h4M7 6v4" stroke="#fff1c6" stroke-width="2"/>`}`:''}</svg>`
 }
 const symbols={maxHp:'MendingPulse',maxMp:'drop',electricAtk:'VoltArc',healPower:'leaf',defense:'StormAegis',critRate:'Ultimate',critMult:'StaticSurge',moveSpeed:'shoes'}
-// Feather only bright, cool cloud banks, keeping the terrain and symbols sharp.
-const mistFilter=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<filter id="seaMist" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
-  <feColorMatrix values="0 0 0 0 .99  0 0 0 0 .95  0 0 0 0 .88  4 2 3 0 -7" result="ivory"/>
-  <feGaussianBlur stdDeviation="2.6" result="soft"/>
-  <feComponentTransfer><feFuncA type="linear" slope=".36"/></feComponentTransfer>
-  <feComposite in2="SourceGraphic" operator="over"/>
-</filter></defs></svg>`
 const portrait=({hair,skin,scarf,coat})=>`<svg viewBox="0 0 60 60">
 <circle fill="${coat}" cx="30" cy="30" r="30"/><path fill="${scarf}" d="M5 60Q10 29 56 48L60 60Z"/>
 <ellipse fill="${skin}" cx="30" cy="29" rx="18" ry="19"/>
@@ -97,14 +94,16 @@ function creator(state,saved){
   ${btn('begin','Begin Journey','brass')}</section>`
 }
 function hud(state){
-  return `<aside class="crest glass">${btn('gear','<img src="./models/hero/sarah/portrait.png" alt="Sarah"><b></b>','avatar')}<div><strong>${esc(state.name==='Zael'?'Sarah':state.name)}</strong>
+  return `<aside class="crest">${btn('gear','<img src="./models/hero/sarah/portrait.png" alt="Sarah"><b></b>','avatar')}<div><strong>${esc(state.name==='Zael'?'Sarah':state.name)}</strong>
   ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
   <div class="bearing"><div id="compass"></div><i class="navpip" hidden></i><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
-  <div class="corner row"><span class="glass" id="region">${icon("leaf")}<span class="sky" aria-hidden="true"></span><span class="label"></span></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}" aria-label="${k}"`)).join('')}${btn('collapse',icon('chevron'),'round glass','','title="Loot feed" aria-label="Loot feed" aria-expanded="true"')}</div>
-  <div class="mini glass"><div></div><canvas id="minimap" width="372" height="372"></canvas></div>
-  <div class="dock glass row">${btn('dash',icon('dash')+'<kbd>Shift</kbd>','buddy','','aria-label="Dash"')}${skillButtons}${btn('interact',icon('touch')+'<kbd>E</kbd>','buddy','','aria-label="Interact"')}</div>
-  <div class="hints">${['Ctrl Cursor','C Gear','Tab Map','M View','X Tools'].map(p=>'<span><kbd>'+p.replace(' ','</kbd> ')+'</span>').join(' ')}</div>
-  <div id="prompt" class="glass" hidden></div>`
+  <section id="region" class="glass"><span class="sky"></span><span class="label"></span></section>
+  <nav class="utility">${[['photo','photo','Photo · F8'],['gear','backpack','Equipment · C'],['map','atlas','Atlas · M'],['mute','mute','Mute'],['pause','settings','Settings'],['fullscreen','fullscreen','Full screen'],['collapse','chevron','Loot feed']].map(([k,g,label])=>btn(k,icon(g),'round glass','',`title="${label}" aria-label="${label}"`)).join('')}</nav>
+  <div class="mini"><div hidden></div><i>N</i><i>E</i><i>S</i><i>W</i>
+  <button value="north" title="North lock" aria-pressed="true">✥</button><button value=".8" aria-label="Zoom in">+</button><button value="1.25" aria-label="Zoom out">−</button></div>
+  <div class="dock row">${btn('dash',icon('dash')+'<kbd>Shift</kbd>','buddy','','aria-label="Dash"')}${skillButtons}${btn('interact',icon('touch')+'<kbd>E</kbd>','buddy','','aria-label="Interact"')}</div>
+  <div class="hints">${['Ctrl Cursor','C Gear','M Atlas','X Tools'].map(p=>'<span><kbd>'+p.replace(' ','</kbd> ')+'</span>').join(' ')}</div>
+  <div id="prompt" class="glass" data-do="interact" hidden></div>`
 }
 const descriptors={maxHp:'Max HP',maxMp:'Max MP',electricAtk:'Electric ATK',healPower:'Healing',defense:'Defense',critRate:'Crit rate',critMult:'Crit DMG',moveSpeed:'Speed'}
 const stat=(k,v)=>k.startsWith('crit')?+(100*v).toFixed(2)+'%':+v.toFixed(2)
@@ -148,18 +147,21 @@ function fillBag(root,s,{tab,rarity,sort,page,uid}){
 }
 
 function settings({quality,channels,fromTitle,fx={}}){
-  return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2><div class="row"><div><small>${icon("dash")} Controls</small>
+  return `<section class="card settings">${close(fromTitle?'title':'play')}<h2>Settings</h2>
+  <nav>${['Display','Camera & lens','Audio','Controls','World & hero'].map((n,i)=>btn('category',n,i===0?'active':'',i)).join('')}</nav>
+  <article data-panel="3" hidden><small>Controls</small>
   ${[['W A S D','Move'],['Space','Jump · hold to glide'],['Shift','Dash'],['E','Interact'],['1 – 5 · Q','Storm arts'],['Tab · M','Chart · Aerial view'],['C · I','Equipment'],['Ctrl · X','Cursor · Explorer']].map(([k,t])=>`<p><kbd>${k}</kbd> ${t}</p>`).join('')}
-  <small>Graphics</small>
+  </article><article data-panel="0"><small>Graphics quality</small>
   <div class="segments">${['performance','balanced','cinematic'].map((q,i)=>btn('preset',['Perf','Balanced','Cinematic'][i],'',q,`aria-pressed="${quality===q}"`)).join('')}</div>
   <select hidden id="quality">${['cinematic','balanced','performance'].map(q=>`<option ${quality===q?'selected':''}>${q}</option>`).join('')}</select>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:12px;margin-top:9px">
+  </article><article data-panel="1" hidden><small>Exploration & portrait</small><div class="lensGrid">
   ${Object.entries({motionBlur:'Motion Blur',depthOfField:'Bokeh DoF',sunShafts:'Sun Shafts',contactAO:'Contact AO',dapple:'Dappled Light',vibrance:'Vibrance'}).map(([k,label])=>`<label><input type="checkbox" data-fx="${k}" ${fx[k]>0?'checked':''}> ${label}</label>`).join('')}
   </div><label class="row" style="font-size:12px">Blur strength<input type="range" id="blurStrength" value="${Math.round((fx.motionBlur??0)*100)}" min="0" max="100"><output>${Math.round((fx.motionBlur??0)*100)}</output></label>
   <small>F8 · Photo mode</small>
   ${[['depthOfField','DoF Strength'],['horizonBlur','Horizon blur'],['aperture','Aperture'],['focusMode','Focus Mode']].map(([k,name])=>`<label class="row" style="font-size:12px">${name}<input type="range" min="0" max="${k==='focusMode'?2:1}" step="${k==='focusMode'?1:.01}" data-lens="${k}" value="${fx[k]}"><output>${k==='focusMode'?['Auto','Far','Portrait'][fx[k]]:fx[k]}</output></label>`).join('')}
-  </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
-  ${btn('defaults','Reset Defaults')}</div></div>
+  </article><article data-panel="2" hidden><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
+  ${btn('defaults','Reset Defaults')}</article>
+  <article data-panel="4" hidden><small>Traveler</small><h2>Sarah</h2><p>Preview a local character with an embedded skeleton and textures.</p><input id="swap" type="file" accept=".glb,.vrm">${btn('restore','Restore Sarah')}<p>Open OLU Studio with F9 for lighting, weather and scene editing.</p></article>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`
 }
 function tools(state,{speed,fly}){
@@ -189,11 +191,11 @@ export function createUI(root,emit){
     state=s; mode=next
     cache={}
     const screens={
-      title:()=>`<section class="title">${icon('Ultimate')}<h1>Our Little<br><em>Universe</em></h1><div class="rule">✦</div>${o.saved?btn('continue','Continue','brass'):''}${btn('new','New Journey',o.saved?'':'brass')}${btn('pause','Settings')}</section>`,
+      title:()=>`<section class="title"><img src="./astrolabe.svg" alt=""><h1>Our Little<br><em>Universe</em></h1><div class="rule">✦</div>${o.saved?btn('continue','Continue','brass'):''}${btn('new','New Journey',o.saved?'':'brass')}${btn('pause',icon('settings')+' Settings')}</section>`,
       create:()=>creator(s,o.saved),play:()=>hud(s),gear:()=>folio,tools:()=>tools(s,o),pause:()=>settings(o),dungeon:()=>dungeon(s,o.dungeon)
     }
     if(!view){
-      root.insertAdjacentHTML('afterbegin',mistFilter+'<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>')
+      root.insertAdjacentHTML('afterbegin','<div id="screen"></div><div class="glass" id="toast" hidden></div><div id="feed"></div><div class="glass" id="tip" hidden></div>')
       view=$('#screen');tip=$('#tip');feedEl=$('#feed');toastEl=$('#toast')
     }
     tip.hidden=true
@@ -201,6 +203,7 @@ export function createUI(root,emit){
     feedEl.hidden=mode!=='play'||collapsed
     view.className='mode-'+mode
     view.innerHTML=screens[mode]?.()||''
+    if(next==='pause')$('[data-panel="0"]').append(distanceControls().panel)
     if(next==='gear'){bag={tab:'Equipment',rarity:'',page:0};fill()}
     if(next==='play'){
       cache.slots=[...view.querySelectorAll('.skill')].map(el=>({el,circle:el.querySelector('.sweep circle'),num:el.querySelector('b')}))
@@ -217,10 +220,16 @@ export function createUI(root,emit){
   root.addEventListener('click',e=>{
     const openTiers=root.querySelector('details.tiers[open]')
     if(openTiers&&!e.target.closest('details.tiers'))openTiers.open=false
-    const b=e.target.closest('button[data-do]')
+    const b=e.target.closest('[data-do]')
     if(!b)return
     const {do:a,value:v}=b.dataset
     tip.hidden=true
+    if(a==='category'){
+      view.querySelectorAll('[data-panel]').forEach(el=>el.hidden=el.dataset.panel!==v)
+      view.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',el===b))
+      return
+    }
+    if(a==='restore')return emit('swap',null)
     if(a==='preset'||a==='tier'){
       if(a==='tier'&&openTiers)openTiers.open=false
       const control=$(a==='preset'?'#quality':'#rarity')
@@ -265,11 +274,12 @@ export function createUI(root,emit){
   })
   root.addEventListener('input',({target:t})=>{
     if(t.type==='range')t.style.setProperty('--progress',100*(+t.value-Number(t.min))/(Number(t.max||100)-Number(t.min))+'%')
+    if(t.id==='sunclock')emit('time',+t.value)
     if(t.dataset.lens){
       const k=t.dataset.lens
       emit('fx',{[k]:+t.value})
       t.nextElementSibling.value=k==='focusMode'?['Auto','Far','Portrait'][t.value]:t.value
-      if(k==='depthOfField')$('[data-fx=depthOfField]').checked=+t.value>0
+      if(k==='depthOfField'&&$('[data-fx=depthOfField]'))$('[data-fx=depthOfField]').checked=+t.value>0
     }
     if(t.dataset.fx){
       const k=t.dataset.fx,v=t.checked?(k==='motionBlur'?.46:k==='depthOfField'?.64:1):0
@@ -289,6 +299,7 @@ export function createUI(root,emit){
     if(t.id==='speed'){t.nextElementSibling.value=t.value+'×';emit('speed',+t.value)}
   })
   root.addEventListener('change',({target:t})=>{
+    if(t.id==='swap'&&t.files[0])emit('swap',t.files[0])
     if(t.id==='quality')for(const b of root.querySelectorAll('[data-do=preset]'))b.setAttribute('aria-pressed',b.dataset.value===t.value)
     if(t.id==='rarity'){bag.rarity=t.value;bag.page=0;fill()}
     if(t.id==='quality'||t.id==='travel'&&t.value)emit(t.id,t.value)
@@ -388,5 +399,22 @@ export function createUI(root,emit){
     el.textContent='[E] '+text
     el.style.left=x+'px';el.style.top=y+'px'
   }
-  return {show,update,toast,feed,prompt}
+  function dialogue({name,line}){
+    $('.dialogue')?.remove()
+    const card=document.createElement('aside')
+    card.className='dialogue glass'
+    card.innerHTML=`<img src="./astrolabe.svg" alt=""><div><strong>${esc(name)}</strong><p>${esc(line)}</p></div>`
+    view.append(card)
+    setTimeout(()=>card.remove(),4500)
+  }
+  function photo(active,phase,fx){
+    $('.photo')?.remove()
+    if(!active)return
+    root.insertAdjacentHTML('beforeend',`<aside class="photo"><div class="guides"></div><section class="glass">
+    <strong>Portrait</strong><label>Time of day <input id="sunclock" type="range" min="0" max="1" step=".001" value="${phase}"></label>
+    <label>Bokeh <input type="range" min="0" max="1" step=".01" data-lens="depthOfField" value="${fx.depthOfField}"><output>${fx.depthOfField}</output></label>
+    <button id="clean">Hide guides</button>${btn('photo','Exit · F8')}</section></aside>`)
+    $('#clean').onclick=()=>$('.photo').hidden=true
+  }
+  return {show,update,toast,feed,prompt,dialogue,photo}
 }

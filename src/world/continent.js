@@ -1,8 +1,8 @@
 import {highway,havenRoad} from './routes.js'
 import {sculpt} from './relief.js'
 
-export const crossing={ax:244,az:-300,bx:268,bz:-300,y:3.2,width:4.36}
-export const salvage=[[15,486],[-152,531],[1164,-230],[1333,-542],[-523,437],[1128,880]]
+export const crossing={ax:244,az:-300,bx:268,bz:-300,y:2.7,width:4.36}
+export const salvage=[[15,486],[-152,531],[1164,-230],[1512,-536],[-523,437],[1128,880]]
 export function biome(x,z){
   if(z< -752)return x>630?5:4
   if(x< -316)return 1
@@ -13,7 +13,7 @@ export function biome(x,z){
 let terrain
 export function continent(parts){
   terrain??=sculpt(parts)
-  const {height,pads,docks,cutFill}=terrain
+  const {height,pads,docks,cutFill,landmarks}=terrain
   function town(x,z){
     for(const c of parts)
       if(Math.abs(x-c.originX)<c.half+24&&Math.abs(z-c.originZ)<c.zHalf+12)return c
@@ -30,5 +30,5 @@ export function continent(parts){
       [['ruin',-2,-2,.43],['stone_lantern',3,-1,0],['treasure_chest',0,2,0],['split_log_bench',-3,3,.18]]
     for(const [name,a,b,yaw] of list)sites.push({name,x:x+a,z:z+b,y,yaw})
   }
-  return {height,trail,frontier:sites,pads,docks,cutFill,town,roads:highway.lines}
+  return {height,trail,landmarks,frontier:sites,pads,docks,cutFill,town,roads:highway.lines}
 }

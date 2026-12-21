@@ -1,4 +1,5 @@
 import { surface } from './surfaces.js'
+import {distance as viewDistance} from './distance.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -264,9 +265,16 @@ export function normalizeTreeVariant(node, materialsFactory, speciesKey, makeMat
       const x = (pos.getX(i) + shiftX) * invScale
       const y = (pos.getY(i) - minY) * invScale - 0.028 // sink trunk 2.8% into slopes so roots never float
       const z = (pos.getZ(i) + shiftZ) * invScale
-      pos.setXYZ(i, x, y, z)
+      // Warp shared branch and leaf coordinates together so flowers stay attached.
+      const broad=speciesKey!=='pine'&&speciesKey!=='palm'
+      const t=Math.max(0,y),fan=broad?smoothstep(.23,.67,t):0
+      const flare=1+.64*(1-smoothstep(0,.13,t))+.16*fan
+      const bend=t*(broad?.087:.032)*Math.sin(5.3*t+.32)
+      const lobes=.026*fan*Math.sin(24*x+8*t)*Math.cos(17*z-3*t)
+      pos.setXYZ(i,x*flare+bend,y+(lobes-.06*fan*t)*(1-smoothstep(.66,.972,t)),z*flare+.53*bend)
     }
     pos.needsUpdate = true
+    geo.computeVertexNormals()
     geo.computeBoundingBox()
 
     const count = pos.count
@@ -593,12 +601,12 @@ function distantLeaves() {
   return mat
 }
 
-function distantTree(proto, species) {
+function distantTree(proto, species, outer=false) {
   const geo = new THREE.BufferGeometry()
   const { position } = proto.leaves[0].geo.attributes
   const box = proto.leaves[0].geo.boundingBox
   const center = box.getCenter(new THREE.Vector3())
-  const step = species === 'pine' ? .114 : .165
+  const step = (species === 'pine' ? .114 : .165) * (outer ? 2.65 : 1)
   const cells = new Map()
   const point = new THREE.Vector3()
   for (let i = 0; i < position.count; i++) {
@@ -633,7 +641,7 @@ function distantTree(proto, species) {
     const n = p.clone().sub(center).normalize()
     n.y = .65 * n.y + .29
     n.normalize()
-    const size = step * (.66 + min(1, cell.w * .035) * .31)
+    const size = step * (outer ? .68 : .66 + min(1, cell.w * .035) * .31)
     phase += 2.4
     for (let j = 0; j < 3; j++) {
       const a = phase + j * PI * .5
@@ -768,23 +776,41 @@ export async function loadQuaterniusFoliage(
         near.push({ mesh, leaf })
       }
       const far = new THREE.InstancedMesh(distantTree(proto, key.split(':')[0]), farMaterial, prepared.length)
+      const outer = new THREE.InstancedMesh(distantTree(proto,key.split(':')[0],true), farMaterial, prepared.length)
+      outer.name = 'Horizon foliage ' + key
+      outer.frustumCulled = false
       far.name = 'Distant grove ' + key
-      group.add(far)
+      group.add(far,outer)
       // A single forest may span kilometres. Three can only reject its
       // entire instanced batch, so compact distant crowns in world space.
       // The padded sphere covers wind, camera hysteresis and slope tilt.
       const distant = [], sphere = new THREE.Sphere()
       let view = null
       function compact() {
-        let count = 0
+        let count = 0, horizonCount = 0
         for (const p of distant) {
           if (view) {
             sphere.center.set(p.x, p.y + .5 * p.h, p.z).applyMatrix4(far.matrixWorld)
-            sphere.radius = p.h + 12 + .06 * sphere.center.distanceTo(view.eye)
+            const d = sphere.center.distanceTo(view.eye)
+            sphere.radius = p.h + 12 + .06 * d
             if (!view.frustum.intersectsSphere(sphere)) continue
+            if(d>245*viewDistance.detail){
+              outer.setMatrixAt(horizonCount,p.source.fallMatrix ?? p.matrix)
+              outer.setColorAt(horizonCount++,p.color)
+              continue
+            }
           }
           far.setMatrixAt(count, p.source.fallMatrix ?? p.matrix)
           far.setColorAt(count++, p.color)
+        }
+        outer.count = horizonCount
+        outer.visible = horizonCount>0
+        if(horizonCount){
+          for(const attr of [outer.instanceMatrix,outer.instanceColor]){
+            attr.clearUpdateRanges()
+            attr.addUpdateRange(0,horizonCount*attr.itemSize)
+            attr.needsUpdate=true
+          }
         }
         far.count = count
         far.visible = count > 0
@@ -812,7 +838,7 @@ export async function loadQuaterniusFoliage(
           const transform = source.fallMatrix ?? p.matrix
           const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2
           // Small hysteresis band keeps the LOD from toggling on the boundary.
-          p.close = d2 < (p.close ? 51 : 44) ** 2
+          p.close = d2 < ((p.close ? 51 : 44)*viewDistance.detail) ** 2
           if (p.close) {
             scenery.setXYZW(close, p.x, p.y, p.z, p.h)
             for (const { mesh, leaf } of near) {

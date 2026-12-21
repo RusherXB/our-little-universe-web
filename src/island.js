@@ -1203,7 +1203,7 @@ const broadStrata = [
   [-.75,.86,.43], [.04,1.02,.71], [.35,.99,.90], [.43,.93,.76],
   [.48,.96,.91], [.73,.91,.98], [.88,.81,1.04], [.97,.63,1.08], [1,.37,1.04]
 ]
-const riverStone = [[-.62,.69,.58], [.11,1,.78], [.57,.86,.97], [.9,.57,1.05], [1,.23,1.07]]
+const riverStone = [[-.62,.84,.58],[.14,1,.78],[.46,.96,.94],[.5,.84,.68],[.58,.93,.91],[.91,.76,1.02],[1,.56,1.07]]
 const pebble = [[-.66,.68,.72],[.16,1,.87],[.63,.88,1.01],[.91,.47,1.05]]
 export class RockBatch {
   positions = []
@@ -1222,7 +1222,7 @@ export class RockBatch {
   }
   prototypeFor(profile) {
     const x=0,y=0,z=0,r=1,h=1,aspect=1
-    const n = profile === pebble ? 9 : profile === riverStone ? 12 : 15
+    const n = profile === pebble ? 7 : profile === riverStone ? 8 : 11
     const random=.6, phase=TAU*.34
     const color=new THREE.Color(0xffffff)
     const slope = (.04 + .1*random) * min(h,r)
@@ -1250,8 +1250,10 @@ export class RockBatch {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions,3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors,3))
     geo.setIndex(this.triangles)
-    geo.computeVertexNormals()
-    return geo
+    const facets=geo.toNonIndexed()
+    facets.computeVertexNormals()
+    geo.dispose()
+    return facets
   }
   mesh(scene,name,shadows=true,water=0){
     const obj=new THREE.Object3D(),tint=new THREE.Color(),pale=new THREE.Color(0xbba791)
@@ -1273,7 +1275,7 @@ export class RockBatch {
         obj.rotation.y=TAU*hash(floor(x*51),floor(z*61))
         obj.updateMatrix()
         mesh.setMatrixAt(i,obj.matrix)
-        mesh.setColorAt(i,tint.setHex(0x665e69).lerp(pale,.13+.71*hash(floor(x*35),floor(z*37))))
+        mesh.setColorAt(i,tint.setHex(0x817563).lerp(pale,.13+.71*hash(floor(x*35),floor(z*37))))
       }
       group.add(mesh)
     }

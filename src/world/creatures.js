@@ -1,3 +1,4 @@
+import {nearby} from './proximity.js'
 import * as T from 'three'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -29,7 +30,8 @@ export function loadLiving(id,group){
   while(owner&&!scopes.has(owner))owner=owner.parent
   const scope=scopes.get(owner)
   const key='living:'+id
-  const promise=assetCache.acquire(key,()=>loader.loadAsync('./models/pass3/'+livingById.get(id).worker+'/'+id+'.glb'))
+  const base=livingById.has(id)?'pass3/'+livingById.get(id).worker:'pass5'
+  const promise=assetCache.acquire(key,()=>loader.loadAsync('./models/'+base+'/'+id+'.glb'))
   const ready=promise.then(asset=>{
     if(!scope)return asset
     if(scope.closed)return null
@@ -50,19 +52,26 @@ export function loadLiving(id,group){
 export function cadence(x,z,seed=0){
   const a=sin(13.173*x+7.61*z+seed*2.41)*48127.39
   const b=sin(a)*32921.11
-  return {phase:a-Math.floor(a),rate:.82+.36*(b-Math.floor(b))}
+  return {phase:a-Math.floor(a),rate:.88+.24*(b-Math.floor(b))}
 }
 
 // Only nearby routes allocate a skeleton. The distance hysteresis prevents
 // repeated activation as the camera crosses the edge of a habitat.
-export function creatures(group,id,routes,height,fishPose){
+const stride={villager:1.33,sheep:.72,goat:.72,arctic_hare:.48,woodland_deer:.95,meadow_fox:.69,snow_fox_winter:.69}
+const habits={villager:['Tend','Idle','Tend'],sheep:['Graze_LowerHead','Chew','LookAround','Idle_Breathe','Rest_LieDown'],goat:['LookAround','Graze_LowerHead','Chew','Rest_LieDown'],
+  arctic_hare:['Nibble','EarPerch','Idle_Twitch'],woodland_deer:['Graze','HeadTurn','Idle_Alert'],meadow_fox:['Sniff_Ground','LookAtPlayer','Idle_Sit','Sleep_Curl'],snow_fox_winter:['Sniff_Ground','LookAtPlayer','Idle_Sit','Sleep_Curl']}
+export function cycleSpeed(id,scale,duration,rate){
+  return (stride[id]??.5)*scale*rate/duration
+}
+export function creatures(group,id,routes,height,fishPose,obstacles=[]){
   if(!routes.length||typeof document==='undefined')return ()=>{}
   const info=livingById.get(id)
   let asset,owner=group
   while(owner&&!scopes.has(owner))owner=owner.parent
   const scope=scopes.get(owner)
   loadLiving(id,group).then(g=>{asset=g})
-  const flock=routes.map((r,i)=>({...r,clock:cadence(r.x,r.z,r.phase??i),yaw:r.yaw??0,
+  const resident=id==='villager',choices=habits[id]??['Idle']
+  const flock=routes.map((r,i)=>({...r,source:r,clock:cadence(r.x,r.z,r.phase??i),yaw:r.yaw??0,
     x0:r.x,z0:r.z,move:0,wait:0,goal:0,last:-1,model:null}))
   function activate(a){
     const model=a.model=clone(asset.scene)
@@ -81,9 +90,19 @@ export function creatures(group,id,routes,height,fishPose){
       m.frustumCulled=false
       scope?.skeletons.add(m.skeleton)
     })
+    if(resident){
+      model.traverse(o=>{
+        if(!o.isSkinnedMesh)return
+        const prior=o.material
+        o.material=prior.clone()
+        o.material.onBeforeCompile=prior.onBeforeCompile
+        o.material.color.setHex([0xfff4e8,0xffdfc2,0xeee4ff,0xd7f9ff][Math.floor(a.clock.phase*4)])
+        scope?.get('material:'+o.material.uuid,o.material)
+      })
+    }
     a.mixer=new T.AnimationMixer(model)
     for(const clip of asset.animations){
-      const action=a.mixer.clipAction(clip).play()
+      const action=a.mixer.clipAction(clip)
       action.time=a.clock.phase*clip.duration
       a[clip.name]=action
     }
@@ -104,7 +123,8 @@ export function creatures(group,id,routes,height,fishPose){
       const dt=a.last<0?0:min(.08,max(0,t-a.last))
       a.last=t
       const u=t*a.clock.rate+6.28*a.clock.phase
-      let moving=1
+      let moving=1,action=a.Move,rate=a.clock.rate
+      let hx=0,hz=0
       if(fishPose)fishPose(a,t,m)
       else if(a.medium==='swim'||a.medium==='air'){
         const air=a.medium==='air',r=air?1.2:id==='sea_turtle'?.18:.34
@@ -115,32 +135,51 @@ export function creatures(group,id,routes,height,fishPose){
         m.position.set(x,y,z)
         m.rotation.set(.075*cos(u),atan2(-sin(u),.6*cos(u)),.11*sin(u),'YXZ')
       }else{
-        const shy=d2<2.8**2,home=Math.hypot(a.x-a.x0,a.z-a.z0)
-        const outside=home>(a.space ? .72 : 1.55)
+        const shy=!resident&&d2<2.8**2,home=Math.hypot(a.x-a.x0,a.z-a.z0)
+        const outside=home>(resident?4.2:a.space?1.8:2.5)
         if(t>=a.wait){
           a.goal=sin(u*2.37)>-.14?1:0
-          a.wait=t+1.45+1.22*cos(u*1.73)
+          a.wait=t+2.6+1.22*cos(u*1.73)
           a.direction=a.yaw+2.45*sin(u)
+          a.habit=choices[Math.floor(a.clock.phase*10+a.wait)%choices.length]
         }
-        const target=outside?atan2(a.x0-a.x,a.z0-a.z):shy?atan2(dx,dz):
+        const talk=resident&&d2<13
+        let target=talk?atan2(-dx,-dz):outside?atan2(a.x0-a.x,a.z0-a.z):shy?atan2(dx,dz):
           !a.goal&&d2<30?atan2(-dx,-dz):a.direction??a.yaw
+        const aheadX=a.x+.63*sin(a.yaw),aheadZ=a.z+.63*cos(a.yaw)
+        let blocked=false
+        for(const o of nearby(obstacles,a.x,a.z)){
+          if((aheadX-o.x)**2+(aheadZ-o.z)**2<(o.r+.36)**2){blocked=true;break}
+        }
+        for(const other of flock)if(other!==a&&(aheadX-other.x)**2+(aheadZ-other.z)**2<.6){blocked=true;break}
+        if(blocked&&!talk)target=a.yaw+1.48
         const error=atan2(sin(target-a.yaw),cos(target-a.yaw))
-        a.yaw+=error*(1-Math.exp(-dt*(shy?6:3.2)))
-        moving=(outside||shy||a.goal)?max(0,cos(error)):0
-        const step=dt*moving*(shy?1.6:.55)*scale
+        a.yaw+=error*(1-Math.exp(-dt*(shy?5:3.2)))
+        moving=!blocked&&!talk&&(outside||shy||a.goal)?max(0,cos(error)):0
+        a.move=T.MathUtils.damp(a.move,moving,13,dt)
+        const play=a.goal&&a.wait%5>3.6&&(a.Prance_Trot||a.Pounce_Play)
+        const walk=shy?(a.Flee_Bound||a.Trot_Hop||a.Trot||a.Hop||a.Move):(play||a.Walk||a.Hop||a.Trot||a.Move)
+        action=a.move>.14?walk:talk?a.Wave:(a[a.habit]||a.Idle)
+        if(action===walk)rate*=max(.22,a.move)*(shy?1.24:1)
+        const step=action===walk?dt*cycleSpeed(id,scale,walk.getClip().duration,rate):0
         const x=a.x+step*sin(a.yaw),z=a.z+step*cos(a.yaw)
-        const hx=height(x+.5,z)-height(x-.5,z),hz=height(x,z+.5)-height(x,z-.5)
+        hx=height(x+.5,z)-height(x-.5,z);hz=height(x,z+.5)-height(x,z-.5)
         if(height(x,z)>.06&&Math.hypot(hx,hz)<.48){a.x=x;a.z=z}
-        else {a.direction=a.yaw+Math.PI;moving=0}
+        else {a.direction=a.yaw+Math.PI;action=a.Idle}
+        if(resident){a.source.x=a.x;a.source.z=a.z;a.source.y=height(a.x,a.z)}
         m.position.set(a.x,height(a.x,a.z),a.z)
         m.rotation.set(-Math.atan(hz),a.yaw,Math.atan(hx),'ZXY')
         group.userData.contacts?.shade?.(a.x,m.position.y,a.z,scale*.33)
       }
       if(!fishPose)m.scale.setScalar(scale)
-      a.move=T.MathUtils.damp(a.move,moving,13,dt)
-      a.Idle.setEffectiveWeight(1-a.move)
-      a.Move.setEffectiveWeight(a.move)
-      a.mixer.update(dt*a.clock.rate)
+      if(action!==a.active){
+        action.enabled=true
+        action.setEffectiveWeight(1).play()
+        if(a.active)action.crossFadeFrom(a.active,.23,false)
+        a.active=action
+      }
+      action.setEffectiveTimeScale(rate)
+      a.mixer.update(dt)
     }
   }
 }

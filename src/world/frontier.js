@@ -1,7 +1,9 @@
+import {horizon} from '../distance.js'
 import * as T from 'three'
 import { crossing,salvage,biome } from './continent.js'
 import { prop,woodland,seeded,groundCover,thicken } from './gardens.js'
-import { rail } from '../joinery.js'
+import {modelKit} from '../beacon.js'
+import { plank,finishTimber,rail } from '../joinery.js'
 import { makeLamp } from './lighting.js'
 import { noise } from '../mineral.js'
 
@@ -36,8 +38,25 @@ export function frontier(land,sky,chart,obstacles,state){
     for(const sign of [-1,1]){
       const a={x:x+2*dz*sign,y,z:z-2*dx*sign}
       rail(obstacles,a,{x:a.x+24*dx,y,z:a.z+24*dz},1.12,.14)
+      if(b===crossing)obstacles.at(-1).rail.overWater=true
     }
   }
+  const canopy=modelKit()
+  for(const s of [-1,1]){
+    for(let j=-2;j<=2;j++){
+      const x=256+4*j,z=-300+s*2.03
+      plank(canopy,0x9c5032,.21,3.65,.21,x,crossing.y+1.77,z)
+      plank(canopy,0xe0a05b,.32,.26,.32,x,crossing.y+3.37,z)
+      plank(canopy,0x874539,.17,3.25,.19,x,crossing.y+4.06,z-1.04*s,-s*1.1)
+    }
+    plank(canopy,0x663730,17.6,.22,.25,256,crossing.y+3.57,-300+s*2.03)
+    for(let row=0;row<9;row++){
+      const d=.15+.32*row
+      plank(canopy,row%2?0x336c78:0x417985,18.3,.14,.43,256,crossing.y+4.72-d*.53,-300+s*d,s*.49)
+    }
+  }
+  plank(canopy,0xb45e36,18.7,.3,.42,256,crossing.y+4.79,-300)
+  finishTimber(canopy,group).name='Covered river span'
   const floats=salvage.map(([x,z],i)=>{
     const g=new T.Group()
     g.position.set(x,.23,z)
@@ -58,8 +77,8 @@ export function frontier(land,sky,chart,obstacles,state){
     heroes.push([x,z,10.5+2.9*Math.sin(7*j+side),j%3?'maple':'birch'])
     heroes.push([x+3,z+side*(8+2*Math.cos(j)),12.8+2*Math.cos(j*2),j%3?'broadleaf':'maple'])
   }
-  for(let i=0;i<90000;i++){
-    const x=rand()*3120-1500,z=rand()*2530-1550
+  for(let i=0;i<186000;i++){
+    const x=rand()*4540-2260,z=rand()*3680-2250
     if(chart.closest(x,z).distance(x,z)<28)continue
     const y=height(x,z)
     if(y<1.6||trail(x,z)<2.6||pads.some(p=>Math.abs(x-p.x)<8&&Math.abs(z-p.z)<8))continue
@@ -67,7 +86,7 @@ export function frontier(land,sky,chart,obstacles,state){
     const moisture=1-Math.min(1,y/18)
     const curvature=height(x+4,z)+height(x-4,z)+height(x,z+4)+height(x,z-4)-4*y
     const soil=noise(x*.011,z*.011)+.24*noise(x*.036,z*.036)+.13*moisture+.07*curvature
-    if(i%3===0&&soil>.14&&y<34){
+    if(i%3===0&&soil>.14&&y<45){
       const id=biome(x,z)
       heroes.push([x,z,5+rand()*7,id===3?'palm':id===4?'pine':id===2?'maple':id===1?(rand()<.58?'sakura':'birch'):'broadleaf'])
     }
@@ -103,11 +122,11 @@ export function frontier(land,sky,chart,obstacles,state){
   thicken(group,grass,flowers,height,trail,pads,true)
   const stems=groundCover(group,sky,grass,false,{})
   const petals=groundCover(group,sky,flowers,true,{})
-  const grove=woodland(group,sky,obstacles,state,{height,trail,radius:0,pads,heroes,prefix:'frontier'})
+  const grove=woodland(group,sky,obstacles,state,{height,trail,radius:0,pads:[...pads,...chart.landmarks],heroes,prefix:'frontier'})
   return {...grove,cargo,update(t,dt,p){
     stems(p);petals(p)
     grove.update(t,dt,p)
-    for(const m of fixtures)m.visible=m.position.distanceToSquared(p)<(m.name==='cedar_crossing'?620:290)**2
+    for(const m of fixtures)m.visible=m.position.distanceToSquared(p)<(m.name==='cedar_crossing'?horizon.value:290)**2
     for(let i=0;i<floats.length;i++){
       const m=floats[i]
       m.visible=m.position.distanceToSquared(p)<430**2

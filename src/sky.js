@@ -1,3 +1,4 @@
+import {distance} from './distance.js'
 import * as THREE from 'three'
 import { createWater } from './water.js'
 import { createContacts } from './quality.js'
@@ -338,8 +339,8 @@ export function createSky(scene, renderer, camera, height, ponds) {
   const axes=[axisU,axisV]
   let azureClarity=0
   function update(time, phase, playerPosition, aerial = 0) {
-    const {shadow:resolution,shadowSpan}=contacts.quality
-    if(shadow.mapSize.x!==resolution)fitShadow(contacts.quality)
+    const resolution=contacts.quality.shadow,shadowSpan=contacts.drawShadows??contacts.quality.shadowSpan
+    if(shadow.mapSize.x!==resolution||shadow.camera.right!==shadowSpan*.5)fitShadow({shadow:resolution,shadowSpan})
     uniforms.aerial.value = aerial
     hills.visible = ponds?.length!==0 && aerial < .48
     azureClarity+=(Number(uniforms.biome.value===3)-azureClarity)*.025

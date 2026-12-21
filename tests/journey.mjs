@@ -136,15 +136,10 @@ test('the sail closes automatically on splashdown', () => {
   assert.equal(m.position.y, -1.25)
 })
 
-test('a pinned marker only targets uncollected shards', async () => {
-  const { pixel, shardAt } = await import('../src/map.js')
-  const map = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 360, height: 360 }) }
-  const shard = { x: 10, z: 38, found: false }
-  const cx = 100 + pixel(shard.x) * 0.5
-  const cy = 50 + pixel(shard.z) * 0.5
-  assert.equal(shardAt(map, cx, cy, [shard]), shard)
-  shard.found = true
-  assert.equal(shardAt(map, cx, cy, [shard]), undefined)
+test('Custom terrain picks reject sky rays and out of bounds markers',async()=>{
+  const {groundHit}=await import('../src/ui/map3d.js')
+  const {Ray,Vector3}=await import('three')
+  for(const [x,y] of [[0,1],[9000,-1]])assert.equal(groundHit(new Ray(new Vector3(x,1,0),new Vector3(0,y,0)),{half:2560,height:()=>0}),undefined)
 })
 
 test('the compass holds Gull Point throughout the opening walk', () => {

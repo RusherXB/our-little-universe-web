@@ -4,51 +4,23 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { createGame } from '../src/game.js'
 import { MAP_HALF, REGIONS, TELEPORT_SPOTS } from '../src/island.js'
-import { mapToWorld, minimapToWorld, pixel, projectMinimap, placeLabel, regionAt } from '../src/map.js'
+import {groundHit} from '../src/ui/map3d.js'
+import {Ray,PerspectiveCamera} from 'three'
 
-test('region markers and map clicks agree at all destinations, at the edges and after aerial panning', () => {
-  const noop = () => {}
-  const game = createGame(
-    { render: noop },
-    1.6,
-    { update: noop, land: noop, jump: noop, glide: noop },
-    { found: noop },
-    true
-  )
-  const rect = { left: 31, top: 53, width: 427, height: 427 }
-  for (const r of REGIONS) assert.equal(regionAt(r.x, r.z), r.name)
-  game.setAerial(true)
-  game.render(1 / 30, 'play', {})
-  const camera = game.camera
-  camera.updateMatrixWorld()
-  for (const { x, z } of [...TELEPORT_SPOTS, { x: -MAP_HALF, z: MAP_HALF }, { x: MAP_HALF, z: -MAP_HALF }]) {
-    const click = mapToWorld(31 + (pixel(x) * 427) / 720, 53 + (pixel(z) * 427) / 720, rect)
-    const player = { x: x * 0.95, z: z * 0.95 }
-    const [u, v] = projectMinimap(x, z, player, 427)
-    const mini = minimapToWorld(31 + u, 53 + v, rect, player)
-    const projected = new Vector3(x, Math.max(0, game.surface(x, z, 999)), z).project(camera)
-    assert.ok(Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1)
-    const aerial = game.raycastGroundAndWater(projected.x, projected.y)
-    for (const p of [click, mini, aerial]) assert.ok(Math.hypot(p.x - x, p.z - z) < 0.01, JSON.stringify({ p, x, z }))
+test('Perspective picks round trip across pan, tilt and zoom',()=>{
+  const chart={half:2560,height:(x,z)=>4+Math.cos(x*.05)+Math.sin(z*.1)}
+  for(const [x,z] of [[0,0],[2033,-326],[-770,-1050]])for(const d of [20,480,5200]){
+    const camera=new PerspectiveCamera(56,1.6,.4,10000)
+    const aim=new Vector3(x,chart.height(x,z),z)
+    camera.position.set(x+d*.35,d,z+d*.51)
+    camera.lookAt(aim);camera.updateMatrixWorld()
+    const ray=new Ray(camera.position,aim.clone().project(camera).unproject(camera).sub(camera.position).normalize())
+    assert.ok(groundHit(ray,chart).distanceTo(aim)<.003)
   }
-  Object.assign(game.view.aerial, { panX: 179, panZ: -95, zoom: 242 })
-  game.render(1 / 30, 'play', {})
-  const target = game.raycastGroundAndWater(0, 0)
-  assert.ok(Math.hypot(target.x - 179, target.z + 95) < 0.01)
 })
-
-test('crowded badges fit the screen or are culled without overlaps', () => {
-  for (const width of [360, 720, 1440]) {
-    const used = []
-    for (const { name, x, z } of REGIONS)
-      placeLabel(used, width / 2 + x / 2, 260 + z / 2, 9 * name.length + 20, 27, width, 560)
-    assert.ok(used.length >= 5)
-    for (const [i, a] of used.entries()) {
-      assert.ok(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= 560)
-      for (const b of used.slice(i + 1))
-        assert.ok(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)
-    }
-  }
+test('WebGL is the only map renderer',()=>{
+  for(const f of ['src/ui/map3d.js','src/main.js'])assert.doesNotMatch(readFileSync(f,'utf8'),/getContext\(['"]2d|drawMinimap|mapPoint/)
+  assert.equal(existsSync('src/map.js'),false)
 })
 
 test('all Blender props contain indexed geometry, UVs, normals and the current embedded atlas', () => {

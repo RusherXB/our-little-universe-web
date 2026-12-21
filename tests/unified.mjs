@@ -70,17 +70,14 @@ test('Boost and reverse stay bounded, hull rejects shore, supports and undiscove
  assert.ok(navigable(sea,s,[],lx,lz))
 })
 
-import {mapFocus,mapPoint} from '../src/chart.js'
+import {points} from '../src/ui/map3d.js'
 import {permitted,project} from '../src/rpg/travel.js'
 import {discoverZone} from '../src/rpg/discovery.js'
-test('All chart frames round trip world pins through pan, zoom and click',()=>{
- for(const p of sea.portals){
-  const focus=mapFocus(sea,p.island)
-  for(const f of [mapFocus(sea),focus,{x:focus.x*.5,z:focus.z*.5,half:320}]){
-   const q=mapPoint(f,project(p.x-f.x,f.half),project(p.z-f.z,f.half))
-   assert.ok(Math.hypot(q.x-p.x,q.z-p.z)<1e-9)
-  }
- }
+test('Atlas pins cover all dungeons, docks, farms and islands',()=>{
+ const pins=points(sea)
+ assert.equal(pins.filter(p=>p.kind==='Dungeons').length,16)
+ assert.equal(pins.filter(p=>p.kind==='Piers').length,6)
+ for(const p of sea.landmarks)assert.ok(pins.some(q=>p.x===q.x&&p.z===q.z))
 })
 test('Sixteen sea masks match the discovery graph, teleport locks and approach stones',()=>{
  const s=createState()
