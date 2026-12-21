@@ -97,7 +97,7 @@ function creator(state,saved){
   ${btn('begin','Begin Journey','brass')}</section>`
 }
 function hud(state){
-  return `<aside class="crest glass">${btn('gear',portrait(state.appearance)+'<b></b>','avatar')}<div><strong>${esc(state.name)}</strong>
+  return `<aside class="crest glass">${btn('gear','<img src="./models/hero/sarah/portrait.png" alt="Sarah"><b></b>','avatar')}<div><strong>${esc(state.name==='Zael'?'Sarah':state.name)}</strong>
   ${meter('hp')}${meter('mp')}${meter('xp')}</div></aside>
   <div class="bearing"><div id="compass"></div><i class="navpip" hidden></i><div id="boss" hidden><strong></strong>${meter('boss')}</div></div>
   <div class="corner row"><span class="glass" id="region">${icon("leaf")}<span class="sky" aria-hidden="true"></span><span class="label"></span></span>${['audio','fullscreen','pause'].map(k=>btn(k==='audio'?'pause':k,icon(k),'round glass','',`title="${k}" aria-label="${k}"`)).join('')}${btn('collapse',icon('chevron'),'round glass','','title="Loot feed" aria-label="Loot feed" aria-expanded="true"')}</div>
@@ -157,7 +157,7 @@ function settings({quality,channels,fromTitle,fx={}}){
   ${Object.entries({motionBlur:'Motion Blur',depthOfField:'Bokeh DoF',sunShafts:'Sun Shafts',contactAO:'Contact AO',dapple:'Dappled Light',vibrance:'Vibrance'}).map(([k,label])=>`<label><input type="checkbox" data-fx="${k}" ${fx[k]>0?'checked':''}> ${label}</label>`).join('')}
   </div><label class="row" style="font-size:12px">Blur strength<input type="range" id="blurStrength" value="${Math.round((fx.motionBlur??0)*100)}" min="0" max="100"><output>${Math.round((fx.motionBlur??0)*100)}</output></label>
   <small>F8 · Photo mode</small>
-  ${[['depthOfField','DoF Strength'],['aperture','Aperture'],['focusMode','Focus Mode']].map(([k,name])=>`<label class="row" style="font-size:12px">${name}<input type="range" min="0" max="${k==='focusMode'?2:1}" step="${k==='focusMode'?1:.01}" data-lens="${k}" value="${fx[k]}"><output>${k==='focusMode'?['Auto','Far','Portrait'][fx[k]]:fx[k]}</output></label>`).join('')}
+  ${[['depthOfField','DoF Strength'],['horizonBlur','Horizon blur'],['aperture','Aperture'],['focusMode','Focus Mode']].map(([k,name])=>`<label class="row" style="font-size:12px">${name}<input type="range" min="0" max="${k==='focusMode'?2:1}" step="${k==='focusMode'?1:.01}" data-lens="${k}" value="${fx[k]}"><output>${k==='focusMode'?['Auto','Far','Portrait'][fx[k]]:fx[k]}</output></label>`).join('')}
   </div><div><small>${icon("audio")} Audio mixer</small>${Object.entries(channels).map(([k,v])=>`<label class="row"><span>${k==='sfx'?'SFX':k[0].toUpperCase()+k.slice(1)}</span><input type="range" style="--progress:${Math.round(100*v)}%" data-bus="${k}" value="${Math.round(100*v)}"><output>${Math.round(v*100)}</output></label>`).join('')}
   ${btn('defaults','Reset Defaults')}</div></div>
   <div class="row">${fromTitle?btn('title','Back to Title','brass'):btn('title','Save & Title')+btn('gear','Equipment')+btn('play','Resume','brass')}</div></section>`

@@ -39,6 +39,9 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
     mat.customProgramCacheKey = () => cacheTag
     mat.onBeforeCompile = (shader) => {
       grain(shader)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        diffuseColor.rgb = diffuseColor.rgb*vec3(1.28,1.12,.93)+vec3(.038,.018,.006);`)
       shader.uniforms.windTime = uniforms.windTime
       shader.vertexShader =
         `
@@ -173,8 +176,12 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
               diffuseColor.rgb = vec3(.70 + .71 * pigment);
             ` : ''}
             #include <color_fragment>
-            vec3 innerShade = vec3(0.70, 0.82, 0.85);
-            vec3 outerSunlit = mix(vec3(1.04, 1.04, 0.94), vec3(1.12, 1.02, 0.84), uDusk * uDay);
+            vec3 innerShade = vec3(0.91, 0.98, 0.94);
+            vec3 outerSunlit = mix(vec3(1.20, 1.10, 0.96), vec3(1.12, 1.02, 0.84), uDusk * uDay);
+            // Warm scattered light reaches even the underside of the crown.
+            float green=max(0.,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
+            diffuseColor.rgb+=green*mix(vec3(.11,-.06,.18),vec3(.21,-.08,.074),vCanopyGrad);
+            diffuseColor.rgb+=uDay*sqrt(max(vec3(0.),diffuseColor.rgb))*vec3(.084,.046,.022);
             diffuseColor.rgb *= mix(innerShade, outerSunlit, smoothstep(0.05, 0.95, vCanopyGrad));
           `
           )
@@ -192,7 +199,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
             float shimmer = .90+.10*sin(dot(vFoliageWorldPos,vec3(3.,2.,4.))-windTime*2.3);
             float through = pow(max(0.,dot(-viewDirF,keyDirF)),4.)*shimmer;
             outgoingLight += sqrt(max(diffuseColor.rgb,0.))*mix(vec3(.58,.85,.32),vec3(1.,.53,.14),uDusk)
-              *through*uDay*sunPower*(.064+.26*vCanopyGrad);
+              *through*uDay*sunPower*(.092+.30*vCanopyGrad);
             outgoingLight += sunPower * diffuseColor.rgb * sssTint * (0.75 * backlit + 0.28 * wrapLit) * (0.16 + 0.28 * uDusk * uDay) * ${rimPower.toFixed(3)} * (0.3 + 0.7 * vCanopyGrad) * (0.45 + 0.55 * uDay);
             #include <opaque_fragment>
           `
@@ -611,7 +618,7 @@ function distantTree(proto, species) {
     colors.push(col.r * shade, col.g * shade, col.b * shade)
     uvs.push(u, v)
   }
-  const bark = new THREE.Color(species === 'birch' ? 0x938779 : 0x704e39)
+  const bark = new THREE.Color(species === 'birch' ? 0x938779 : 0x946040)
   for (let j = 0; j < 5; j++) {
     const a = j * TAU / 5
     const n = new THREE.Vector3(sin(a), 0, cos(a))
@@ -619,7 +626,7 @@ function distantTree(proto, species) {
     vertex(new THREE.Vector3(center.x * .6, center.y + .08, center.z * .6), n, bark, 1, -.5, .5)
     indices.push(j * 2, ((j + 1) % 5) * 2, j * 2 + 1)
   }
-  const tint = new THREE.Color({ broadleaf: 0x80c342, maple: 0xd55d41, pine: 0xa9af50, birch: 0xe9c736, sakura: 0xfff9fd }[species])
+  const tint = new THREE.Color({ broadleaf: 0x99ba81, maple: 0xd55d41, pine: 0xa9af50, birch: 0xe9c736, sakura: 0xfff9fd }[species])
   let phase = 0
   for (const cell of cells.values()) {
     const p = new THREE.Vector3(cell.x, cell.y, cell.z).divideScalar(cell.w)

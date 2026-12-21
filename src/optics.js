@@ -124,7 +124,7 @@ float level(vec2 point){
   return 0.;
 }
 vec3 reconstruct(vec2 uv){
-  vec4 p=unproject*vec4(uv*2.-1.,texture2D(depthMap,uv).r*2.-1.,1.);
+  vec4 p=unproject*vec4(uv*2.-1.,textureLod(depthMap,uv,0.).r*2.-1.,1.);
   return p.xyz/p.w;
 }
 vec3 surfaceNormal(vec2 uv,vec3 p){
@@ -163,8 +163,7 @@ vec3 lampBounce(vec2 cell,vec2 grid,vec3 receiver,vec3 N){
   float flk=ci<.5?(.93+.07*sin(time*7.3+t.g)):(.97+.03*sin(time*4.2+t.g));
   return tint*atten*edge*facing*nearShaft*pwr*flk;
 }
-uniform float aoSamples,contactAO,projectionScale,mistDensity,dusk;
-uniform vec3 mistColor;
+uniform float aoSamples,contactAO,projectionScale,dusk;
 // Estimate the visible hemisphere in a local 38 cm neighbourhood. A sloped
 // plane contributes nothing. Reject depth jumps instead of outlining silhouettes.
 float contactShade(vec3 p){
@@ -188,13 +187,6 @@ float contactShade(vec3 p){
 vec3 atmosphere(vec3 c,vec3 p,float scatter){
   if(aerial>.5)return c;
   float range=length(p-eye);
-  // Use the live fog tint. Keep the sky and transparent ocean (resolved
-  // depth on the seabed) out of the land haze.
-  if(range>22. && p.y>=0. && texture2D(depthMap,v).r<1.){
-    float haze=1.-exp(-.0026*mistDensity*(range-22.));
-    float low=exp(-max(0.,p.y)*.026);
-    c=mix(c,mistColor,haze*(.25+.23*low)*(.6+.4*day));
-  }
   if(range<235.){
     float line=level(p.xz);
     float depth=line-p.y;
@@ -229,7 +221,7 @@ vec3 atmosphere(vec3 c,vec3 p,float scatter){
         }
         float light=glint*smoothstep(.02,.46,depth)*exp(-max(depth,0.)*.55);
         // Pure Beer-Lambert attenuation tames bright snow/sand shelves smoothly into deep teal.
-        vec3 bedAtten=exp(-vec3(.66,.28,.17)*max(depth,0.));
+        vec3 bedAtten=exp(-vec3(.71,.19,.095)*max(depth,0.));
         c=mix(c,c*bedAtten,visibility);
         c+=vec3(.68,.95,.92)*light*visibility*(.011+.21*day)*smoothstep(.04,.48,c.g)*causticsGain;
       }
@@ -266,7 +258,7 @@ vec3 atmosphere(vec3 c,vec3 p,float scatter){
   if(shaftLight>0.){
     vec2 direction=(v-sunScreen)*vec2(px.y/px.x,1.);
     float volume=smoothstep(.3,6.,range)*(1.-smoothstep(180.,680.,range));
-    c+=mix(vec3(1.,.89,.66),vec3(1.,.58,.22),dusk)*scatter*shaftLight*volume*exp(-length(direction)*2.4);
+    c+=mix(vec3(1.,.89,.66),vec3(1.,.58,.22),dusk)*scatter*shaftLight*volume*exp(-length(direction)*4.2);
   }
   return c;
 }

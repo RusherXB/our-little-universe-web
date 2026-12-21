@@ -633,7 +633,7 @@ function emit(action,value){
     case 'fullscreen':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});break
     case 'fx':
       studioHost.applyAtmosphere(value,{recordUndo:false})
-      localStorage.setItem('olu.fx',JSON.stringify(Object.fromEntries(['motionBlur','depthOfField','focusMode','aperture','dapple','vibrance','contactAO','sunShafts'].map(k=>[k,studioHost.getAtmosphere()[k]]))))
+      localStorage.setItem('olu.fx',JSON.stringify(Object.fromEntries(['motionBlur','depthOfField','horizonBlur','focusMode','aperture','dapple','vibrance','contactAO','sunShafts'].map(k=>[k,studioHost.getAtmosphere()[k]]))))
       break
     case 'quality':settings.quality=value;localStorage.setItem('olu.quality',value);resize();break
     case 'audio':sound.setChannel(...value);break
@@ -916,9 +916,16 @@ function tickFrame({dt}){
     camera.position.set(x+3*Math.sin(yaw),y+1.43,z+3*Math.cos(yaw))
     camera.lookAt(x+(seat&&!bench?.42:0),y+(bench?.97:.6),z)
   }
-  film.uniforms.subjectDepth.value=subject&&!studioHost.isStudioCameraActive()
-    ?camera.position.distanceTo(screenPoint.set(subject.x,subject.y+.6,subject.z)):0
-  film.uniforms.portrait.value=!top&&!room&&(photoMode||!!subject||camera.position.distanceTo(p)<3.1)
+  // Measure along the optical axis. A wall pushing the gameplay camera
+  // closer must never trigger portrait mode.
+  film.uniforms.portrait.value=!top&&!room&&(photoMode||!!subject)
+  film.uniforms.subjectDepth.value=0
+  if(film.uniforms.portrait.value&&!studioHost.isStudioCameraActive()){
+    camera.updateMatrixWorld()
+    const target=subject||p
+    screenPoint.set(target.x,target.y+(subject ? .6 : 1.35),target.z)
+    film.uniforms.subjectDepth.value=-screenPoint.applyMatrix4(camera.matrixWorldInverse).z
+  }
   film.draw(space,camera,day,!!room)
   if(mode==='gear'||mode==='create')showcase(dt)
   if(playing&&!hudHidden){

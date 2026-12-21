@@ -39,8 +39,12 @@ export function surface(options, kind = 'joinery') {
         float tile=cliff>.55?4.:snow>.46?5.:1.;
         float laid=max(cover,court);
         vec2 planar=tile==4.?(abs(N.x)>abs(N.z)?P.zy:P.xy):uv;
-        vec3 atlasCoord=vec3(planar*(laid>.46?.36:.48),laid>.46?0.:tile);
+        vec3 atlasCoord=vec3(planar*.48,tile);
         float paintAmount=smoothstep(.12,.65,y)*(.77+.23*laid);
+      `,`
+        vec3 pavingUV=vec3(uv*.36,0.);
+        pigment=mix(pigment,texture(paintMap,pavingUV),laid);
+        enamel=mix(enamel,texture(finishMap,pavingUV).rgb,laid);
       `)
     }else if(bark||kind==='joinery')paint(shader,`
       vec3 atlasCoord=vec3(coord*.58,3.);
@@ -97,14 +101,14 @@ function relief(shader,mat){
     float snow=1.-smoothstep(-978.,-729.,P.z+border);
     float slate=smoothstep(624.,944.,P.x)*snow;
     float reef=smoothstep(162.,360.,P.z)*smoothstep(247.,456.,P.x);
-    vec3 meadow=mix(vec3(.019,.192,.054),vec3(.285,.63,.103),clamp(.22+patchiness,0.,1.));
+    vec3 meadow=mix(vec3(.019,.192,.054),vec3(.245,.562,.129),clamp(.22+patchiness,0.,1.));
     meadow=mix(meadow,vec3(.55,.71,.121),.59*(1.-smoothstep(-790.,-345.,P.x)));
     meadow=mix(meadow,vec3(.39,.175,.031)+patchiness*vec3(.42,.23,.038),amber);
     meadow=mix(meadow,vec3(.73,.86,1.)+.12*patchiness+.014*sin(uv.x*3.+broad.r*7.),snow);
     meadow=mix(meadow,vec3(.07,.186,.239)+patchiness*vec3(.14,.29,.27),slate);
     meadow=mix(meadow,vec3(.106,.515,.165)+patchiness*.16,reef);
     snow*=1.-slate;
-    vec3 sand=vec3(.83,.64,.38)+reef*vec3(.13,.15,.15);
+    vec3 sand=vec3(.92,.685,.36)+reef*vec3(.13,.15,.15);
     vec3 earth=mix(sand,meadow,smoothstep(.24,1.24,y+.29*broad.g));
     vec3 weights=pow(abs(N),vec3(4.));
     weights/=max(.001,dot(weights,vec3(1.)));
@@ -120,7 +124,7 @@ function relief(shader,mat){
     vec2 f=fract(uv);
     float road=sqrt(max(0.,r2-.58*dot(f,1.-f)));
     float margin=road+.43*broad.g+.56*fine.r+.18*fine.b;
-    float cover=(1.-smoothstep(1.12,2.24,margin))*smoothstep(.18,.73,y);
+    float cover=(1.-smoothstep(.86,2.74,margin))*smoothstep(.18,.73,y);
     float rut=1.-smoothstep(.02,.32,abs(road-.66+.19*broad.g));
     vec2 q=mat2(.89,-.456,.456,.89)*uv*vec2(3.15,3.7)+broad.rg*.7+1.6*tint.rg;
     vec2 stone=stoneCell(q);
@@ -128,8 +132,8 @@ function relief(shader,mat){
     float patches=smoothstep(.41,.69,tint.r+.29*broad.g+.08*(1.-smoothstep(19.,70.,hamlet)));
     float paving=(1.-smoothstep(.21,.42,stone.x))*patches;
     float fleck=smoothstep(.32,.49,fine.b);
-    vec3 loam=mix(vec3(.49,.284,.135),vec3(.6,.428,.304),paving);
-    loam+=vec3(.125,.103,.093)*(stone.y*paving+fleck+fine.g)-.044*rut+.143*broad.g;
+    vec3 loam=mix(vec3(.53,.415,.269),vec3(.64,.538,.401),paving);
+    loam+=vec3(.125,.103,.093)*(stone.y*paving+fleck+fine.g)-.021*rut+.088*broad.g;
     loam=mix(loam,loam*.51+vec3(.27,.34,.44),snow);
     float squareDistance=1.e5;
     ${hubs.filter(h=>h[2]!==3).map(([x,z])=>`squareDistance=min(squareDistance,length(uv-vec2(${x}.,${z}.)));`).join('\n')}
@@ -143,7 +147,7 @@ function relief(shader,mat){
     float gaps=texture2D(grainMap,uv*.26+wind).g+.38*fine.g;
     float sunfleck=smoothstep(.43,.69,gaps);
     float light=sunDay*shade*dapple;
-    diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.63,.75,.83),vec3(1.64,1.37,1.05),sunfleck),light);
+    diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.78,.84,.92),vec3(1.64,1.37,1.05),sunfleck),light);
     float glint=smoothstep(.38,.48,fine.g)*pow(max(0.,sin(uv.x*11.+breeze+uv.y*7.)),8.);
     diffuseColor.rgb+=snow*sunDay*vec3(.36,.51,.72)*glint;
     roughnessFactor=clamp(.91-.26*cover-.23*damp+.14*fine.g-.11*paving*cover,.4,.99);

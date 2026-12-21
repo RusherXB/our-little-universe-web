@@ -148,7 +148,7 @@ export function createPhotoTab({ host, ui, onAfterMutate, notify }) {
   slot.append(drop,back)
   const controls=ui.section('Bokeh · F8')
   const sliders=[]
-  for(const [key,label] of [['depthOfField','DoF Strength'],['focusMode','Focus Mode'],['aperture','Aperture']]){
+  for(const [key,label] of [['depthOfField','DoF Strength'],['horizonBlur','Horizon blur'],['focusMode','Focus Mode'],['aperture','Aperture']]){
     const mode=key==='focusMode'
     const slider=ui.slider({label,testId:'lens-'+key,min:0,max:mode?2:1,step:mode?1:.01,
       format:v=>mode?['Auto','Explore','Portrait'][v]:Math.round(v*100)+'%',

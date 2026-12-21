@@ -1,4 +1,7 @@
 import test from 'node:test'
+import { DataUtils } from 'three'
+import { groundCover } from '../src/world/gardens.js'
+import { rootSampler } from '../src/world/stream.js'
 import assert from 'node:assert/strict'
 import { Scene, Vector3, PerspectiveCamera, NearestFilter } from 'three'
 import { createSky } from '../src/sky.js'
@@ -69,4 +72,61 @@ test('overlapping casts reuse geometry and lights without displacing a Studio ca
   assert.ok(objects.some(o=>o.isMesh&&o.visible))
   combat.skills.clear()
   assert.ok(objects.every((o,i)=>scene.children[i]===o && (o.isLight?o.intensity===0:!o.visible)))
+})
+
+test('Clear exploration defaults survive legacy Studio drafts and reject excessive horizon blur',()=>{
+  const settings=clampAtmosphere({depthOfField:.9})
+  assert.equal(settings.motionBlur,0)
+  assert.equal(settings.horizonBlur,0)
+  assert.equal(clampAtmosphere({horizonBlur:2}).horizonBlur,1)
+  assert.equal(clampAtmosphere({horizonBlur:-2}).horizonBlur,0)
+})
+
+test('Outdoor fog protects the foreground at every phase and sky fill stays legible at noon',()=>{
+  const scene=new Scene()
+  const {update,uniforms}=createSky(scene,null,null,()=>-24,[])
+  for(const phase of [.05,.25,.462,.75]){
+    update(0,phase,new Vector3())
+    assert.equal(scene.fog.isFog,true)
+    assert.equal(scene.fog.near,220)
+    assert.equal(scene.fog.far,1300)
+    if(phase===.25){
+      assert.equal(scene.fog.color.getHex(),0xbfe8ff)
+      const hemi=scene.children.find(o=>o.isHemisphereLight)
+      assert.ok(hemi.intensity/1.71>=1.35 && hemi.intensity/1.71<=1.55)
+    }
+  }
+  uniforms.fogDensityMult.value=0
+  update(0,.25,new Vector3())
+  assert.ok(Number.isFinite(scene.fog.far)&&scene.fog.far>6800)
+})
+
+test('Fescue roots follow the two rendered triangles across negative grid coordinates',()=>{
+  const data=Uint16Array.from([1,2,0,3,8,0,0,0,0],v=>DataUtils.toHalfFloat(v))
+  const height=rootSampler(data,3)
+  assert.equal(height(-.75,-.75),1.75)
+  assert.equal(height(-.5,-.5),2.5)
+  assert.equal(height(-.25,-.25),5.25)
+})
+
+test('Compaction never drops a visible plant at the parcel boundary between camera updates',()=>{
+  const scene=new Scene()
+  scene.position.set(12,0,-10)
+  scene.userData.contacts={quality:{density:1},rootHeight:(x,z)=>x+z}
+  const sites=[]
+  for(let x=-200;x<=200;x+=4)for(const z of [-32.1,0,31.9])sites.push([x,0,z,1])
+  const update=groundCover(scene,{},sites,false,{})
+  const [mesh]=scene.children
+  assert.equal(mesh.frustumCulled,false)
+  for(let x=-119;x<120;x+=2){
+    update({x,z:0})
+    const live=new Set()
+    for(let j=0;j<mesh.count;j++){
+      const [u,h,v]=mesh.instanceMatrix.array.subarray(16*j+12,16*j+15)
+      assert.ok(Math.abs(h-(u+v+2))<.001)
+      live.add(u+','+Math.round(v))
+    }
+    assert.equal(mesh.material.userData.center.x,x)
+    for(const [u,,v] of sites)if(Math.hypot(u-x,v)<104)assert.ok(live.has(u+','+Math.round(v)))
+  }
 })

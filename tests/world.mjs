@@ -192,7 +192,7 @@ test('all bridge arches, piers, lanterns and launch decks match their walkable s
   }
 })
 
-test('render distance camera far, fog density, and M overhead aerial mode match full-world specs', () => {
+test('render distance camera far, linear fog, and M overhead aerial mode match full-world specs', () => {
   const noop = () => {}
   const game = createGame(
     { render: noop },
@@ -202,7 +202,9 @@ test('render distance camera far, fog density, and M overhead aerial mode match 
   )
   assert.ok(game.camera.near >= 0.4 && game.camera.far >= 3200)
   game.render(1 / 30, 'play', still)
-  assert.ok(game.scene.fog.density <= 0.0016, `expected low gameplay fog density, got ${game.scene.fog.density}`)
+  assert.equal(game.scene.fog.isFog,true)
+  assert.equal(game.scene.fog.near,220)
+  assert.equal(game.scene.fog.far,1300)
   const chasePos = game.camera.position.clone()
   assert.equal(game.aerial, false)
 
@@ -210,7 +212,7 @@ test('render distance camera far, fog density, and M overhead aerial mode match 
   assert.equal(game.aerial, true)
   for (let i = 0; i < 45; i++) game.render(1 / 30, 'play', { ...still, forward: 1 })
   assert.ok(game.camera.position.y > 240, `expected overhead height, got ${game.camera.position.y}`)
-  assert.ok(game.scene.fog.density < 0.0005, `expected near-zero aerial fog, got ${game.scene.fog.density}`)
+  assert.ok(game.scene.fog.near>1400 && game.scene.fog.far>5500)
   const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(game.camera.quaternion)
   assert.ok(lookDir.y < -0.99, `expected near-vertical downward view, got y=${lookDir.y}`)
 
@@ -218,7 +220,7 @@ test('render distance camera far, fog density, and M overhead aerial mode match 
   assert.equal(game.aerial, false)
   for (let i = 0; i < 45; i++) game.render(1 / 30, 'play', still)
   assert.ok(game.camera.position.distanceTo(chasePos) < 2, 'camera should smoothly fly back behind traveler')
-  assert.ok(game.scene.fog.density > 0.00105 && game.scene.fog.density <= 0.00135, 'fog density should restore on exit')
+  assert.ok(game.scene.fog.near<250 && game.scene.fog.far<1400, 'fog range should restore on exit')
 })
 
 test('Tab 2D map and live desktop minimap project 1:1 with MAP_HALF across core and outer coordinates', () => {

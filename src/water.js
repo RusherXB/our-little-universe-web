@@ -121,9 +121,9 @@ const fragment = /*glsl*/ `
     vec3 attenuation=exp(-extinction*optical);
     // Smooth continuous Beer-Lambert absorption & scattering across all depths
     // (no flat Gaussian opacity cliff or narrow cyan-to-royal-blue band).
-    float body=1.-exp(-max(depth,0.)*.28);
+    float body=1.-exp(-max(depth,0.)*(.28+.62*day));
     float blue=1.-exp(-max(depth,0.)*.155);
-    vec3 shallowTint=mix(vec3(.09,.44,.47),vec3(.03,.32,.43),1.-attenuation.r);
+    vec3 shallowTint=mix(vec3(.055,.59,.61),vec3(.026,.38,.47),1.-attenuation.r);
     vec3 sea=mix(shallowTint,vec3(.012,.082,.238),blue);
     sea=mix(sea,vec3(.21,.52,.72),glacial*.65);
     sea*=mix(vec3(.098,.186,.38),vec3(.98,1.,1.),day);
@@ -143,8 +143,8 @@ const fragment = /*glsl*/ `
     reflected=mix(reflected,vec3(reflLuma*.91,reflLuma*.98,reflLuma*1.09),cloudRefl*.72);
     // Preserve grazing reflection on the open sea. Only tame bright return
     // from sheltered shallows, fading smoothly through the reef envelope.
-    float cove=(biome==3.?influence:0.)*(1.-smoothstep(1.4,6.5,depth))*day;
-    sea=mix(sea,vec3(.017,.435,.458)*sunlit,.56*cove);
+    float cove=(biome==0.?1.:biome==3.?influence:0.)*(1.-smoothstep(1.4,6.5,depth))*day;
+    sea=mix(sea,vec3(.018,.66,.68)*sunlit,.64*cove);
     fresnel*=1.-.43*cove*smoothstep(.13,.83,reflLuma);
     fresnel=mix(fresnel,.045,aerial);
     float ripple=sin(depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r);

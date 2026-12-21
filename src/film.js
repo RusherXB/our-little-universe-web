@@ -5,7 +5,7 @@ import * as T from 'three'
 // brightest parts of the image, diffuse them at quarter size, then grade.
 export function createFilm(renderer, sky, contacts) {
   const filmUniforms = {
-    motionBlur:{value:0},subjectDepth:{value:0},focusMode:{value:0},portrait:{value:false},aperture:{value:.72},depthOfField:{value:.64},vibrance:{value:1},
+    motionBlur:{value:0},subjectDepth:{value:0},focusMode:{value:0},portrait:{value:false},aperture:{value:.72},horizonBlur:{value:0},depthOfField:{value:.64},vibrance:{value:1},
     exposure: { value: 1.0 },
     sunShafts: { value: 1.0 },
     contactAO: { value: 1.0 },
@@ -65,8 +65,7 @@ export function createFilm(renderer, sky, contacts) {
     aoSamples: { value: 0 },
     contactAO: filmUniforms.contactAO,
     projectionScale: { value: 1 },
-    mistColor: { value: new T.Color() },
-    mistDensity: sky.uniforms.fogDensityMult,
+    horizonBlur: filmUniforms.horizonBlur,
     dusk: sky.uniforms.dusk,
     quality: { value: 0 },
     causticsGain: filmUniforms.causticsGain,
@@ -93,7 +92,7 @@ export function createFilm(renderer, sky, contacts) {
       if(shaftLight<=0. || shafts<1.)return 0.;
       vec2 ray=sunScreen-v;
       float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-      float light=0.,slits=0.;
+      float slits=0.;
       // Weight open slivers of sky flanked by nearby silhouettes more
       // strongly than uninterrupted sky. Work in screen pixels.
       vec2 across=normalize(vec2(-ray.y,ray.x)+vec2(.00001))*px;
@@ -104,16 +103,15 @@ export function createFilm(renderer, sky, contacts) {
         // openings become long continuous beams.
         float radial=1.-(1.-u)*(1.-u);
         vec2 uv=v+ray*radial*.972;
-        float sky=smoothstep(.989,.998,texture2D(depthMap,uv).r);
-        light+=sky*(.96-.22*u);
-        if(shafts>12.&&sky>0.){
-          vec2 side=across*mix(18.,4.,radial);
-          float edge=2.-smoothstep(.989,.998,texture2D(depthMap,uv+side).r)
-                        -smoothstep(.989,.998,texture2D(depthMap,uv-side).r);
-          slits+=sky*edge;
+        float sky=smoothstep(.998,.9999,textureLod(depthMap,uv,0.).r);
+        if(sky>0.){
+          vec2 side=across*mix(10.,2.,radial);
+          float edge=2.-smoothstep(.998,.9999,textureLod(depthMap,uv+side,0.).r)
+                        -smoothstep(.998,.9999,textureLod(depthMap,uv-side,0.).r);
+          slits+=sky*(.16*edge+.68*max(0.,edge-1.));
         }
       }
-      return .38*pow(light/shafts,1.6)+min(.69,slits*3.1/shafts);
+      return min(.69,slits*3.1/shafts);
     }
     vec3 bright(vec2 p) {
       vec3 c=texture2D(frame,p).rgb;
@@ -144,11 +142,62 @@ export function createFilm(renderer, sky, contacts) {
   const sun = new T.Vector3()
   const lastEye=new T.Vector3(Infinity,0,0),lastOrientation=new T.Quaternion()
   let lastScene=null
+  // Premultiply linear light by rear CoC *before* interpolation. A half-size
+  // texel straddling a hair or shoulder receives no colour from the subject.
+  const rear = low(), disc = low()
+  const focusGLSL = `
+    uniform vec2 planes;
+    uniform float aperture,subjectDepth;
+    float viewZ(float d){
+      return planes.x*planes.y/(planes.y-d*(planes.y-planes.x));
+    }
+    float linearZ(vec2 uv){return viewZ(textureLod(depthMap,uv,0.).r);}
+    float rearCoC(float z){
+      float focus=subjectDepth>0.?subjectDepth:min(45.,linearZ(vec2(.5)));
+      float edge=focus+max(.15,.06*focus);
+      return smoothstep(0.,.72,1.-edge/z);
+    }`
+  const focusUniforms = {planes:lens.planes,aperture:lens.aperture,subjectDepth:lens.subjectDepth,
+    depthMap:lens.depthMap,px:lens.px}
+  const prefilter = stage({...focusUniforms,frame:{value:color.texture}}, `
+    uniform sampler2D frame,depthMap;
+    ${focusGLSL}
+    void main(){
+      ivec2 base=ivec2(gl_FragCoord.xy)*2;
+      vec4 sum=vec4(0.);
+      for(int i=0;i<4;i++){
+        ivec2 uv=min(base+ivec2(i%2,i/2),textureSize(frame,0)-1);
+        float coc=rearCoC(viewZ(texelFetch(depthMap,uv,0).r));
+        sum+=vec4(texelFetch(frame,uv,0).rgb,1.)*coc;
+      }
+      gl_FragColor=.25*sum;
+    }`)
+  const gather = stage({...focusUniforms,rear:{value:rear.texture}}, `
+    uniform sampler2D depthMap,rear;
+    uniform vec2 px;
+    ${focusGLSL}
+    void main(){
+      vec4 sum=texture2D(rear,v);
+      if(sum.a<.005){gl_FragColor=vec4(0.);return;}
+      float center=sum.a;
+      float radius=aperture*min(1.,center*1.15)*.035/px.y;
+      vec2 dir=vec2(1.,0.);
+      for(int i=0;i<64;i++){
+        float r=sqrt((float(i)+.5)/64.);
+        dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+        vec4 tap=textureLod(rear,v+dir*px*radius*r,0.);
+        float l=dot(tap.rgb,vec3(.24,.69,.07))/max(.001,tap.a);
+        float w=smoothstep(.0,.12,tap.a-.68*r*center);
+        sum+=tap*w*(1.+1.6*smoothstep(.84,2.2,l));
+      }
+      gl_FragColor=sum;
+    }`)
   const finish = stage(
     {
       ...lens,
       frame: { value: color.texture },
       glare: { value: a.texture },
+      disc: { value: disc.texture },
       day: { value: 1 },
       exposure: filmUniforms.exposure,
       bloomStrength: filmUniforms.bloomStrength
@@ -157,42 +206,36 @@ export function createFilm(renderer, sky, contacts) {
     uniform sampler2D frame,glare;
     uniform float day,exposure,bloomStrength;
     uniform bool enclosed,portrait;
-    uniform vec2 planes;
-    uniform float aperture,subjectDepth;
+    uniform float horizonBlur;
+    uniform sampler2D disc;
     uniform mat4 previousVP;
     uniform float motion,defocus,vibrance;
     ${sky.seaLevelOnly ? '#define SEA_LEVEL_ONLY' : ''}
     ${optics}
-    float linearZ(vec2 uv){
-      float d=texture2D(depthMap,uv).r;
-      return planes.x*planes.y/(planes.y-d*(planes.y-planes.x));
-    }
-    // Rear focus only. Reject taps whose own blur disk cannot cover the
-    // destination. Opaque cutout hair writes the same depth as skin.
+    ${focusGLSL}
     vec3 bokeh(vec3 source){
       if(defocus<=0.||aperture<=0.)return source;
-      float z=linearZ(v);
-      float focus=portrait?(subjectDepth>0.?subjectDepth:min(45.,linearZ(vec2(.5)))):45.;
-      float edge=portrait?focus+max(.13,.045*focus):65.;
-      if(z<=edge)return source;
-      float coc=portrait?smoothstep(0.,.76,1.-edge/z):smoothstep(65.,140.,z);
-      float radius=aperture*coc*(portrait?15.:3.3);
-      if(radius<.25)return source;
-      float taps=portrait?48.:9.;
-      vec2 dir=vec2(1.,0.);
-      vec3 sum=source;float w=1.;
-      for(int i=0;i<48;i++){
-        if(float(i)>=taps)break;
-        float r=sqrt((float(i)+.5)/taps);
-        dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
-        vec2 uv=clamp(v+dir*px*r*radius,px,1.-px);
-        float sampleZ=linearZ(uv);
-        if(sampleZ<=edge)continue;
-        vec3 col=texture2D(frame,uv).rgb;
-        float k=smoothstep(edge,edge*1.07,sampleZ)*(1.+.65*smoothstep(.7,2.,dot(col,vec3(.25,.66,.09))));
-        sum+=k*col;w+=k;
+      if(portrait){
+        float coc=rearCoC(linearZ(v));
+        if(coc<=0.)return source;
+        vec4 sum=texture2D(disc,v);
+        if(sum.a<.001)return source;
+        float blend=smoothstep(.0,.20,coc)*min(1.,1.6*defocus)*smoothstep(.0,.09,aperture);
+        return mix(source,sum.rgb/sum.a,blend);
       }
-      return mix(source,sum/w,min(1.,defocus*(portrait?1.6:.48))*smoothstep(0.,.35,coc));
+      if(horizonBlur<=0.)return source;
+      float falloff=smoothstep(185.,280.,linearZ(v));
+      if(falloff<=0.)return source;
+      vec3 sum=source;
+      float w=1.;
+      for(int i=0;i<8;i++){
+        float a=float(i)*.785398;
+        vec2 uv=v+vec2(cos(a),sin(a))*px*(2.5*aperture*falloff);
+        float k=smoothstep(185.,280.,linearZ(uv));
+        sum+=k*textureLod(frame,uv,0.).rgb;
+        w+=k;
+      }
+      return mix(source,sum/w,.17*horizonBlur*falloff*min(1.,defocus*1.6));
     }
     void main(){
       vec3 c=texture2D(frame,v).rgb;
@@ -201,7 +244,7 @@ export function createFilm(renderer, sky, contacts) {
       // protect the subject at screen centre, and never sample the DOM HUD.
       float depth=texture2D(depthMap,v).r;
       float range=length(point-eye);
-      if(aerial<.1)c=bokeh(c);
+      if(aerial<.1&&!portrait)c=bokeh(c);
       if(aerial<.1&&motion>0.&&depth<.99998){
         vec4 old=previousVP*vec4(point,1.);
         vec2 delta=(v-.5-.5*old.xy/max(old.w,.001))/px;
@@ -215,9 +258,9 @@ export function createFilm(renderer, sky, contacts) {
 
             vec2 offset=velocity*(float(i)*.41-.64);
             vec2 uv=clamp(v+px*offset,px,1.-px);
-            float z=texture2D(depthMap,uv).r;
+            float z=textureLod(depthMap,uv,0.).r;
             float w=1.-smoothstep(.015,.09,abs(z-depth)/max(1.-depth,.00005));
-            acc+=texture2D(frame,uv).rgb*w; weights+=w;
+            acc+=textureLod(frame,uv,0.).rgb*w; weights+=w;
           }
           c=acc/weights;
         }
@@ -226,18 +269,18 @@ export function createFilm(renderer, sky, contacts) {
       if(!enclosed)c=atmosphere(c,point,scatter.a);
       if(enclosed || (aerial<.5 && point.y>level(point.xz)+.015))
         c*=1.-contactShade(point)*vec3(1.,.92,.84);
+      // Never print sharp AO or the receiver's shadow onto defocused discs.
+      if(aerial<.1&&portrait)c=bokeh(c);
       c*=exposure;
       vec3 glow=scatter.rgb;
-      vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.07,1.012,1.034),day);
+      vec3 grade=mix(vec3(1.04,1.10,1.18),vec3(1.02,1.,.996),day);
       c*=grade;
-      float shade=1.-smoothstep(.035,.32,dot(c,vec3(.24,.69,.07)));
-      c+=day*shade*vec3(.009,.019,.064);
       float luma=dot(c,vec3(.24,.69,.07));
-      c=mix(vec3(luma),c,1.+day*(.076+.112*vibrance));
+      c=mix(vec3(luma),c,1.+day*(.024+.060*vibrance));
       c=max(c,vec3(0.));
-      c*=mix(vec3(.93,.99,1.075),vec3(1.034,1.006,.984),smoothstep(.06,.66,luma));
-      c*=mix(vec3(1.),mix(vec3(.93,.994,1.096),vec3(1.046,1.019,.988),smoothstep(.08,.79,luma)),vibrance*day);
-      c=filmic(c+glow*mix(.34,.22,day)*bloomStrength);
+      c*=mix(vec3(.985,.997,1.031),vec3(1.02,1.006,.997),smoothstep(.06,.66,luma));
+      c*=mix(vec3(1.),mix(vec3(.98,.994,1.038),vec3(1.014,1.009,.996),smoothstep(.08,.79,luma)),vibrance*day);
+      c=filmic(c+glow*mix(.34,.22,day)*(1.-.68*day*dusk)*bloomStrength);
       vec2 d=v-.5;
       c*=1.-.125*smoothstep(.08,.55,dot(d,d));
       c=sRGBTransferOETF(vec4(c,1.)).rgb;
@@ -275,12 +318,11 @@ export function createFilm(renderer, sky, contacts) {
     if(cut)lens.previousVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     lens.aoSamples.value = contacts.quality.aoSamples
     lens.projectionScale.value = .5*camera.projectionMatrix.elements[5]
-    if(scene.fog)lens.mistColor.value.copy(scene.fog.color)
     sun.copy(sky.uniforms.solar.value).multiplyScalar(350).add(camera.position).project(camera)
     lens.sunScreen.value.set(0.5 + 0.5 * sun.x, 0.5 + 0.5 * sun.y)
     lens.shaftLight.value =
       !enclosed && sun.z < 1 && sun.z > -1 && sky.uniforms.aerial.value < .5
-        ? day * (1.48 + 1.11 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
+        ? day * (.48 + .35 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
           * sky.uniforms.sunIntensityMult.value * (1 - T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),.94,1.39))
         : 0
     renderer.getDrawingBufferSize(size)
@@ -294,6 +336,12 @@ export function createFilm(renderer, sky, contacts) {
     renderer.render(scene, camera)
     lastRenderStats.calls = renderer.info?.render?.calls ?? 0
     lastRenderStats.triangles = renderer.info?.render?.triangles ?? 0
+    if(lens.portrait.value && lens.defocus.value>0 && lens.aperture.value>0 && lens.aerial.value<.1){
+      rear.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
+      disc.setSize(rear.width,rear.height)
+      pass(prefilter,rear)
+      pass(gather,disc)
+    }
     pass(isolate, a)
     blur.uniforms.delta.value.set(.69 / a.width, 0)
     blur.uniforms.frame.value = a.texture

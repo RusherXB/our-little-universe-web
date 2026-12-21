@@ -36,6 +36,18 @@ function texture(data,n,type){
   map.needsUpdate=true
   return map
 }
+// Ground cover uses the rendered b-d diagonal, not bilinear chart heights.
+// Read the same half-float samples as the terrain vertex shader.
+export function rootSampler(packed,n){
+  const half=(n-1)/2
+  const at=i=>T.DataUtils.fromHalfFloat(packed[i])
+  return (x,z)=>{
+    const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,k=(j+half)*n+i+half
+    const b=at(k+n),d=at(k+1)
+    return u+v<=1 ? at(k)*(1-u-v)+u*d+v*b : at(k+n+1)*(u+v-1)+(1-u)*b+(1-v)*d
+  }
+}
+
 export function streamTerrain(land,chart){
   const half=chart.half,n=2*half+1
   const packed=new Uint16Array(n*n).fill(T.DataUtils.toHalfFloat(-24))
@@ -53,6 +65,7 @@ export function streamTerrain(land,chart){
       if(h>0)roads[k]=Math.min(255,Math.round(chart.trail(i,j)**2*24))
     }
   }
+  land.userData.contacts.rootHeight=rootSampler(packed,n)
   const bed=texture(packed,n,T.HalfFloatType),routes=texture(roads,n,T.UnsignedByteType)
   const mat=surface({},'relief')
   mat.userData.bed=bed
@@ -98,7 +111,8 @@ export function streamTerrain(land,chart){
     for(const {x,z,box} of tiles){
       if(camera&&!frustum.intersectsBox(box))continue
       const d=Math.max(Math.abs(x+tile/2-p.x),Math.abs(z+tile/2-p.z))
-      const m=levels[d<140?0:d<380?1:2]
+      // Keep every live ground-cover root on the same 1 m triangles used by height().
+      const m=levels[d<104+tile/2+9?0:d<380?1:2]
       m.setMatrixAt(m.count++,matrix.makeTranslation(x,0,z))
     }
     for(const m of levels)m.instanceMatrix.needsUpdate=true

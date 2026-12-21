@@ -32,6 +32,12 @@ export function painterlyAtlas(){
         l=(.45+.45*bevel+.18*stone+.07*swirl-.21*sun)*(.95+.1*speck)
         r=1-.62*moss;g=.94-.22*moss;blue=.83-.59*moss
         ao=.67+.33*bevel;rough=.89-.19*bevel
+        if(!wall){
+          h=.34+.22*bevel+.035*stone
+          l=(.71+.20*bevel+.105*stone+.05*swirl)*(.97+.06*speck)
+          r=1-.26*moss;g=.978-.12*moss;blue=.92-.28*moss
+          ao=.89+.11*bevel
+        }
       }else if(layer===1){
         const brush=sin(56*a-19*b+3*swirl+2*cos(13*b))
         const clover=clamp((sin(17*a+swirl)*cos(14*b)+.22*sin(38*a+22*b)-.74)*6)
@@ -82,12 +88,13 @@ export function painterlyAtlas(){
   return maps={paintMap:{value:texture(color)},finishMap:{value:texture(relief)}}
 }
 
-export function paint(shader,coord){
+export function paint(shader,coord,blend=''){
   Object.assign(shader.uniforms,painterlyAtlas())
   shader.fragmentShader='uniform highp sampler2DArray paintMap,finishMap;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
     ${coord}
     vec4 pigment=texture(paintMap,atlasCoord);
     vec3 enamel=texture(finishMap,atlasCoord).rgb;
+    ${blend}
     diffuseColor.rgb*=mix(vec3(1.),1.145*pigment.rgb*pigment.a,paintAmount);
     roughnessFactor=mix(roughnessFactor,enamel.z,.58*paintAmount);
     vec3 dp=dFdx(-vViewPosition),dq=dFdy(-vViewPosition);
@@ -105,6 +112,6 @@ export function softSun(shader){
       float incidence=dot(normal,directionalLights[0].direction);
       float wrap=smoothstep(-.16,.34,incidence);
       reflectedLight.directDiffuse*=mix(.83,1.107,wrap);
-      reflectedLight.indirectDiffuse*=mix(vec3(.73,.83,1.18),vec3(1.),wrap);
+      reflectedLight.indirectDiffuse*=mix(vec3(.96,.984,1.05),vec3(1.),wrap);
     #endif`)
 }

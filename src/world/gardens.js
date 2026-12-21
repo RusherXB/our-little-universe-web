@@ -72,8 +72,8 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     normals.push(0,1,0)
     colors.push(c.r,c.g,c.b)
   }
-  const base=new T.Color(palette.grassBase ?? 0x528041), tip=new T.Color(palette.grassTip ?? 0xcade60)
-  const cream=new T.Color(0xfffbee), amber=new T.Color(0xffb722)
+  const base=new T.Color(palette.grassBase ?? 0x528041), tip=new T.Color(palette.grassTip ?? 0xbdd769)
+  const cream=new T.Color(0xfffbee), amber=new T.Color(0xecaf42)
   for (let j=0;j<(bloom?1:5);j++){
     const a=j*2.4, x=cos(a), z=sin(a),r=bloom?0:.045*j, w=bloom?.018:.039
     const k=positions.length/3
@@ -106,13 +106,15 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     geometry.setAttribute(key,new T.Float32BufferAttribute(arr,3))
   geometry.setIndex(indices)
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const center=mat.userData.center=new T.Vector2()
   mat.onBeforeCompile=s=>{
+    s.uniforms.coverFocus={value:center}
     s.uniforms.walkers=scene.userData.contacts.dry.uniform
     s.uniforms.seconds=sky.uniforms.seconds
     s.uniforms.solar=sky.uniforms.solar
     s.uniforms.sunGain=sky.uniforms.sunIntensityMult
     s.uniforms.day=sky.uniforms.day
-    s.vertexShader = bendGLSL+'varying vec2 leafLight; uniform float seconds; uniform vec3 solar;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader = bendGLSL+'uniform vec2 coverFocus; varying vec2 leafLight; uniform float seconds; uniform vec3 solar;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
@@ -121,10 +123,17 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));
     float edge=pow(max(dot(normalize(anchor-cameraPosition),solar),0.),4.);
     leafLight=vec2(flex,edge*(1.14+.12*sin(phase*2.1)));
-    transformed.xz+=vec2(.83,.25)*flex*flex*1.65;`)
+    transformed.xz+=vec2(.83,.25)*flex*flex*1.65;
+    // Collapse each plant around its root. Stable phase in parcel-local space,
+    // independent of light, wind and camera orientation.
+    vec2 site=instanceMatrix[3].xz;
+    float seed=fract(dot(fract(site*vec2(.1031,.11369)),vec2(31.7,57.3)));
+    float end=mix(60.,104.,seed);
+    transformed*=1.-smoothstep(end-24.,end,distance(site,coverFocus));`)
     s.fragmentShader='varying vec2 leafLight; uniform float sunGain,day;\n'+s.fragmentShader
       .replace('#include <opaque_fragment>',`
-        outgoingLight*=.77+.23*smoothstep(0.,.18,leafLight.x);
+        outgoingLight*=.84+.16*smoothstep(0.,.18,leafLight.x);
+        outgoingLight+=day*diffuseColor.rgb*vec3(.045,.073,.058)*smoothstep(0.,.21,leafLight.x);
         outgoingLight+=vec3(1.,.83,.39)*diffuseColor.rgb*sunGain*day*leafLight.x*leafLight.y*1.7;
         #include <opaque_fragment>`)
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
@@ -133,9 +142,10 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
   mesh.name=bloom?'groundcover daisies':'groundcover fescue'
   mesh.receiveShadow=true
   const p=new T.Object3D()
+  const sample=scene.userData.contacts.rootHeight
   for (let i=0;i<points.length;i++) {
     const [x,y,z,r,c]=points[i]
-    p.position.set(x,y,z)
+    p.position.set(x,sample?sample(x+scene.position.x,z+scene.position.z):y,z)
     p.rotation.y=i*2.4
     p.scale.setScalar(r)
     p.updateMatrix()
@@ -155,8 +165,14 @@ export function groundCover(scene,sky,points,bloom,palette){
     if(!parcels.has(k))parcels.set(k,{x:x*32+16,z:z*32+16,items:[]})
     parcels.get(k).items.push(p)
   }
-  const sorted=[]
+  const sorted=[],random=seeded(931)
   for(const parcel of parcels.values()){
+    // Tier subsampling must include all the planting passes, including borders.
+    for(let i=parcel.items.length-1;i>0;i--){
+      const j=floor(random()*(i+1)),item=parcel.items[i]
+      parcel.items[i]=parcel.items[j]
+      parcel.items[j]=item
+    }
     parcel.start=sorted.length
     parcel.count=parcel.items.length
     for(const p of parcel.items)sorted.push(p)
@@ -169,14 +185,17 @@ export function groundCover(scene,sky,points,bloom,palette){
   let x=Infinity,z=Infinity,last=-1
   return focus=>{
     if(!focus)return
+    mesh.material.userData.center.set(focus.x,focus.z)
     const density=bloom?1:scene.userData.contacts.quality.density
     if(last===density&&(focus.x-x)**2+(focus.z-z)**2<81)return
     x=focus.x;z=focus.z;last=density
     let n=0
     for(const p of parcels.values()){
       const d=(p.x-x)**2+(p.z-z)**2
-      if(d>128**2)continue
-      const count=floor(p.count*density*(d<65**2?1:d<91**2?.52:.19))
+      // No parcel can be dropped until its nearest corner is fully faded,
+      // including the entire 9 m interval between compactions.
+      if(d>(104+16*Math.SQRT2+9)**2)continue
+      const count=floor(p.count*density)
       for(const {attr,all} of buffers){
         const k=attr.itemSize
         attr.array.set(all.subarray(p.start*k,(p.start+count)*k),n*k)
@@ -192,7 +211,7 @@ export function groundCover(scene,sky,points,bloom,palette){
   }
 }
 
-const colors=[0xff2345,0xffb306,0x4543ff,0xfffcf4,0xc275ff].map(v=>new T.Color(v))
+const colors=[0xe45459,0xeeb958,0x7375dd,0xfff6e5,0xc692e9].map(v=>new T.Color(v))
 
 // Scatter around the actual accepted seeds so pads and lanes stay clear.
 // Keep the original RNG untouched and report counts before distance LOD.
@@ -269,6 +288,30 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
     }
   }
   thicken(scene,grass,flowers,height,trail,pads)
+  // A short understory fills gaps between taller clumps and thins into the outer fields.
+  // Keep furniture, the picnic blanket, paved courtyards and travel lanes clear.
+  const under=seeded(seed+618),ox=scene.position.x,oz=scene.position.z
+  const courts=hubs.filter(h=>h[2]!==3).map(([x,z])=>[x-ox,z-oz])
+  const extent=radius+24
+  const samples=Math.min(90000,extent*extent*5)
+  for(let i=0;i<samples;i++){
+    const x=(2*under()-1)*extent,z=(2*under()-1)*extent
+    const edge=Math.max(abs(x),abs(z))-radius
+    if(under()<smoothstep(edge,0,24)||!clear(pads,x,z,.15)||trail(x,z)<2.8)continue
+    if(courts.some(([a,b])=>(x-a)**2+(z-b)**2<4.35**2))continue
+    const bx=x+ox+26,bz=z+oz+13.6
+    if(abs(.853*bx+.523*bz)<1.12&&abs(-.523*bx+.853*bz)<.98)continue
+    const y=height(x,z)
+    if(y<.78||Math.hypot(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5))>.48)continue
+    grass.push([x,y,z,(.38+.45*under())*(1-smoothstep(edge,0,24))])
+  }
+  // Feather the mowing line without placing stems on buildable foundations.
+  for(const p of pads)if(p.border){
+    for(const a of grass){
+      const d=distanceToPad(p,a[0],a[2])
+      if(d<2.3)a[3]*=.25+.75*smoothstep(d,.12,1.65+.55*sin(a[0]+a[2]))
+    }
+  }
   const stems=groundCover(scene,sky,grass,false,palette)
   const petals=groundCover(scene,sky,flowers,true,palette)
   return focus=>{stems(focus);petals(focus)}

@@ -160,14 +160,6 @@ function makeSky(uniforms) {
           cloud*=mix(smoothstep(.032,.155,dm),1.,day);
           clouds+=1.24*day*lining*mix(vec3(.88,.94,1.),vec3(1.,.62,.27),dusk);
           col = mix(col,clouds,cloud*.96);
-          float az=atan(d.z,d.x);
-          for(int i=0;i<3;i++){
-            float k=float(i);
-            float peak=.092-.022*k+.028*sin(az*9.+k)+.029*sin(az*5.+k*4.)+.024*abs(fract(az*6.3662+k*.36)-.5)*2.
-                       +.015*abs(fract(az*18.1436+k*.58)-.5)*2.;
-            vec3 ridge=mix(vec3(.42,.64,.9),vec3(.22,.42,.71),.42*k);
-            col=mix(col,ridge,day*(1.-dusk*.76)*.48*(1.-smoothstep(peak-.002,peak,h))*smoothstep(-.03,.055,d.y));
-          }
           vec3 marine=col; if(biome==2.) col*=mix(vec3(1.),vec3(1.07,.97,.91),day);
           if(biome==3.) col*=vec3(.86,1.06,1.04);
           if(biome==4.) col*=vec3(.89,1.,1.12);
@@ -186,8 +178,8 @@ function makeSky(uniforms) {
           col=mix(marine,col,influence); float wisp = texture2D(weather,uv*vec2(.89,5.31)+.436-drift*.8).r;
           col += mix(vec3(.92,.96,1.),vec3(1.,.73,.52),dusk)*.13*day*smoothstep(.15,.43,h)*smoothstep(.54,.73,wisp);
           // Aerosol halo and hot core are kept separate for a crisp disc.
-          col += vec3(.281,.092,.003)*glow*dusk*day;
-          col += vec3(1.,.235,.036)*exp(-ds*9.)*day;
+          col += vec3(.103,.041,.005)*glow*dusk*day;
+          col += vec3(1.,.235,.036)*exp(-ds*19.)*day;
           col += vec3(1.,.127,.132)*exp(-max(0.,ds-.035)*50.)*day;
           col += vec3(.25,.41,.68)*(exp(-dm*6.)+.18*exp(-abs(dm-.046)*30.))*(1.-day);
           col = mix(col,vec3(1.56,1.41,1.17),1.-smoothstep(.036,.038,ds));
@@ -334,12 +326,12 @@ export function createSky(scene, renderer, camera, height, ponds) {
     shadow.normalBias=.011+.44*texel
   }
   fitShadow(contacts.quality)
-  scene.fog = new THREE.FogExp2(0xffd1a9, 0.00118)
+  scene.fog = new THREE.Fog(0xbfe8ff, 220, 1300)
   scene.add(sky, hills, hemi, sun, sun.target)
-  const sunColor = color(0xffb967),
+  const sunColor = color(0xffcd86),
     skyColor = color(0xbacff6)
-  const fogColor = color(0xffcd9b),
-    groundColor = color(0xd09988)
+  const fogColor = color(0xffe2c9),
+    groundColor = color(0xdcb795)
   const axisU=new THREE.Vector3(),axisV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
   const midnight=color(0x85b2eb),bounce=color(0x625586),nightFog=color(0x1c2f59)
   const warmSunTint=color(0xffaa55),coolSunTint=color(0x9fd4ff)
@@ -351,7 +343,10 @@ export function createSky(scene, renderer, camera, height, ponds) {
     uniforms.aerial.value = aerial
     hills.visible = ponds?.length!==0 && aerial < .48
     azureClarity+=(Number(uniforms.biome.value===3)-azureClarity)*.025
-    scene.fog.density = lerp(ponds?.length===0?0.00054:0.00134, 0.00014, aerial) * uniforms.fogDensityMult.value * (1-.115*azureClarity)
+    // Density scales the distant transition without moving haze into the village.
+    scene.fog.near = lerp(220, 1600, aerial)
+    scene.fog.far = scene.fog.near + lerp(1080 + 100 * azureClarity, 4400, aerial)
+      / Math.max(.001, uniforms.fogDensityMult.value)
     const x = Math.cos(phase * TAU),
       y = Math.sin(phase * TAU)
     const solar = uniforms.solar.value
@@ -392,16 +387,16 @@ export function createSky(scene, renderer, camera, height, ponds) {
     else if (warmth < 0) sun.color.lerp(coolSunTint, Math.min(1, -warmth) * 0.55)
     sun.intensity *= uniforms.sunIntensityMult.value
     hemi.color
-      .set(0xabcaff)
+      .set(0xb4d5ff)
       .lerp(skyColor, dusk)
       .lerp(midnight, 1 - day)
     hemi.groundColor
-      .set(0x8995ca)
+      .set(0xc9bf99)
       .lerp(groundColor, dusk)
       .lerp(bounce, 1 - day)
-    hemi.intensity = lerp(0.81, 1.71, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
+    hemi.intensity = lerp(0.81, 2.42, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
     scene.fog.color
-      .set(0xd9efff)
+      .set(0xbfe8ff)
       .lerp(fogColor, dusk)
       .lerp(nightFog, 1 - day)
     if (uniforms.skyTintMix.value > 0) {

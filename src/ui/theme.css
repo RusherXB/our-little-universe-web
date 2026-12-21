@@ -158,7 +158,7 @@ body{margin:0;overflow:hidden;background:var(--bg-void);color:var(--cream);font:
 /* Field HUD */
 #ui .crest{position:absolute;top:18px;left:22px;display:flex;align-items:center;gap:12px;padding:8px 20px 12px 10px;border-radius:42px 28px 28px 42px}
 #ui .avatar{margin:-2px 0 4px 0;padding:2px;border-radius:50%;border:3px solid var(--gold);position:relative;box-shadow:0 3px #ab7335,0 5px 12px #081d28aa}
-#ui .avatar svg{width:59px;display:block;border-radius:50%}
+#ui .avatar img{width:59px;display:block;border-radius:50%}
 .avatar b{position:absolute;bottom:-9px;left:50%;translate:-50%;padding:1px 9px;border-radius:999px;background:linear-gradient(#ffe7a5,var(--gold));border:1px solid #fff0be88;color:#53321b;box-shadow:0 2px #b77c33;white-space:nowrap;font-size:11px;line-height:15px}
 .meter{position:relative;height:17px;width:161px;overflow:hidden;border-radius:999px;background:#091f2b;margin-top:4px;box-shadow:0 1px #ffe8ba2e,inset 0 2px 3px #021923}
 .meter i{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--fill));background:var(--cream);transition:transform .45s .2s}

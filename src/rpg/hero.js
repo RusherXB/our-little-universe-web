@@ -41,8 +41,8 @@ export function heroFactory(asset){
           softSun(s)
           s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
             float edge=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
-            outgoingLight+=diffuseColor.rgb*vec3(.68,.53,.42)*(.82+.18*normal.y)
-                         +edge*vec3(.068,.074,.106);
+            outgoingLight+=diffuseColor.rgb*vec3(.86,.73,.61)*(.82+.18*normal.y)
+                         +edge*vec3(.13,.111,.087);
             #include <opaque_fragment>`)
         }
       }
