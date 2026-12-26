@@ -1,3 +1,4 @@
+import {penAt,free} from './steering.js'
 import {distance,horizon} from '../distance.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -141,8 +142,26 @@ export function createLiving(land,scope,chart,obstacles,trees,lamps,sky){
   }
   const pastures=chart.landmarks.filter(p=>p.build==='windmill')
   for(const [i,id] of ['sheep','goat'].entries()){
-    const flock=pastures.flatMap(p=>Array.from({length:4},(_,j)=>({x:p.x+9+4*i,z:p.z+4*j-7,scale:.84+.06*j})))
+    const flock=pastures.flatMap(p=>Array.from({length:4},(_,j)=>({x:p.x+10+2.6*i,z:p.z+3.5*j-6.5,pen:penAt(p.x,p.z),scale:.84+.06*j})))
     actors.push(creatures(land,id,flock,chart.height,null,obstacles))
+  }
+  // Keep the stock outside the rail and the approach to the mill clear.
+  const yard=[]
+  for(const [id,count,radius,dx,dz] of [['cow',2,1.15,21,-1],['chicken',5,.37,5,8]]){
+    const stock=[]
+    for(const p of pastures)for(let n=0;n<count;n++){
+      for(let j=0;j<120;j++){
+        const a=j*2.4,d=.48*Math.sqrt(j),x=p.x+dx+d*cos(a),z=p.z+dz+d*sin(a)
+        const y=chart.height(x,z)
+        if(y<.4||chart.trail(x,z)<1.8+radius||Math.abs(y-chart.height(x+1,z))>.2)continue
+        if(!free(obstacles,x,z,radius+.13)||!free(yard,x,z,radius+.15))continue
+        if(((x-p.x-11)/7.45)**2+((z-p.z+1)/10.8)**2<1)continue
+        stock.push({x,z,y,radius,scale:.9+.066*(n%3),yaw:a})
+        yard.push({x,z,r:radius})
+        break
+      }
+    }
+    actors.push(creatures(land,id,stock,chart.height,null,obstacles))
   }
   let lastX=Infinity,lastZ=Infinity,lastRange=0,lastDetail=0
   function update(t,dt,day,p){

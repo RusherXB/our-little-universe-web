@@ -259,7 +259,7 @@ export function weather(group,sky,chart){
   if(id===1){
     updates.push(createSheep(group,height,[],range.filter(r=>r.x< -60)))
     for(const f of falls){
-      const hits=cascade(group,{...f,width:5.8},height,sky.uniforms)
+      const hits=cascade(group,f,group.userData.ground??height,sky.uniforms)
       splashRings(group,hits,sky.uniforms)
       spray(group,hits,sky.uniforms)
     }

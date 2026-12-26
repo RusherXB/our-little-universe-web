@@ -53,7 +53,11 @@ export function prospects(land,chart,obstacles){
       motions.push((t,p)=>grain(t,p))
       const wheel=windmill(group,chart.height,obstacles,x,z,windows,-.46)
       motions.push(t=>wheel.rotation.z=t*.47+.09*Math.sin(t))
-      for(let j=0;j<4;j++)place('hay_bale',6+j*.78,-5+1.4*Math.sin(j),1,.43*j)
+      for(let j=0;j<3;j++){
+        const dx=8,dz=-3.5+2.55*j
+        place('hay_bale',dx,dz,1,.43*j)
+        obstacles.push({x:x+dx,z:z+dz,r:1.05,top:y+1.25,hay:true})
+      }
     }else if(build==='lighthouse'){
       const mount=new T.Group(),light=createBeacon(mount,tex)
       group.add(mount)

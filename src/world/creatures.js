@@ -1,3 +1,4 @@
+import {steerActor,jobs,alignSlope} from './steering.js'
 import {nearby} from './proximity.js'
 import * as T from 'three'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -30,7 +31,7 @@ export function loadLiving(id,group){
   while(owner&&!scopes.has(owner))owner=owner.parent
   const scope=scopes.get(owner)
   const key='living:'+id
-  const base=livingById.has(id)?'pass3/'+livingById.get(id).worker:'pass5'
+  const base=(jobs.includes(id)||id==='cow'||id==='chicken')?'pass6':livingById.has(id)?'pass3/'+livingById.get(id).worker:'pass5'
   const promise=assetCache.acquire(key,()=>loader.loadAsync('./models/'+base+'/'+id+'.glb'))
   const ready=promise.then(asset=>{
     if(!scope)return asset
@@ -57,8 +58,8 @@ export function cadence(x,z,seed=0){
 
 // Only nearby routes allocate a skeleton. The distance hysteresis prevents
 // repeated activation as the camera crosses the edge of a habitat.
-const stride={villager:1.33,sheep:.72,goat:.72,arctic_hare:.48,woodland_deer:.95,meadow_fox:.69,snow_fox_winter:.69}
-const habits={villager:['Tend','Idle','Tend'],sheep:['Graze_LowerHead','Chew','LookAround','Idle_Breathe','Rest_LieDown'],goat:['LookAround','Graze_LowerHead','Chew','Rest_LieDown'],
+const stride={cow:1.1,chicken:.36,villager:1.33,sheep:.72,goat:.72,arctic_hare:.48,woodland_deer:.95,meadow_fox:.69,snow_fox_winter:.69}
+const habits={cow:['Graze','Graze','LookAround'],chicken:['Peck','Peck','Idle'],villager:['Tend','Idle','Tend'],sheep:['Graze_LowerHead','Chew','LookAround','Idle_Breathe','Rest_LieDown'],goat:['LookAround','Graze_LowerHead','Chew','Rest_LieDown'],
   arctic_hare:['Nibble','EarPerch','Idle_Twitch'],woodland_deer:['Graze','HeadTurn','Idle_Alert'],meadow_fox:['Sniff_Ground','LookAtPlayer','Idle_Sit','Sleep_Curl'],snow_fox_winter:['Sniff_Ground','LookAtPlayer','Idle_Sit','Sleep_Curl']}
 export function cycleSpeed(id,scale,duration,rate){
   return (stride[id]??.5)*scale*rate/duration
@@ -70,11 +71,12 @@ export function creatures(group,id,routes,height,fishPose,obstacles=[]){
   while(owner&&!scopes.has(owner))owner=owner.parent
   const scope=scopes.get(owner)
   loadLiving(id,group).then(g=>{asset=g})
-  const resident=id==='villager',choices=habits[id]??['Idle']
+  const resident=jobs.includes(id)||id==='villager',choices=resident?['Tend','Talk','Idle','Tend']:habits[id]??['Idle']
   const flock=routes.map((r,i)=>({...r,source:r,clock:cadence(r.x,r.z,r.phase??i),yaw:r.yaw??0,
     x0:r.x,z0:r.z,move:0,wait:0,goal:0,last:-1,model:null}))
   function activate(a){
     const model=a.model=clone(asset.scene)
+    a.direction=a.yaw
     group.add(model)
     model.traverse(m=>{
       if(!m.isSkinnedMesh)return
@@ -123,7 +125,7 @@ export function creatures(group,id,routes,height,fishPose,obstacles=[]){
       const dt=a.last<0?0:min(.08,max(0,t-a.last))
       a.last=t
       const u=t*a.clock.rate+6.28*a.clock.phase
-      let moving=1,action=a.Move,rate=a.clock.rate
+      let action=a.Move,rate=a.clock.rate
       let hx=0,hz=0
       if(fishPose)fishPose(a,t,m)
       else if(a.medium==='swim'||a.medium==='air'){
@@ -136,7 +138,9 @@ export function creatures(group,id,routes,height,fishPose,obstacles=[]){
         m.rotation.set(.075*cos(u),atan2(-sin(u),.6*cos(u)),.11*sin(u),'YXZ')
       }else{
         const shy=!resident&&d2<2.8**2,home=Math.hypot(a.x-a.x0,a.z-a.z0)
-        const outside=home>(resident?4.2:a.space?1.8:2.5)
+        if(home>(resident?6:a.space?1.8:2.5))a.homeward=true
+        if(home<.6)a.homeward=false
+        const outside=a.homeward
         if(t>=a.wait){
           a.goal=sin(u*2.37)>-.14?1:0
           a.wait=t+2.6+1.22*cos(u*1.73)
@@ -144,31 +148,36 @@ export function creatures(group,id,routes,height,fishPose,obstacles=[]){
           a.habit=choices[Math.floor(a.clock.phase*10+a.wait)%choices.length]
         }
         const talk=resident&&d2<13
+        const route=resident&&a.source.stop
+        const distance=route?Math.hypot(route.x-a.x,route.z-a.z):Infinity
         let target=talk?atan2(-dx,-dz):outside?atan2(a.x0-a.x,a.z0-a.z):shy?atan2(dx,dz):
           !a.goal&&d2<30?atan2(-dx,-dz):a.direction??a.yaw
-        const aheadX=a.x+.63*sin(a.yaw),aheadZ=a.z+.63*cos(a.yaw)
-        let blocked=false
-        for(const o of nearby(obstacles,a.x,a.z)){
-          if((aheadX-o.x)**2+(aheadZ-o.z)**2<(o.r+.36)**2){blocked=true;break}
+        if(route&&!talk){
+          a.goal=distance>route.radius
+          a.habit=route.clip
+          if(distance>.1)target=atan2(route.x-a.x,route.z-a.z)
         }
-        for(const other of flock)if(other!==a&&(aheadX-other.x)**2+(aheadZ-other.z)**2<.6){blocked=true;break}
-        if(blocked&&!talk)target=a.yaw+1.48
-        const error=atan2(sin(target-a.yaw),cos(target-a.yaw))
-        a.yaw+=error*(1-Math.exp(-dt*(shy?5:3.2)))
-        moving=!blocked&&!talk&&(outside||shy||a.goal)?max(0,cos(error)):0
-        a.move=T.MathUtils.damp(a.move,moving,13,dt)
-        const play=a.goal&&a.wait%5>3.6&&(a.Prance_Trot||a.Pounce_Play)
-        const walk=shy?(a.Flee_Bound||a.Trot_Hop||a.Trot||a.Hop||a.Move):(play||a.Walk||a.Hop||a.Trot||a.Move)
-        action=a.move>.14?walk:talk?a.Wave:(a[a.habit]||a.Idle)
-        if(action===walk)rate*=max(.22,a.move)*(shy?1.24:1)
-        const step=action===walk?dt*cycleSpeed(id,scale,walk.getClip().duration,rate):0
-        const x=a.x+step*sin(a.yaw),z=a.z+step*cos(a.yaw)
-        hx=height(x+.5,z)-height(x-.5,z);hz=height(x,z+.5)-height(x,z-.5)
-        if(height(x,z)>.06&&Math.hypot(hx,hz)<.48){a.x=x;a.z=z}
-        else {a.direction=a.yaw+Math.PI;action=a.Idle}
+        const colliders=nearby(obstacles,a.x,a.z)
+        const walk=shy?(a.Flee_Bound||a.Trot_Hop||a.Trot||a.Hop||a.Move):(a.Walk||a.Hop||a.Trot||a.Move)
+        const strideLength=(resident?stride.villager:stride[id]??.65)*scale
+        const duration=walk.getClip().duration
+        let desired=!talk&&((outside&&!route)||shy||a.goal)?strideLength*rate/duration*(shy?1.24:1):0
+        for(const other of flock)if(other!==a&&(a.x+.62*sin(a.yaw)-other.x)**2+(a.z+.62*cos(a.yaw)-other.z)**2<.61){
+          desired=0;target=a.yaw+1.5;break
+        }
+        const px=a.x,pz=a.z
+        let actual=steerActor(a,t,dt,target,colliders,a.radius??(resident?.34:Math.max(.44,scale*.72)),desired,route?distance:outside?home:2)
+        hx=height(a.x+.5,a.z)-height(a.x-.5,a.z)
+        hz=height(a.x,a.z+.5)-height(a.x,a.z-.5)
+        if(height(a.x,a.z)<=.06||Math.hypot(hx,hz)>.48){
+          a.x=px;a.z=pz;a.move=actual=0;a.homeward=true;a.direction=a.yaw+Math.PI
+        }
+        action=a.walking&&actual>.012?walk:talk?(a.Wave||a.Idle):(a[a.habit]||a.Idle)
+        if(action!==a.active&&a.active&&t<a.switchAt)action=a.active
+        if(action===walk)rate=actual*duration/strideLength
         if(resident){a.source.x=a.x;a.source.z=a.z;a.source.y=height(a.x,a.z)}
         m.position.set(a.x,height(a.x,a.z),a.z)
-        m.rotation.set(-Math.atan(hz),a.yaw,Math.atan(hx),'ZXY')
+        alignSlope(m,a.yaw,hx,hz)
         group.userData.contacts?.shade?.(a.x,m.position.y,a.z,scale*.33)
       }
       if(!fishPose)m.scale.setScalar(scale)
@@ -177,6 +186,7 @@ export function creatures(group,id,routes,height,fishPose,obstacles=[]){
         action.setEffectiveWeight(1).play()
         if(a.active)action.crossFadeFrom(a.active,.23,false)
         a.active=action
+        a.switchAt=t+.92
       }
       action.setEffectiveTimeScale(rate)
       a.mixer.update(dt)

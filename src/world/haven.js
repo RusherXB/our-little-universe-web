@@ -1,3 +1,4 @@
+import {havenSpring} from './springs.js'
 import {creatures} from './creatures.js'
 import {cascade,spray,splashRings} from '../waterscape.js'
 import {havenRoad} from './routes.js'
@@ -204,10 +205,10 @@ function residents(scene,obstacles,havenHeight){
       dummy.rotation.set(.062*sin(t*3+i),Math.atan2(-4.1*sin(a),3.0*cos(a)),0)
       dummy.scale.setScalar(i%3?.75:1.3)
       dummy.updateMatrix()
-      ducks.setMatrixAt(i,dummy.matrix)
+      ducks.pose(i,dummy.matrix,t)
       scene.userData.contacts.wet.add(x,0,z,.39)
     }
-    finishBatch(ducks,6)
+    ducks.flush()
     hares(t,focus)
   }
 }
@@ -216,14 +217,14 @@ export function createHaven(scene,sky,obstacles,state){
   const height=scene.userData.ground??havenHeight,trail=scene.userData.trail??havenTrail
   const layout={height,trail,radius:102,pads:HAVEN_PADS}
   if(!scene.userData.ground)shore(scene,height,176,trail,{},384)
-  const falls=cascade(scene,{x:-81,z:brookZ(-81),endX:-70,endZ:brookZ(-70),width:3.4,top:5.1,bottom:0},height,sky.uniforms)
+  const falls=cascade(scene,havenSpring,height,sky.uniforms)
   spray(scene,falls,sky.uniforms)
   splashRings(scene,falls,sky.uniforms)
   const hearth=welcome(scene,obstacles,height)
   const garden=meadow(scene,sky,{...layout,count:74000})
   const forest=woodland(scene,sky,obstacles,state,{
     ...layout,heroes,density:.58,
-    exclude:(x,z)=>(x< -66&&x> -85&&abs(z-brookZ(x))<6)||(abs(x)<15&&z<15&&z>-14)||sheep.some(([a,b])=>(x-a)**2+(z-b)**2<5)||
+    exclude:(x,z)=>(abs(x+69)<8&&z<1&&z> -44)||(x< -66&&x> -85&&abs(z-brookZ(x))<6)||(abs(x)<15&&z<15&&z>-14)||sheep.some(([a,b])=>(x-a)**2+(z-b)**2<5)||
       hypot(x-OVERLOOK.x,z-OVERLOOK.z)<11.5
   })
   const animals=residents(scene,obstacles,height)

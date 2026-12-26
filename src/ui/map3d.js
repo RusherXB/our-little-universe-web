@@ -63,7 +63,8 @@ export function openAtlas(root,camera,scene,chart,player,travel,mark,current){
   for(const [kind,color] of Object.entries(colors)){
     if(dungeon&&kind!=='Dungeons')continue
     const b=document.createElement('button')
-    b.innerHTML='<i style="background:#'+color.toString(16)+'"></i>'+kind
+    const outlines={Towns:'M2 11L12 3L22 11V21H3ZM10 21V13H15V21',Dungeons:'M3 21V12A9 9 0 0 1 21 12V21ZM9 21V12A3 3 0 0 1 15 12V21',Piers:'M2 12H22L18 19H6ZM12 12V2L20 9H12',Shrines:'M2 5H22M4 10H20M7 6V21M17 6V21',Farms:'M12 22V10Q4 11 3 4Q11 3 12 10Q15 3 22 4Q21 12 12 13',Waypoints:'M12 22Q-5 3 12 2Q29 3 12 22ZM10 9H14'}
+    b.innerHTML=`<svg viewBox="0 0 24 24" width="22" height="22"><path d="${outlines[kind]}" fill="#${color.toString(16)}" stroke="#5e432c" stroke-width="1.7" stroke-linejoin="round"/></svg>${kind}`
     b.setAttribute('aria-pressed','true')
     b.onclick=()=>{
       if(disabled.has(kind))disabled.delete(kind);else disabled.add(kind)

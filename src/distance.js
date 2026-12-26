@@ -1,7 +1,7 @@
 // Metres in world space. Keep the same controls across game and Studio.
 export const bounds={
   range:['Render Distance',180,2400,10,1200],
-  unlimited:['Unlimited · Tanpa Batas'],
+  unlimited:['Unlimited'],
   flora:['Grass & flora',40,160,4,104],
   shadows:['Shadow distance',28,112,2,52],
   detail:['Detail / LOD bias',.6,1.6,.05,1],
@@ -28,8 +28,9 @@ export function distanceControls(){
       if(k==='unlimited')input.checked=distance[k]
       else{
         input.value=distance[k]
+        input.style.setProperty('--progress',100*(input.value-input.min)/(input.max-input.min)+'%')
         input.disabled=k==='range'&&distance.unlimited
-        input.nextElementSibling.value=input.disabled?'∞':input.value+(k==='detail'?'×':k==='clarity'?'':' m')
+        input.nextElementSibling.value=input.disabled?'∞ Unlimited':input.value+(k==='detail'?'×':k==='clarity'?'':' m')
       }
     }
   }

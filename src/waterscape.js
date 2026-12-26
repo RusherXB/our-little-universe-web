@@ -30,6 +30,29 @@ export function cascade(scene, f, height, uniforms) {
     length = hypot(dx, dz)
   const at = (t, w, y) => vec(f.x + t * dx + (dz * w) / length, y, f.z + t * dz - (dx * w) / length)
   const rock = new RockBatch()
+  // A submerged inlet connects the top ellipse to the first lip.
+  const headwater=new T.Mesh(new T.CircleGeometry(7.15,64),new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:waterColor+`varying vec2 p;uniform sampler2D weather;
+    void main(){
+      float n=texture2D(weather,p*.67+vec2(.0,seconds*.056)).r;
+      float froth=smoothstep(.32,.48,length(p-.5)+.07*n);
+      vec3 c=mix(vec3(.024,.34,.39),vec3(.52,.88,.81),.28*n+.67*froth);
+      gl_FragColor=vec4(lightWater(c),.92);
+    `+output
+  }))
+  headwater.name='Spring-fed pond'
+  headwater.rotation.x=-PI/2
+  headwater.position.copy(at(-5.45/length,0,f.top-.018))
+  scene.add(headwater)
+  for(let i=0;i<38;i++){
+    const theta=i*2.4,rx=5.6+.72*sin(i*7)
+    const p=at(1+rx*sin(theta)/length,rx*cos(theta),0)
+    const y=height(p.x,p.z)
+    if(y<-.98||y>1.1)continue
+    rock.stone(p.x,y-.26,p.z,.34+.22*cos(i),.38+.26*sin(3*i),.8,true)
+  }
   const positions = [],
     uvs = [],
     triangles = [],
@@ -44,8 +67,8 @@ export function cascade(scene, f, height, uniforms) {
     const head = stage / 3
     for (let i = -3; i <= 3; i++) {
       const p = at(head + 0.046, i * f.width * 0.161, crest)
-      const bed = min(height(p.x, p.z), crest - 3.8)
-      rock.stone(p.x, bed - 0.5, p.z, 2.68 + 0.26 * cos(i * 3), crest - bed + 0.16 - 0.18 * sin(i * 3.51), 1.04, true)
+      const bed = min(height(p.x, p.z), crest - 1.6)
+      rock.stone(p.x, bed - 0.5, p.z, 1.95 + 0.23 * cos(i * 3), crest - bed - .14 - 0.12 * sin(i * 3.51), 1.04, true)
     }
     for (const sign of [-1, 1])
       for (let i = 0; i < 5; i++) {
@@ -82,16 +105,19 @@ export function cascade(scene, f, height, uniforms) {
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
   geometry.setIndex(triangles)
+  geometry.computeVertexNormals()
   const mat = new T.ShaderMaterial({
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
     uniforms,
     vertexShader: /* glsl */ `
+      varying float fresnel;
       varying vec2 stream;
       uniform float seconds;
       void main() {
         stream = uv;
+        fresnel=pow(1.-clamp(abs(dot(normalMatrix*normal,normalize(-(modelViewMatrix*vec4(position,1.)).xyz))),0.,1.),3.);
         vec3 p = position;
         p.y += sin(uv.x*39. + uv.y*12. - seconds*4.)*.049;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
@@ -100,6 +126,7 @@ export function cascade(scene, f, height, uniforms) {
       waterColor +
       /* glsl */ `
       uniform sampler2D weather;
+      varying float fresnel;
       varying vec2 stream;
       void main(){
         float cascade = fract(stream.y);
@@ -116,7 +143,7 @@ export function cascade(scene, f, height, uniforms) {
         float lace=smoothstep(.47,.76,filaments*.66+b.r*.34+flutes*.142);
         float froth=clamp(pool*.87+edge*.78+strand*.33+lace*.61+.55*crest*b.g,0.,1.);
         vec3 water = mix(vec3(.028,.40,.46),vec3(.41,.80,.86),.17+.41*a.r);
-        vec3 col = mix(water,vec3(.91,.99,1.),froth);
+        vec3 col = mix(water+.24*fresnel,vec3(.91,.99,1.),froth);
         float alpha = (1.-smoothstep(.87,1.,edge))*(.68+.28*froth);
         #ifdef VEIL
           alpha*=clamp(lace*(.28+strand)+crest*.34+pool*.46,0.,.8);

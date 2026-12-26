@@ -19,6 +19,7 @@ import {portal} from './world/arenas.js'
 import {createRoom} from './rpg/room.js'
 import {radialTexture} from './beacon.js'
 import * as T from 'three'
+import {alignSlope} from './world/steering.js'
 import {createUI} from './ui/index.js'
 import {createSky} from './sky.js'
 import {createFilm} from './film.js'
@@ -26,6 +27,7 @@ import {createSound} from './sound.js'
 import {qualityFor} from './quality.js'
 import {createMotor,createView} from './motion.js'
 import {createCtrlTap} from './look.js'
+import {havenSpring} from './world/springs.js'
 import {loadMender} from './rpg/hero.js'
 import {createCombat,practice} from './rpg/combat.js'
 import {adventureChart} from './world/charts.js'
@@ -103,17 +105,21 @@ const studioHost=createStudioHost({
 })
 
 let photoMode=false,seat=null,conversation=null,conversationEnd=0
+let swapOrder=0
 studioHost.swapHero=async file=>{
+  const request=++swapOrder
   const make=await loadMender(file)
+  if(request!==swapOrder)return false
   const next=make(),display=make()
   next.apply(state);display.apply(state)
   for(const [old,fresh] of [[hero,next],[preview,display]]){
     old.root.parent?.add(fresh.root)
     old.root.removeFromParent()
-    old.root.traverse(o=>{o.skeleton?.dispose();o.material?.dispose();o.geometry?.dispose()})
+    old.root.traverse(o=>{o.skeleton?.dispose();o.material?.dispose()})
   }
   hero=next;preview=display;makeHero=make
   combat.bind(hero,motor,attributes,room?.battle.enemies??world?.foes)
+  return true
 }
 async function toggleStudio(){
   if(studioLoading)return studioLoading
@@ -232,7 +238,7 @@ function showcase(dt){
 function havenChart(){
   return {id:0,height:havenHeight,spawn:{x:0,z:8},half:ISLAND_HALF[0],zones:[ZONES[0]],edges:[],
     centers:[{x:0,z:8,zone:'haven'}],stones:[{...waystone,zone:'sunlit-1'}],ferries:[{...gate,zone:'sunlit-1'}],portals:[],
-    sites:{BROOKS:[{x:-11,z:-4}],WETLANDS:[{x:-11,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],
+    sites:{CASCADES:[havenSpring],BROOKS:[{x:-11,z:-4}],WETLANDS:[{x:-11,z:-4}],HARBORS:[gate],CRYSTAL:[waystone],CHIMES:[gate],
       CAMPFIRE_SITES:[{x:4,z:1},{x:OVERLOOK.x-5.2,z:OVERLOOK.z-3.2}]},
     pins:[...HOME_PLOTS.map(p=>({...p,icon:'⌂'})),{...waystone,icon:'◆'},{...training,icon:'⚑'}]}
 }
@@ -443,6 +449,21 @@ function buildWorld(){
   }
   const silhouettes=distantTowns(land,chart,trees)
   const skyline=prospects(land,chart,obstacles)
+  // Culling districts used to change NUM_POINT_LIGHTS. That relinked every
+  // lit shader. Keep static emitters under stable transforms instead. Preserve
+  // lamp-local coordinates used by the beacon's flicker/distance controller.
+  const emitters=[]
+  land.traverse(o=>{if(o.isPointLight&&o.parent!==land)emitters.push(o)})
+  land.updateWorldMatrix(true,false)
+  const local=new T.Matrix4().copy(land.matrixWorld).invert()
+  for(const light of emitters){
+    light.parent.updateWorldMatrix(true,false)
+    const mount=new T.Group()
+    mount.matrixAutoUpdate=false
+    mount.matrix.multiplyMatrices(local,light.parent.matrixWorld)
+    land.add(mount)
+    mount.add(light)
+  }
   const villagers=keepers(land,chart,obstacles)
   const living=createLiving(land,scope,chart,obstacles,trees,contacts.lamps,sky)
   indexWorld(obstacles)
@@ -453,7 +474,7 @@ function buildWorld(){
     silhouettes(p)
     skyline(time,p,day)
     wild.update(time,dt,p)
-    villagers.update(time,p)
+    villagers.update(time,p,phase)
     living.update(time,dt,day,p)
     for(const c of parts)c.tick(time,dt,day,p)
   }}
@@ -478,6 +499,7 @@ function buildWorld(){
   film.refreshLights?.()
   studioHost.ensurePlacementGroup()
   studioHost.applyWorldTransforms()
+  scheduleWarmup(world)
 }
 function warning(zone){
   const previous=ZONES.find(z=>!isAccessible(state,z.island,z.id))
@@ -906,6 +928,11 @@ function tickFrame({dt}){
   hero.root.visible=mode!=='create'
   hero.root.position.copy(p)
   hero.root.rotation.set(0,started?-motor.heading:Math.PI+.18,0)
+  if(started&&!aboard&&!room&&!seat&&motor.grounded&&!motor.swimming){
+    const dx=chart.height(p.x+.5,p.z)-chart.height(p.x-.5,p.z)
+    const dz=chart.height(p.x,p.z+.5)-chart.height(p.x,p.z-.5)
+    if(Math.hypot(dx,dz)<.5)alignSlope(hero.root,-motor.heading,dx,dz)
+  }
   if(aboard){
     hero.root.rotation.copy(aboard.mesh.rotation)
     hero.root.position.y=aboard.mesh.position.y+.23
@@ -957,7 +984,7 @@ function tickFrame({dt}){
     film.uniforms.subjectDepth.value=-screenPoint.applyMatrix4(camera.matrixWorldInverse).z
   }
   film.draw(space,camera,day,!!room)
-  if(mode==='gear'||mode==='create')showcase(dt)
+  if(turn?.c.isConnected)showcase(dt)
   if(playing&&!hudHidden){
     prompt=nearest()
     if(prompt){
@@ -985,7 +1012,82 @@ loadMender().then(make=>{
   dress()
   loadIsland()
   studioHost.loadSavedDraft()
-  document.querySelector("#boot")?.remove()
+  // Submit only Haven before revealing the title. No full-scene compile here.
   show('title')
+  tickFrame({dt:0})
+  document.querySelector('#boot')?.remove()
   runtime.start(tickFrame)
 })
+
+function scheduleWarmup(owner){
+  const queue=[5,1,2,3,4]
+  const idle=window.requestIdleCallback?.bind(window)??(fn=>setTimeout(fn,80))
+  const focus=new T.Vector3(),eye=camera.clone()
+  // Limit each idle callback to a small list of material variants.
+  let batches
+  async function next(){
+    if(owner!==world||!queue.length)return
+    const id=queue[0]
+    if(!batches){
+      batches=[]
+      const materials=new Set(),list=[]
+      scene.traverse(o=>{
+        if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite)||materials.has(o.material))return
+        materials.add(o.material)
+        list.push(o)
+      })
+      while(list.length){
+        // A shallow compile list keeps the live hierarchy in place.
+        const batch=new T.Group()
+        batch.children=list.splice(-192)
+        batches.push(batch)
+      }
+    }
+    if(batches.length){
+      const start=performance.now()
+      // Match the film pass. Compiling against the default framebuffer
+      // produces a different shader variant and a sync link on first use.
+      const previous=renderer.getRenderTarget()
+      const target=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType})
+      let pending
+      try{
+        if(film.enabled)renderer.setRenderTarget(target)
+        pending=renderer.compileAsync(batches.pop(),eye,scene)
+      }finally{
+        renderer.setRenderTarget(previous)
+        target.dispose()
+      }
+      performance.measure('olu.compile',{start})
+      await pending
+      idle(next,{timeout:250})
+      return
+    }
+    if(room||!['title','create','pause','gear','tools'].includes(mode)){
+      // Resume the queue when the next menu opens, even after a quick start.
+      setTimeout(next,350)
+      return
+    }
+    queue.shift()
+    const {originX:x,originZ:z}=chart.parts[id]
+    const start=performance.now()
+    focus.set(x,chart.height(x,z),z)
+    eye.position.set(x,focus.y+2.35,z+5.3)
+    eye.lookAt(x,focus.y+1.27,z)
+    // One offscreen pass at a time. Never move the player or the gameplay camera.
+    const target=new T.WebGLRenderTarget(64,40,{type:T.HalfFloatType})
+    const previous=renderer.getRenderTarget()
+    try{
+      contacts.begin(focus)
+      owner.update(t,0,day,focus)
+      owner.terrain.update(focus,eye)
+      renderer.setRenderTarget(target)
+      renderer.render(scene,eye)
+    }finally{
+      renderer.setRenderTarget(previous)
+      target.dispose()
+    }
+    performance.measure('olu.warm.'+id,{start})
+    if(queue.length)requestAnimationFrame(()=>idle(next,{timeout:250}))
+  }
+  owner.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>idle(next,{timeout:250}))))
+}

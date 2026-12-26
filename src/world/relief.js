@@ -1,3 +1,4 @@
+import {watersheds} from './springs.js'
 import {noise,sstep} from '../mineral.js'
 import {CatmullRomCurve3,Vector3} from 'three'
 import {highway} from './routes.js'
@@ -217,6 +218,7 @@ export function sculpt(parts){
       data[k]=min(data[k],mix(data[k],-1.76,influence))
     }
   }
+  watersheds(stamp,parts,seeds)
   shape(data,seeds)
   // Feather a local 8 m cross-section toward its mean. Immutable inputs
   // keep the amount of grading independent of spline sampling density.

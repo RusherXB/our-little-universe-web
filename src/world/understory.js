@@ -4,13 +4,18 @@ import {floraRadius} from '../distance.js'
 // A rolling lattice, anchored to integer world cells, independent of the
 // authored garden parcels. No re-seeding, readbacks or uploads during travel.
 export function understory(root,sky,bed,routes,plots){
-  const g=new T.InstancedBufferGeometry(),positions=[],offsets=[]
+  const g=new T.InstancedBufferGeometry(),positions=[],offsets=[],faces=[]
   // Each draw instance covers a 12 m patch. Cull entire patches on CPU.
   for(let k=0;k<144;k++)for(let j=0;j<4;j++){
-    for(let v=0;v<3;v++)offsets.push(k%12,Math.floor(k/12))
+    const i=positions.length/3
+    for(let v=0;v<5;v++)offsets.push(k%12,Math.floor(k/12))
     const a=j*2.4,x=Math.sin(a),z=Math.cos(a)
-    positions.push(x*.12-z*.05,-.04,z*.12+x*.05,x*.12+z*.05,-.04,z*.12-x*.05,x*.38,.31+.04*Math.cos(j*8),z*.32)
+    const h=.18+.035*Math.cos(j*8)
+    positions.push(x*.09-z*.047,-.04,z*.09+x*.047,x*.09+z*.047,-.04,z*.09-x*.047,
+      x*.205-z*.029,h*.87,z*.205+x*.029,x*.205+z*.029,h*.87,z*.205-x*.029,x*.226,h,z*.226)
+    faces.push(i,i+1,i+2,i+1,i+3,i+2,i+2,i+3,i+4)
   }
+  g.setIndex(faces)
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   g.setAttribute('cellOffset',new T.Float32BufferAttribute(offsets,2))
   const origin=new T.InstancedBufferAttribute(new Float32Array(32*32*2),2)
@@ -48,7 +53,7 @@ export function understory(root,sky,bed,routes,plots){
         vec3 base=snow?vec3(.27,.44,.48):autumn?vec3(.38,.19,.045):vec3(.101,.28,.038);
         vec3 tip=snow?vec3(.78,.94,1.):autumn?vec3(1.,.57,.1):vec3(.53,.79,.14);
         if(rnd.y>.93)tip=rnd.z>.5?vec3(1.,.46,.54):vec3(1.,.93,.55);
-        hue=mix(base,tip,smoothstep(.0,.29,position.y));
+        hue=mix(base,tip,smoothstep(.0,.19,position.y));
         gl_Position=projectionMatrix*viewMatrix*vec4(vec3(site.x,y,site.y)+v,1.);
       }`,
     fragmentShader:`

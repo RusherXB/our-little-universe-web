@@ -203,6 +203,11 @@ export function createUI(root,emit){
     feedEl.hidden=mode!=='play'||collapsed
     view.className='mode-'+mode
     view.innerHTML=screens[mode]?.()||''
+    for(const range of view.querySelectorAll('input[type=range]')){
+      const track=()=>range.style.setProperty('--progress',100*(range.value-range.min)/((Number(range.max)||100)-range.min)+'%')
+      range.addEventListener('input',track)
+      track()
+    }
     if(next==='pause')$('[data-panel="0"]').append(distanceControls().panel)
     if(next==='gear'){bag={tab:'Equipment',rarity:'',page:0};fill()}
     if(next==='play'){

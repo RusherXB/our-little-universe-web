@@ -43,7 +43,7 @@ export function createAdventure(group,sky,obstacles,state,chart){
   const grove=woodland(group,sky,obstacles,state,{...layout,species:species[id],
     prefix:'isle'+id,density:id===2?.52:.30,treeSize:id===2?1.34:1,
     tint:id===4?{pine:0x79ded5}:undefined,
-    exclude:(x,z)=>centers.some(p=>Math.abs(x-p.x)<10&&Math.abs(z-p.z)<22)||
+    exclude:(x,z)=>(id===1&&Math.abs(x-58)<10&&z<0&&z> -47)||centers.some(p=>Math.abs(x-p.x)<10&&Math.abs(z-p.z)<22)||
         chart.townPads.some(p=>/windmill|lighthouse|pavilion|cottage/.test(p.build)&&Math.abs(x-p.x)<7&&z>=p.z&&z<p.z+20)
   })
   const grass=meadow(group,sky,{...layout,count:id===1?128000:112000})

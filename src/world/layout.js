@@ -39,7 +39,7 @@ export function layout(parts) {
   const all = k => parts.flatMap(c => (c[k] || []).map(c.point))
   const sites = {}
   for (const c of parts) for (const [k, list] of Object.entries(c.sites))
-    (sites[k] ??= []).push(...list.map(c.point))
+    (sites[k] ??= []).push(...list.map(p=>p.endX===undefined?c.point(p):{...c.point(p),endX:p.endX+c.originX,endZ:p.endZ+c.originZ}))
   const bridges = parts.flatMap(c => (c.bridges || []).map(b => ({
     ...b,
     ax: b.ax + c.originX,

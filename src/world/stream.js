@@ -139,7 +139,10 @@ export function streamTerrain(land,chart){
     }
     for(const c of chart.parts)for(const a of c.townPads||[])
       mask(a.x+c.originX,a.z+c.originZ,a.w*.54,a.d*.54)
-    for(const a of chart.landmarks)mask(a.x,a.z,a.build==='tea_pavilion'?9:4,4)
+    for(const a of chart.landmarks){
+      mask(a.x,a.z,a.build==='tea_pavilion'?9:4,4)
+      if(a.build==='windmill')mask(a.x+11,a.z-1,10.8,16)
+    }
     const plots=texture(garden,side,T.UnsignedByteType)
     mat.addEventListener('dispose',()=>plots.dispose())
     cover=understory(land,sky,bed,routes,plots)

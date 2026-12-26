@@ -43,19 +43,54 @@ function paintedAnimal(scene, name, count, sculpt) {
 }
 
 export function duckFlock(scene, count) {
-  return paintedAnimal(scene, 'Paddling mallards', count, (oval) => {
-    oval(0x884729, 0, 0.102, 0, 0.212, 0.189, 0.394)
-    oval(0xe7d9b9, 0, 0.118, -0.078, 0.214, 0.164, 0.338)
-    oval(0x4f3941, 0, 0.174, -0.335, 0.126, 0.065, 0.157, 0.36)
-    oval(0xfff4d2, 0, 0.255, 0.224, 0.119, 0.044, 0.107)
-    oval(0x136052, 0, 0.344, 0.239, 0.137, 0.144, 0.141)
-    oval(0xffb02b, 0, 0.318, 0.391, 0.092, 0.034, 0.112)
-    for (const s of sides) {
-      oval(0x21182b, s * 0.103, 0.374, 0.319, 0.021, 0.024, 0.021)
-      oval(0xb89b80, s * 0.166, 0.183, -0.088, 0.069, 0.09, 0.24, 0.024, -0.36 * s)
-      oval(0x335184, s * 0.189, 0.19, -0.208, 0.041, 0.04, 0.116, 0.06, -0.48 * s)
-    }
+  const ducks=paintedAnimal(scene, 'Paddling mallards', count, oval => {
+    oval(0x884729, 0, .102, 0, .212, .189, .394)
+    oval(0xe7d9b9, 0, .118, -.078, .214, .164, .338)
+    oval(0x4f3941, 0, .174, -.335, .126, .065, .157, .36)
+    oval(0xfff4d2, 0, .255, .224, .119, .044, .107)
   })
+  const heads=paintedAnimal(scene,'Mallard heads',count,oval=>{
+    oval(0x136052,0,.09,.015,.137,.144,.141)
+    oval(0xffb02b,0,.064,.167,.092,.034,.112)
+    for(const s of sides)oval(0x21182b,s*.103,.12,.095,.021,.024,.021)
+  })
+  const wings=sides.map(s=>paintedAnimal(scene,'Mallard wings',count,oval=>{
+    oval(0xb89b80,s*.047,0,-.088,.069,.09,.24,.024,-.36*s)
+    oval(0x335184,s*.07,.007,-.208,.041,.04,.116,.06,-.48*s)
+    oval(0xf39a37,s*.003,-.246,-.145,.064,.016,.094)
+  }))
+  const wakes=animalBatch(scene,'Mallard wakes',new T.RingGeometry(.94,1,40).rotateX(-PI/2),
+    new T.MeshBasicMaterial({color:0xd7fcff,transparent:true,opacity:.42,depthWrite:false}),2*count)
+  wakes.castShadow=wakes.receiveShadow=false
+  const joint=new T.Object3D(),matrix=new T.Matrix4()
+  function jointAt(batch,i,parent,x,y,z,pitch,yaw,roll){
+    joint.position.set(x,y,z)
+    joint.rotation.set(pitch,yaw,roll)
+    joint.updateMatrix()
+    batch.setMatrixAt(i,matrix.multiplyMatrices(parent,joint.matrix))
+  }
+  ducks.pose=(i,parent,t)=>{
+    const u=t+i*3.48,flap=Math.pow(Math.max(0,sin(u*1.1)),8)
+    ducks.setMatrixAt(i,parent)
+    joint.scale.setScalar(1)
+    jointAt(heads,i,parent,0,.255,.224,.08*sin(u*4)+.64*flap,.6*sin(u*1.73),0)
+    for(let j=0;j<2;j++){
+      const s=sides[j],f=(u*.84+.5*j)%1
+      jointAt(wings[j],i,parent,.119*s,.183,0,.19*sin(u*7+s),s*flap*.39,s*flap*(.55+.46*cos(17*u)))
+      const r=.21+.38*f
+      matrix.makeRotationY(Math.atan2(parent.elements[8],parent.elements[10]))
+      matrix.scale(joint.scale.set(r,1,.7*r))
+      matrix.setPosition(parent.elements[12]-(.23+f*.52)*parent.elements[8],.032,
+        parent.elements[14]-(.23+f*.52)*parent.elements[10])
+      wakes.setMatrixAt(2*i+j,matrix)
+      joint.scale.setScalar(1)
+    }
+  }
+  ducks.flush=()=>{
+    for(const mesh of [ducks,heads,...wings])finishBatch(mesh,count)
+    finishBatch(wakes,2*count)
+  }
+  return ducks
 }
 
 // Search once for a small patch of gently sloped grass. Keep the entire

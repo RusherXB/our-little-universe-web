@@ -80,11 +80,11 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     const k=positions.length/3
     vertex(x*r+w*z,-.068,z*r-w*x,base)
     vertex(x*r-w*z,-.068,z*r+w*x,base)
-    if(palette.windswept && !bloom){
+    if(!bloom){
       // A broad shoulder and curved, off-centre tip on the lavender sedges.
-      const h=.19+.059*sin(j*5), bend=.065+.036*cos(j)
-      vertex(x*r*1.31+.63*w*z,h*.68,z*r*1.31-.63*w*x,tip)
-      vertex(x*r*1.31-.63*w*z,h*.68,z*r*1.31+.63*w*x,tip)
+      const h=.164+.041*sin(j*5), bend=.065+.036*cos(j)
+      vertex(x*r*1.31+.63*w*z,h*.85,z*r*1.31-.63*w*x,tip)
+      vertex(x*r*1.31-.63*w*z,h*.85,z*r*1.31+.63*w*x,tip)
       vertex(x*(r*1.63+bend),h,z*(r*1.63+bend),tip)
       indices.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)
     }else{
@@ -222,6 +222,7 @@ export function thicken(scene,grass,flowers,height,trail,pads,verges=false){
   const centers=hubs.map(([x,z,id])=>[x-ox,z-oz,id])
   const sites=livingSites.filter(s=>s.medium==='ground'&&Math.abs(s.x-ox)<310&&Math.abs(s.z-oz)<310)
   function blanket(x,z){
+    if(((x+ox-115)/7.2)**2+((z+oz-30)/10.8)**2<1)return true
     const bx=x+ox+26,bz=z+oz+13.6
     return abs(.853*bx+.523*bz)<1.12&&abs(-.523*bx+.853*bz)<.98
   }
@@ -283,7 +284,7 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
     const x=(2*rand()-1)*radius, z=(2*rand()-1)*radius
     const y=height(x,z)
     if(y<.78||!clear(pads,x,z,.22)||trail(x,z)<.67+rand()*.54)continue
-    grass.push([x,y,z,.53+rand()*.72])
+    grass.push([x,y,z,.47+rand()*.61])
     if(rand()<.029)plant(x,z,3+rand()*4)
   }
   thicken(scene,grass,flowers,height,trail,pads)
@@ -298,6 +299,7 @@ export function meadow(scene,sky,{height,trail,radius,pads,palette={},count=5600
     const edge=Math.max(abs(x),abs(z))-radius
     if(under()<smoothstep(edge,0,24)||!clear(pads,x,z,.15)||trail(x,z)<2.8)continue
     if(courts.some(([a,b])=>(x-a)**2+(z-b)**2<4.35**2))continue
+    if(((x+ox-115)/7.2)**2+((z+oz-30)/10.8)**2<1)continue
     const bx=x+ox+26,bz=z+oz+13.6
     if(abs(.853*bx+.523*bz)<1.12&&abs(-.523*bx+.853*bz)<.98)continue
     const y=height(x,z)

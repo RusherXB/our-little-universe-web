@@ -1,3 +1,4 @@
+import {sunlitSpring} from './springs.js'
 import {roads,highway} from './routes.js'
 import {ISLANDS,ZONES} from '../rpg/config.js'
 import {ISLAND_HALF,origins} from './layout.js'
@@ -25,7 +26,7 @@ export function adventureChart(id){
   const pond=[0,-1,1,-1,1,-1][id]
   if(id===1){
     const {x,z}=centers[2]
-    falls.push({x,z:z-27,top:12,width:5.8,endX:x,endZ:z-17,bottom:0})
+    falls.push(sunlitSpring)
     pools.push({x,z:z-14})
   }
   if(pond===1)pools.push({x:0,z:centers[1].z-14})
