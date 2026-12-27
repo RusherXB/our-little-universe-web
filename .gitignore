@@ -2,3 +2,22 @@ node_modules/
 dist/
 .work/
 __pycache__/
+
+# Local settings, credentials and archives
+.env
+.env.*
+*.pem
+*.key
+*.bundle
+*.blend[0-9]*
+*.log
+
+# Temporary QA and tool output
+.cache/
+.vite/
+playwright-report/
+test-results/
+coverage/
+pass6-qa/
+rejected-bpy-heroes/
+AssetFurnace*/

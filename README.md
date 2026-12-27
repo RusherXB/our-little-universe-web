@@ -1,115 +1,130 @@
 # Our Little Universe
 
-A cozy, stylized 3D open-world exploration game built with Three.js and Web Audio. Wander a windswept twilight island, glide across coastal cliffs, swim through turquoise coves, and gather seven sun shards to rekindle the lighthouse.
+Jelajahi dunia 3D bergaya *cozy fantasy* di browser. Mulai dari kebun dan peternakan Haven, ikuti sungai dengan perahu, lalu buka atlas untuk memilih jalur ke pulau atau gerbang dungeon berikutnya. Game ini menggunakan **Three.js 0.180.0**, Vite dan Web Audio.
 
-![Our Little Universe](out/Title.png)
+![Tampilan permainan dan minimap 3D](docs/screenshots/hud.webp)
 
-> **Deployment** — Serve the whole `dist/` directory over HTTP. Vite inlines JavaScript and CSS into `index.html`. The game loads its models and Draco decoder from `models/` and `draco/` beside that file.
+[Kontrol](#kontrol) · [Menjalankan game](#menjalankan-game) · [Hasil QA](#hasil-qa) · [Panduan GLB](HERO_SLOT_GUIDE.md)
 
----
+## Dunia dan perjalanan
 
-## World & Technical Features
+[Survei ketinggian](src/world/survey.js) menghitung **6.481.902 m²** daratan di atas permukaan laut pada kisi satu meter. Sel yang bersentuhan pada sisi membentuk satu benua dan empat pulau terpisah. Enam bioma membagi dunia menjadi [36 distrik](src/world/districts.js).
 
-- **18 mapped regions and 25 destinations** — Follow the waterfalls to Heartstone Lake, cross the Cloudcrest Skybridge, climb Whispering Sakura Falls or follow the harvest road through Sunlit Windmill Valley. The southern causeways connect Coral Haven, Lighthouse Atoll and Driftwood Key. The seven original sun shards still light the beacon.
-- **Wildlife and movement** — Look for grazing sheep, gliding ducks, butterflies, bees, gulls, crabs, koi and reef fish. Open the glider in a spiral of wind to climb. Eleven bridges share crossing geometry with the movement system.
-- **Water and atmosphere** — Watch koi through the bridge shadows, follow the cascades into Heartstone Lake, and look for the aurora above Cloudcrest. The ocean and raised ponds share depth-aware foam, caustics, refraction and reflected scenery across Golden Hour, Moonlight, Dawn and Midday.
-- **Dual Map Views (`M` 3D Aerial Map, `Tab` 2D Chart & Live Desktop Minimap):** Desktop replaces cluttering bottom-left corner icons with a cached real-time 2D minimap (showing traveler direction cone, trails, structures, and shards); press `Tab` for the full 1:1 chart or `M` for an interactive overhead 3D aerial view, with an optional **Click Map to Teleport** toggle synced across the 2D Map, 3D Aerial Map, Minimap, and Cheat Menu.
-- **Third-Person Traversal, `Ctrl` Cursor Toggle & Explorer Cheat Menu (`X`):** Spike-guarded 360° free-look camera with automatic Pointer Lock, standalone **`Ctrl`** tap to toggle OS cursor & camera lock cleanly, solid bridge parapet colliders, plus an interactive **`X` Cheat Menu** (Teleport destinations, Click-to-Teleport toggle, Speed multiplier `1×–5×`, Fly Mode, and Time-of-Day presets).
-- **Studio-Grade Procedural Web Audio:** 6-channel pause-menu mixer (`Master`, `Music`, `Ocean Waves`, `Water & Splashes`, `Wind & Ambience`, `SFX & Footsteps`) with asymmetric coastal wave envelopes, resonant bubble water synthesis, anti-masking EQ, and dynamic music ducking.
-- **Playable Anywhere:** Desktop keyboard/mouse, responsive touch controls (virtual thumbstick + jump/glide button), and a **Graphics · Cinematic / Balanced / Performance** selector with dynamic resolution scaling.
+| Bioma | Distrik | Daratan (m²) |
+| --- | ---: | ---: |
+| Haven Heartlands | 8 | 605.796 |
+| Sunlit Reach | 6 | 1.268.077 |
+| Emberleaf Valley | 6 | 808.433 |
+| Azure Reef Lagoon | 6 | 912.914 |
+| Frostveil Highlands | 5 | 1.797.376 |
+| Tempest Headland | 5 | 1.089.306 |
 
----
+- **Jalur darat dan air.** Temukan 12 tengara, lintasi 12 jembatan, atau gunakan enam perahu di enam dermaga. Sungai bisa dilayari dari danau hingga laut lepas. Air terjun Haven dan Sunlit memiliki tebing, mata air, kolam dan aliran keluar.
+- **Atlas 3D dan minimap 3D.** Pantau sekitar lewat minimap di sudut HUD. Buka atlas penuh untuk memfilter distrik dan pin berdasarkan kategori, memilih tujuan perjalanan cepat atau menandai waypoint. Saat keluar dari salah satu dari 16 dungeon, posisi XYZ dan arah kamera horizontal (yaw) kembali ke titik masuk.
+- **Kehidupan desa.** Ada 68 warga dengan delapan arketipe. Ayam mematuk tanah, sapi merumput dan bebek meninggalkan riak. Hewan dan warga memperlambat langkah saat mendekati tujuan dan mempertahankan sisi penghindaran agar tidak berbalik berulang kali. Batas kandang, jarak dari jerami, kemiringan tanah dan penempatan rumput ikut diperhitungkan.
+- **Tampilan.** HUD, atlas dan panel pengaturan memakai warna perkamen, kayu dan kuningan. Atur jarak pandang dari 180 hingga 2.400 m atau pilih **Unlimited** (10.000 m). Mode foto menyediakan bokeh, fokus potret dan pengaturan waktu.
+- **Pemuatan.** Tampilan awal memprioritaskan Haven. Pemanasan shader bioma lain dibagi ke beberapa tahap saat menu terbuka. Editor OLU Studio dimuat saat diminta melalui F9.
 
-## Controls
-
-| Action | Keyboard & Mouse |
+| Air terjun Sunlit | Marigold Pasture |
 | --- | --- |
-| **Begin / Continue** | `Enter` or `Space` (title screen) |
-| **Move** | `W A S D` or Arrow keys |
-| **Sprint** | Hold `Shift` |
-| **Jump** | Tap `Space` |
-| **Glide** | Hold `Space` through a jump or while falling (release to fold sail) |
-| **Steer in Flight** | Look toward your course, bank with `A` / `D`, brake with `S`, boost with `Shift` |
-| **Look Around (360° Free-Look)** | Move mouse freely (click canvas for Pointer Lock) or `Q` / `E`; tap `Ctrl` to toggle OS cursor & camera lock |
-| **Explorer / Cheat Menu** | `X` (Teleport, Click-to-Teleport, Speed Multiplier `1×–5×`, Fly Mode `Space`/`Shift`/`C`, Time Presets) |
-| **Tilt & Recenter Camera** | `Z` / Mouse to tilt, `R` to face traveler's heading |
-| **Zoom** | Mouse scroll wheel |
-| **Face Marked Shard** | `G` or click the compass label |
-| **3D Aerial Map** | `M` to toggle overhead 3D view · Drag to pan · Scroll to zoom · Click to teleport (when enabled) · `M` or `Esc` to return |
-| **2D Island Map** | `Tab` to toggle · `←` / `→` or click diamond to select · Click anywhere to teleport (when enabled) · `Enter` to face · `Backspace` to clear pin |
-| **Cycle Time of Day** | `T` (*Golden hour* → *Moonlight* → *Dawn* → *Midday*) |
-| **Toggle HUD / Fullscreen** | `P` / `F` (audio mute button is in the top-right HUD) |
-| **Help / Pause** | `H` / `Esc` |
+| ![Tebing dan aliran air di Sunlit](docs/screenshots/sunlit-front.webp) | ![Pagar dan hewan di Marigold Pasture](docs/screenshots/pasture.webp) |
 
-On touchscreens, use the left thumbstick to move (push to the outer edge to sprint), drag anywhere on the screen to look around, and tap or hold the jump arrow to leap and glide.
+### Karakter aktif
 
----
+[sarah.glb](public/models/hero/sarah/sarah.glb) memiliki **52 sendi dan 28 klip animasi**. Untuk mencoba satu GLB eksternal, buka **Settings → World & Hero → Choose File**. Model lokal berlaku selama sesi itu. Pilih **Restore Sarah** atau muat ulang halaman untuk kembali ke Sarah. Periksa [skala, orientasi, rig, socket dan nama klip](HERO_SLOT_GUIDE.md) sebelum mengimpor.
 
-## Local Setup & Development
+## Kontrol
 
-Requires **Node.js** and **npm**:
+| Konteks | Tombol atau gestur | Aksi |
+| --- | --- | --- |
+| Gerak | W A S D | Maju, kiri, mundur, kanan |
+| Gerak | Shift | Tekan untuk mengelak, tahan untuk bergerak cepat |
+| Gerak | Spasi | Lompat, tahan saat turun untuk melayang, lepas untuk menutup glider |
+| Interaksi | E | Gunakan objek terdekat, masuk atau keluar dungeon, naik atau turun perahu |
+| Perahu | W / S, A / D, Shift | Maju atau mundur, kemudi, percepat |
+| Pertarungan | 1 / 2 / 3 | Volt Arc / Static Surge / Mending Pulse |
+| Pertarungan | 4 / 5 / 6 atau Q untuk slot 6 | Tempest Pillar / Storm Aegis / Celestial Storm |
+| Kamera | Klik area permainan, gerakkan mouse, gulir | Kunci penunjuk, lihat sekeliling, atur jarak |
+| Kursor | Ketuk Ctrl | Beralih antara kursor dan kendali kamera |
+| Panel | C atau I, X, Esc | Perlengkapan, alat eksplorasi, jeda atau kembali |
+| Terbang lewat alat eksplorasi | Spasi, Z atau F, Shift | Naik, turun, percepat |
+| Atlas | Tab atau M | Buka atau tutup atlas 3D |
+| Atlas | Seret kiri, seret kanan, gulir, klik | Geser, orbit, zoom, pilih lokasi atau pin |
+| Foto | F8, Esc | Buka atau tutup mode foto, keluar |
+| OLU Studio | F9 | Buka atau tutup editor |
+| Studio → Scene | W / E / R | Pindah, putar, ubah skala |
+| Studio → Prefabs | Q / R, Esc | Putar pratinjau ke kiri atau kanan, batalkan penempatan |
+| Studio | Ctrl+Z, Ctrl+Shift+Z atau Ctrl+Y | Urungkan, ulangi perubahan |
+
+Sumber kontrol [permainan](src/main.js), [atlas](src/ui/map3d.js) dan [Studio](src/studio/index.js).
+
+## Menjalankan game
+
+Gunakan Node.js dengan npm dan browser berkemampuan WebGL 2. Verifikasi lokal menggunakan Node.js 26.13.0. Paket proyek tidak menetapkan versi minimum Node melalui `engines`.
 
 ```sh
-git clone https://github.com/RusherXB/our-little-universe-web.git
-cd our-little-universe-web
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173/`) in any WebGL 2 browser.
+Buka alamat lokal yang ditampilkan Vite. Untuk memeriksa versi produksi, jalankan perintah berikut dari root proyek.
 
-### Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the Vite development server |
-| `npm run build` | Build `dist/` with inline code and local model and decoder files |
-| `npm run preview` | Preview the production build locally |
-| `npm test` | Run the Node simulation, cartography, audio and asset suites |
-| `npm run test:browser` | After a build, test dev and preview in installed Chrome at 1440 × 900. Set `MIN_FPS` to enforce an optional performance floor. |
-
----
-
-## Project Structure
-
-```text
-├── index.html          # Entry HTML, HUD/menu overlays & metadata
-├── vite.config.js      # Vite + single-file production config
-├── src/
-│   ├── main.js         # Renderer, input loop, preferences & UI wiring
-│   ├── game.js         # Core simulation & day/night/collectible loop
-│   ├── island.js       # Procedural terrain, flora, trails & obstacles
-│   ├── sky.js          # Sky dome, sun and moon, snapped shadow camera
-│   ├── water.js        # Bathymetry, pond and ocean mirrors, waves and foam
-│   ├── optics.js       # Depth reconstruction, caustics, lamp pools and grading
-│   ├── atmosphere.js   # Contact shadows, light shafts, particles and vista details
-│   ├── quality.js      # Graphics tiers and actor position buffers
-│   ├── beacon.js       # Sun shards, lighthouse tower & lookout deck
-│   ├── traveler.js     # Character mesh, scarf & animation state machine
-│   ├── glider.js       # Sail glider geometry & wingtip trail particles
-│   ├── motion.js       # Movement, swimming, gliding & camera clearance
-│   ├── look.js         # Mouse/pointer-lock/touch camera controller
-│   ├── map.js          # Procedural canvas topographic & sea depth chart
-│   ├── hud.js          # Compass, counters & contextual cues
-│   ├── sound.js        # Procedural Web Audio synthesizer & soundscape
-│   └── ...             # Coastline, landmarks, wildlife, effects, post-FX
-├── blender/            # Prop generator, editable .blend sources and atlas
-├── public/             # Runtime GLBs and local Draco decoder
-├── tests/              # Headless Node test suite (look, motion, full routes)
-├── docs/               # Architecture documentation
-└── out/                # Runtime preview captures
+```sh
+npm test
+npm run build
+npm run preview
 ```
 
----
+Saat melakukan deployment, sajikan **seluruh folder `dist/`** melalui HTTP(S), termasuk modul Studio, model dan tekstur. Uji browser Pass #6 memakai Playwright Core dan Chrome yang terpasang di mesin penguji.
 
-See the [art direction and research notes](docs/ART_DIRECTION.md) and [architecture overview](docs/ARCHITECTURE.md).
+## Struktur proyek
 
-## Preview Captures
+| Lokasi | Isi |
+| --- | --- |
+| [src/](src/) | Loop permainan, kamera, gerak, air, cuaca dan audio |
+| [src/world/](src/world/) | Medan, distrik, pelayaran, fauna dan perilaku warga |
+| [src/engine/](src/engine/) dan [src/rpg/](src/rpg/) | Loader, rig, progres, skill dan pertarungan |
+| [src/ui/](src/ui/) dan [src/studio/](src/studio/) | HUD, atlas, tema dan editor terpisah |
+| [public/models/](public/models/) | Model GLB yang dimuat game |
+| [blender/](blender/) | Sumber dan skrip produksi aset |
+| [tests/](tests/) | Tes otomatis dan skenario browser |
+| [docs/](docs/) | Catatan arsitektur, arahan visual dan gambar README |
+| [review/pass6/](review/pass6/) | Screenshot dan data mentah pengujian |
 
-- [Title Screen](out/Title.png) · [Sunset](out/Sunset.png) · [Moonlight](out/Moonlight.png) · [Gliding](out/Gliding.png) · [Lookout](out/Lookout.png)
+## Hasil QA
 
----
+**187 dari 187 tes lulus** pada Pass #6, tanpa tes dilewati. Pengujian mencakup pemutaran dan pengambilan sampel 16 GLB beranimasi, pemeriksaan klip delapan profesi warga serta ayam dan sapi, kemiringan 15°, dan simulasi kandang delapan titik awal selama 60 detik per titik.
 
-## License
+| Pemeriksaan produksi | Hasil |
+| --- | --- |
+| Menu dan HUD Chrome | 1280×720, 1440×900, 1920×1080 |
+| Penempatan dan kontak tanah | 40.580 objek diaudit, 0 pelanggaran |
+| Pelayaran sungai | 941 titik lolos dari z = −460 hingga 480 |
+| Kembali dari dungeon | 16/16 posisi XYZ dan yaw sesuai |
+| Konsol browser | 0 error, 0 warning |
+| Studio saat boot | `lazyChunkNotLoadedOnBoot: true` |
 
-[MIT](LICENSE)
+Build Vite pada checkout bersih di Windows memproses 108 modul. Ukuran keluaran sebelum kompresi dalam kB desimal, di luar model dan aset statis lainnya, adalah **0,79 kB HTML**, **2.617,09 kB JS** dan **15,94 kB CSS** utama, serta **152,98 kB JS** dan **27,62 kB CSS** Studio yang dimuat terpisah.
+
+### Performa enam bioma
+
+Windows, Chrome (Chromium), ANGLE D3D11, NVIDIA GeForce RTX 3060, 1440×900, Cinematic. VSync dan batas FPS dinonaktifkan. [Pengukuran tanpa screenshot](review/pass6/bench.json) mengambil 180 frame per bioma setelah pemanasan menu. Transisi adalah frame terlama dari 12 frame pertama sejak teleport.
+
+| Bioma | FPS rata-rata | P99 (ms) | Maksimum (ms) | Transisi (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Haven | 203,90 | 8,6 | 9,0 | 8,2 |
+| Sunlit | 185,49 | 13,1 | 57,2 | 57,2 |
+| Emberleaf | 252,49 | 12,5 | 16,3 | 16,3 |
+| Azure | 264,39 | 9,0 | 11,1 | 11,1 |
+| Frostveil | 234,68 | 11,0 | 11,5 | 11,0 |
+| Tempest | 280,33 | 9,1 | 9,8 | 9,1 |
+
+Waktu dari awal pemuatan hingga judul mencapai **13,340 detik** dan transisi Tempest **9,1 ms**. Pengukuran sebelumnya dengan pemanasan penuh mencatat 35,867 detik dan 205,4 ms. Isi build berubah di antara pengukuran ini.
+
+### Keterbatasan dan rencana
+
+- Semua P99 di bawah 16,6 ms dalam sampel ini. Sunlit masih mencapai 57,2 ms. [Sesi lengkap dengan screenshot](review/pass6/full.json) mencatat maksimum 83,2 ms di Haven. Satu tahap pemanasan menu memakan hingga 232,1 ms. Prioritas berikutnya adalah membagi pekerjaan menu lebih lanjut dan menguji transisi lebih lama.
+- Penggantian permanen dengan karakter dari web masih direncanakan. Rig dan lisensi setiap aset perlu diperiksa sebelum distribusi.
+- Beberapa ikon dan detail properti masih dapat dipoles. Buka [review.html](review.html) secara lokal untuk melihat galeri perbandingan. [Skrip QA](tests/pass6-review.mjs) menyimpan hasilnya di folder review.
+
+[Lisensi MIT](LICENSE)
