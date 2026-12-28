@@ -67,11 +67,12 @@ const fragment = /*glsl*/ `
   #include <shadowmask_pars_fragment>
   ${sampleBed}
   uniform sampler2D mirrorSampler,weather;
-  uniform vec3 solar,lunar,extinction;
+  uniform vec3 solar,lunar,extinction,airColor,environmentLight;
+  uniform float keyStrength;
   uniform vec4 swimmers[8];
   uniform float drawDistance,seconds,day,dusk,aerial,beaconLit,hasMirror;
   uniform float fresnelScale,waveHeight,foamIntensity;
-  uniform float biome,influence,sunIntensityMult;
+  uniform float biome,influence;
   uniform vec2 icePool;
   varying vec3 surface;
   varying vec4 mirror;
@@ -127,9 +128,9 @@ const fragment = /*glsl*/ `
     vec3 shallowTint=mix(vec3(.055,.59,.61),vec3(.026,.38,.47),1.-attenuation.r);
     vec3 sea=mix(shallowTint,vec3(.012,.082,.238),blue);
     sea=mix(sea,vec3(.21,.52,.72),glacial*.65);
-    sea*=mix(vec3(.098,.186,.38),vec3(.98,1.,1.),day);
+    sea*=environmentLight;
     sea*=mix(vec3(.34,.5,.69),vec3(1.),shadow);
-    vec3 horizon=mix(vec3(.028,.056,.137),mix(vec3(.67,.827,1.),vec3(1.,.483,.238),dusk),day);
+    vec3 horizon=airColor;
     vec3 sky=mix(horizon,mix(vec3(.014,.032,.087),vec3(.127,.41,.79),day),nv);
     vec2 uv=mirror.xy/max(.001,mirror.w)+waves*vec2(.038,.058)*min(1.,32./dist);
     float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
@@ -145,18 +146,21 @@ const fragment = /*glsl*/ `
     // Preserve grazing reflection on the open sea. Only tame bright return
     // from sheltered shallows, fading smoothly through the reef envelope.
     float cove=(biome==0.?1.:biome==3.?influence:0.)*(1.-smoothstep(1.4,6.5,depth))*day;
-    sea=mix(sea,vec3(.018,.66,.68)*sunlit,.64*cove);
+    sea=mix(sea,vec3(.018,.61,.64)*sunlit*environmentLight,.64*cove);
     fresnel*=1.-.43*cove*smoothstep(.13,.83,reflLuma);
     fresnel=mix(fresnel,.045,aerial);
-    float ripple=sin(depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r);
+    // Short, broken swash bands follow the bed contour. Filter distant crests.
+    float shorePhase=depth*10.+seconds*2.2+3.2*a.r+4.3*b.r+fine.r;
+    float ripple=sin(shorePhase)*(1.-smoothstep(.7,3.,fwidth(shorePhase)));
     float foam=(1.-smoothstep(.036,.27,depth+.09*sin(seconds*1.5+4.*a.r)+.22*(fine.r-.44)));
     float crest=depth-.19-.115*sin(1.47*seconds+5.*a.r)-.18*(b.r-.5);
-    foam+=.36*exp(-abs(crest)*17.)+.24*smoothstep(.69,.99,ripple)*shore;
+    float lace=smoothstep(.33,.63,fine.r+.23*(chop.x+chop.y));
+    foam+=(.32+.34*lace)*exp(-abs(crest)*17.)+.31*smoothstep(.69,.99,ripple)*shore;
     foam=clamp((foam*smoothstep(.29,.67,.58*fine.r+.42*b.r)+.32*wake)*foamIntensity,0.,.92);
-    vec3 foamTint=mix(vec3(.081,.31,.39),vec3(.85,1.,.954),day)*sunlit;
+    vec3 foamTint=vec3(.85,1.,.954)*environmentLight*sunlit;
     float alpha=mix(mix(body,1.,fresnel),1.,foam);
     vec3 col=mix(mix(sea*body,reflected,fresnel),foamTint,foam);
-    vec3 key=solar.y>-.034 ? solar:lunar;
+    vec3 key=solar.y>-.025 ? solar:lunar;
     float direct=clamp(dot(reflect(-v,n),key),0.,1.);
     float strip=max(0.,dot(-v.xz,key.xz)/max(.00001,length(v.xz)*length(key.xz)));
     float spec=pow(direct,620.)*1.89+pow(direct,61.)*.19;
@@ -164,7 +168,7 @@ const fragment = /*glsl*/ `
     float glitter=smoothstep(.62,.82,facets)*smoothstep(.936,1.,strip)*smoothstep(.59,1.,direct);
     float path=smoothstep(.963,.999,strip)*pow(direct,14.)*(.07+.21*facets);
     vec3 shine=mix(vec3(.47,.7,1.),mix(vec3(1.,.94,.73),vec3(1.,.56,.19),dusk),day);
-    col+=shine*sunlit*(1.-aerial)*(spec+1.28*glitter+path)*(1.-.58*cove)*sunIntensityMult*smoothstep(0.,.38,depth)*(.44+.56*day);
+    col+=shine*sunlit*(1.-aerial)*(spec+1.28*glitter+path)*(1.-.58*cove)*keyStrength*smoothstep(0.,.38,depth)*(.44+.56*day);
     col+=vec3(.023,.88,.74)*(1.-day)*shore*pow(fine.a,16.)*(.27+.73*foam);
     if (beaconLit>.0) {
       vec2 offset=p-vec2(26.,-19.);
@@ -220,7 +224,8 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
     const reflect = mesh.onBeforeRender,
       eye = new T.Vector3(),
       orientation = new T.Quaternion()
-    let previous = -Infinity
+    let previous = -Infinity, lastPower = -1
+    const projection = new T.Matrix4(), lastSun = new T.Vector3()
     mesh.onBeforeRender = (renderer, world, camera) => {
       const q = contacts.quality ?? presets.cinematic
       const t = uniforms.seconds.value
@@ -240,6 +245,9 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
         t >= previous &&
         t - previous < Math.max(q.interval,1/24) &&
         m.uniforms.hasMirror.value &&
+        projection.equals(camera.projectionMatrix) &&
+        lastSun.dot(uniforms.solar.value) > .99995 &&
+        lastPower === uniforms.sunIntensityMult.value &&
         eye.distanceToSquared(camera.position) < 0.14 &&
         Math.abs(orientation.dot(camera.quaternion)) > 0.9996 &&
         version === (world.userData.envVersion || 0)
@@ -247,6 +255,9 @@ export function createWater(scene, uniforms, height, contacts, ponds = [BLOSSOM_
         return
       rt.setSize(width, h)
       previous = t
+      projection.copy(camera.projectionMatrix)
+      lastSun.copy(uniforms.solar.value)
+      lastPower = uniforms.sunIntensityMult.value
       orientation.copy(camera.quaternion)
       eye.copy(camera.position)
       if (version !== (world.userData.envVersion || 0)) {

@@ -1,3 +1,4 @@
+import {livingSites} from './livingSites.js'
 import {watersheds} from './springs.js'
 import {noise,sstep} from '../mineral.js'
 import {CatmullRomCurve3,Vector3} from 'three'
@@ -49,7 +50,7 @@ function distance(x,z){
 export function river(z){
   return 256+fade(abs(z+300),20,95)*(30*sin(z*.018)+15*cos(z*.032))
 }
-function field(x,z){
+function field(x,z,freedom){
   let shore=distance(x,z)
   for(const [,cx,cz,w,d] of islands){
     const a=x-cx,b=z-cz
@@ -69,6 +70,9 @@ function field(x,z){
   const high=fade(x,897,1490)*fade(-z,546,975)
   const ridge=1-abs(noise(.004*a+1,.004*b+roll*.33))
   let y=8.1+2.6*roll+3.8*hills+1.15*noise(x*.019,z*.019)
+  // Broad folds and shallow drainage gullies before road and parcel grading.
+  const fold=noise(.011*a+.46*roll,.016*b+.31*hills)
+  y+=freedom*fade(hypot(x,z),78,196)*(1.72*fold-1.05*(1-fade(abs(fold),.02,.26)))
   y+=max(snow,high)*(.38+.62*ridge)*34+fade(-x,400,1370)*ridge*9
   const terrace=fade(-x,1200,1680)*fade(-z,70,380)
   y+=terrace*(6*fade(roll,-.4,.1)+7*fade(roll,.25,.72))
@@ -117,7 +121,17 @@ function shape(data,seeds){
 export function sculpt(parts){
   const data=new Float32Array(width*height),seeds=new Map()
   const coarse=new Float32Array(nx*nz)
-  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)coarse[z*nx+x]=field(ox+x*pitch,oz+z*pitch)
+  // Preserve surveyed footprints and the surrounding slope envelope.
+  const freedom=new Float32Array(nx*nz).fill(1)
+  for(const site of livingSites){
+    const u=(site.x-ox)/pitch,v=(site.z-oz)/pitch
+    for(let z=max(0,floor(v)-12);z<=min(nz-1,ceil(v)+12);z++)
+      for(let x=max(0,floor(u)-12);x<=min(nx-1,ceil(u)+12);x++){
+        const i=z*nx+x
+        freedom[i]=min(freedom[i],fade(hypot(u-x,v-z)*pitch,56,96))
+      }
+  }
+  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)coarse[z*nx+x]=field(ox+x*pitch,oz+z*pitch,freedom[z*nx+x])
   for(let j=0;j<height-1;j++)for(let i=0;i<width-1;i++)
     data[j*width+i]=sample(coarse,nx,i/pitch,j/pitch)
   data.fill(-24,width*(height-1))

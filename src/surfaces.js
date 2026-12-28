@@ -39,10 +39,19 @@ export function surface(options, kind = 'joinery') {
         float tile=cliff>.55?4.:snow>.46?5.:1.;
         float laid=max(cover,court);
         vec2 planar=tile==4.?(abs(N.x)>abs(N.z)?P.zy:P.xy):uv;
-        vec3 atlasCoord=vec3(planar*.48,tile);
+        // Use the baked relief at close range. Bound UV travel at grazing angles.
+        vec3 facingEye=normalize(cameraPosition-P);
+        float nearRelief=1.-smoothstep(5.,23.,length(vViewPosition));
+        vec2 slope=facingEye.xz/max(.38,abs(facingEye.y));
+        vec2 stoneUV=uv*.36;
+        if(nearRelief>0. && laid>.01){
+          float height=textureLod(finishMap,vec3(stoneUV,0.),1.).a;
+          stoneUV+=slope*(height-.51)*.032*nearRelief;
+        }
+        vec3 atlasCoord=vec3(planar*.48+.21*tint.rg,tile);
         float paintAmount=smoothstep(.12,.65,y)*(.77+.23*laid);
       `,`
-        vec3 pavingUV=vec3(uv*.36,0.);
+        vec3 pavingUV=vec3(stoneUV,0.);
         pigment=mix(pigment,texture(paintMap,pavingUV),laid);
         enamel=mix(enamel,texture(finishMap,pavingUV).rgb,laid);
       `)
@@ -116,7 +125,7 @@ function relief(shader,mat){
       tint.g,texture2D(grainMap,P.xy*vec2(.09,.34)).r));
     float seam=y*4.5+5.8*layers+2.6*tint.g+sin(.19*uv.x+.13*uv.y);
     float strata=.16*sin(seam)+.08*sin(1.7*seam+3.*layers);
-    float cliff=(1.-smoothstep(.78,.91,N.y+.045*broad.r))*(1.-snow*.82);
+    float cliff=(1.-smoothstep(.82,.96,N.y+.045*broad.r))*(1.-snow*.82);
     vec3 granite=mix(vec3(.099,.093,.127),vec3(.48,.39,.32),layers+.19*strata+.25*fine.g);
     earth=mix(earth,granite,cliff);
     vec2 size=vec2(textureSize(routes,0));
@@ -147,11 +156,13 @@ function relief(shader,mat){
     float gaps=texture2D(grainMap,uv*.26+wind).g+.38*fine.g;
     float sunfleck=smoothstep(.43,.69,gaps);
     float light=sunDay*shade*dapple;
+    // The canopy bake also occludes skylight at night.
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.74,.81,.88),shade);
     diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.78,.84,.92),vec3(1.64,1.37,1.05),sunfleck),light);
     float glint=smoothstep(.38,.48,fine.g)*pow(max(0.,sin(uv.x*11.+breeze+uv.y*7.)),8.);
     diffuseColor.rgb+=snow*sunDay*vec3(.36,.51,.72)*glint;
     roughnessFactor=clamp(.91-.26*cover-.23*damp+.14*fine.g-.11*paving*cover,.4,.99);
     #include <normal_fragment_maps>
-    normal=normalize(normal+mat3(viewMatrix)*vec3(fine.g,broad.r,fine.b)*(.145+.12*cliff+.11*cover));
+    normal=normalize(normal+mat3(viewMatrix)*vec3(fine.g,broad.r,fine.b)*(.075+.13*cliff+.08*cover));
   `)
 }

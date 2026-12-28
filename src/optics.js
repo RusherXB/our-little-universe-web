@@ -107,7 +107,8 @@ const pondTest = (p) =>
 
 export const optics = /*glsl*/ `
 uniform mat4 unproject;
-uniform vec3 eye;
+uniform vec3 eye,airColor,solarRay;
+uniform float hazeGain;
 uniform vec2 sunScreen,px;
 uniform float time,shafts,quality,aerial,shaftLight,causticsGain;
 uniform sampler2D depthMap,cells,weather,lamps,bathymetry;
@@ -252,9 +253,15 @@ vec3 atmosphere(vec3 c,vec3 p,float scatter){
         c+=(1.-smoothstep(184.,235.,range))*(1.-day)*warmFill*.36;
       }
     }
-    float cloud=texture2D(weather,receiver.xz*.0062+vec2(.0031,.001)*time).r;
-    c*=1.-vec3(.055,.058,.062)*day*smoothstep(.42,.68,cloud)*(1.-smoothstep(165.,235.,range));
+    vec2 deck=receiver.xz/360.+solarRay.xz*(1.-receiver.y/360.)/(max(0.,solarRay.y)+.076);
+    float cloud=texture2D(weather,deck*vec2(.11,.156)+vec2(.00135,.00045)*time).r;
+    c*=1.-vec3(.155,.133,.097)*smoothstep(.06,.28,solarRay.y)*smoothstep(.45,.61,cloud)*(1.-smoothstep(165.,235.,range));
   }
+  // Low valley haze separates distant tree lines without veiling the foreground.
+  float layer=1.-smoothstep(12.,106.,max(eye.y,p.y));
+  float haze=.105*smoothstep(22.,175.,range)+.14*smoothstep(92.,525.,range);
+  c=mix(c,airColor,min(.42,haze*hazeGain)*(.55+.45*layer)*(1.-smoothstep(.0,.5,aerial))
+    *(1.-step(.999999,texture2D(depthMap,v).r)));
   if(shaftLight>0.){
     vec2 direction=(v-sunScreen)*vec2(px.y/px.x,1.);
     float volume=smoothstep(.3,6.,range)*(1.-smoothstep(180.,680.,range));

@@ -26,7 +26,7 @@ export function microEffects(land,sites,sky){
         pigment=tint;
         angle=diameter<0.?clock*3.+position.x:0.;
         vec4 v=modelViewMatrix*vec4(position,1.);
-        gl_PointSize=clamp(abs(diameter)*750./max(.2,-v.z),1.,96.);
+        gl_PointSize=clamp(abs(diameter)*399.*projectionMatrix[1][1]/max(.2,-v.z),1.,96.);
         gl_Position=projectionMatrix*v;
       }`,
     fragmentShader:`
@@ -37,6 +37,8 @@ export function microEffects(land,sites,sky){
         if(angle!=0.){
           q=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*q;
           q.y*=1.8+.7*sin(angle);
+          q.y+=.30*(q.x*q.x-.25);
+          q.x*=1.+.19*q.y;
         }
         float r=dot(q,q);
         if(r>1.)discard;

@@ -67,6 +67,8 @@ export function createFilm(renderer, sky, contacts) {
     projectionScale: { value: 1 },
     horizonBlur: filmUniforms.horizonBlur,
     dusk: sky.uniforms.dusk,
+    airColor: sky.uniforms.airColor, solarRay: sky.uniforms.solar,
+    hazeGain: sky.uniforms.fogDensityMult,
     quality: { value: 0 },
     causticsGain: filmUniforms.causticsGain,
     weather: sky.uniforms.weather,
@@ -154,7 +156,7 @@ export function createFilm(renderer, sky, contacts) {
     float linearZ(vec2 uv){return viewZ(textureLod(depthMap,uv,0.).r);}
     float rearCoC(float z){
       float focus=subjectDepth>0.?subjectDepth:min(45.,linearZ(vec2(.5)));
-      float edge=focus+max(.15,.06*focus);
+      float edge=focus+max(.24,.105*focus);
       return smoothstep(0.,.72,1.-edge/z);
     }`
   const focusUniforms = {planes:lens.planes,aperture:lens.aperture,subjectDepth:lens.subjectDepth,
@@ -180,7 +182,7 @@ export function createFilm(renderer, sky, contacts) {
       vec4 sum=texture2D(rear,v);
       if(sum.a<.005){gl_FragColor=vec4(0.);return;}
       float center=sum.a;
-      float radius=aperture*min(1.,center*1.15)*.035/px.y;
+      float radius=aperture*min(1.,center*1.15)*.026/px.y;
       vec2 dir=vec2(1.,0.);
       for(int i=0;i<64;i++){
         float r=sqrt((float(i)+.5)/64.);
@@ -318,12 +320,12 @@ export function createFilm(renderer, sky, contacts) {
     if(cut)lens.previousVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     lens.aoSamples.value = contacts.quality.aoSamples
     lens.projectionScale.value = .5*camera.projectionMatrix.elements[5]
-    sun.copy(sky.uniforms.solar.value).multiplyScalar(350).add(camera.position).project(camera)
+    sun.copy(sky.uniforms.solar.value).multiplyScalar(Math.min(350,camera.far*.8)).add(camera.position).project(camera)
     lens.sunScreen.value.set(0.5 + 0.5 * sun.x, 0.5 + 0.5 * sun.y)
     lens.shaftLight.value =
       !enclosed && sun.z < 1 && sun.z > -1 && sky.uniforms.aerial.value < .5
         ? day * (.48 + .35 * sky.uniforms.dusk.value) * filmUniforms.sunShafts.value
-          * sky.uniforms.sunIntensityMult.value * (1 - T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),.94,1.39))
+          * sky.uniforms.keyStrength.value * (1 - T.MathUtils.smoothstep(Math.max(Math.abs(sun.x),Math.abs(sun.y)),.94,1.39))
         : 0
     renderer.getDrawingBufferSize(size)
     if (color.width !== size.x || color.height !== size.y) {

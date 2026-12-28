@@ -130,3 +130,26 @@ test('Compaction never drops a visible plant at the parcel boundary between came
     for(const [u,,v] of sites)if(Math.hypot(u-x,v)<104)assert.ok(live.has(u+','+Math.round(v)))
   }
 })
+
+test('Skydome, fog and water share the current linear light across twilight and Studio changes',()=>{
+  const scene=new Scene()
+  const {update,uniforms,sea,sun}=createSky(scene,null,null,()=>-24,[])
+  const water=sea.material.uniforms
+  assert.equal(water.airColor.value,scene.fog.color)
+  assert.equal(water.environmentLight,uniforms.environmentLight)
+  const origin=new Vector3()
+  update(0,.25,origin)
+  const noon=water.environmentLight.value.clone()
+  update(1,.75,origin)
+  const night=water.environmentLight.value
+  assert.ok(night.b>night.r && night.g<noon.g)
+  for(const phase of [.496,.504,.51,.99,0,.01]){
+    update(2,phase,origin)
+    assert.ok(Number.isFinite(water.keyStrength.value))
+    assert.equal(water.keyStrength.value===0,sun.intensity===0)
+  }
+  uniforms.sunIntensityMult.value=0
+  update(3,.25,origin)
+  assert.equal(water.keyStrength.value,0)
+  assert.ok(water.environmentLight.value.r<noon.r)
+})

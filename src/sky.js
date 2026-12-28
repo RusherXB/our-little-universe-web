@@ -52,14 +52,13 @@ function weatherNoise() {
 }
 
 const lighting = /* glsl */ `
-  uniform vec3 solar, lunar, skyTint;
+  uniform vec3 solar, lunar, skyTint, airColor;
   uniform float day, dusk, seconds, aerial, biome, influence;
   uniform float sunIntensityMult, sunWarmth, auroraBoost, skyTintMix;
   uniform sampler2D weather;
   const vec3 peach = vec3(1., .704, .453);
-  const vec3 night = vec3(.165, .234, .405);
   vec3 horizon() {
-    return mix(night, mix(vec3(.83,.93,.99),peach,dusk), day);
+    return sRGBTransferOETF(vec4(airColor,1.)).rgb;
   }
   vec3 gradeSkyMood(vec3 col) {
     vec3 warmTone = mix(vec3(1.), vec3(1.16, .96, .78), clamp(sunWarmth, 0., 1.) * .55);
@@ -139,7 +138,8 @@ function makeSky(uniforms) {
             col+=vec3(.68,.82,1.)*sin(meteor*1.745)*exp(-length(d-normalize(dir+u*tail))*590.)*(1.-u/.17);
           }
           // Project two wind-sheared layers onto the atmosphere.
-          vec2 p = d.xz / (h+.076);
+          // World-anchored cloud deck, also projected onto the land in optics.
+          vec2 p = cameraPosition.xz/360. + d.xz * max(.12,1.-cameraPosition.y/360.) / (h+.076);
           vec2 drift = vec2(seconds*.00135,seconds*.00045);
           vec2 uv = p*vec2(.11,.156) + drift;
           float a = texture2D(weather,uv).r;
@@ -149,12 +149,13 @@ function makeSky(uniforms) {
           float veil = texture2D(weather,uv*vec2(.65,2.23)-drift*1.68+.17*a).r;
           col = mix(col,mix(vec3(.21,.28,.48),mix(vec3(.90,.95,1.),peach,dusk),day),
             .31*smoothstep(.44,.68,veil)*smoothstep(.035,.27,h));
-          float cloud = smoothstep(.431,.462,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
+          float cloud = smoothstep(.46,.526,density) * smoothstep(.04,.155,h) * smoothstep(.029,.19,ds);
           float edge = smoothstep(.453,.598,density);
-          float lower = texture2D(weather,uv*1.053-drift*.053).r;
-          float bright = clamp(.94-edge+max(0.,a-lower)*5.4,0.,1.);
-          vec3 clouds = mix(vec3(.42,.54,.84),vec3(1.56,1.49,1.32),smoothstep(.27,.51,bright));
-          clouds = mix(clouds,mix(vec3(.615,.376,.502),vec3(1.,.757,.542),bright),dusk);
+          vec2 lightSlope = solar.xz * .021;
+          float lower = texture2D(weather,uv+lightSlope+vec2(.0,.009)).r;
+          float bright = clamp(.86-.61*edge+2.8*(a-lower)+.19*(detail-.5),0.,1.);
+          vec3 clouds = mix(vec3(.48,.64,.84),vec3(1.09,1.075,1.03),smoothstep(.08,.88,bright));
+          clouds = mix(clouds,mix(vec3(.51,.37,.56),vec3(1.12,.81,.55),bright),dusk);
           clouds = mix(vec3(.078,.113,.246),clouds,day);
           float lining=(1.-edge)*pow(facing,5.)*.46;
           clouds+=vec3(.33,.49,.84)*(1.-day)*exp(-dm*5.)*(1.-edge);
@@ -187,7 +188,7 @@ function makeSky(uniforms) {
           float maria = texture2D(weather,(d.xy-lunar.xy)*6.8+.501).r;
           vec3 disk = vec3(1.13,1.19,1.28)-vec3(.129,.115,.093)*smoothstep(.404,.646,maria);
           col = mix(col,disk,(1.-smoothstep(.029,.0305,dm))*(1.-smoothstep(.37,1.,day)));
-          col = gradeSkyMood(col);
+          col = mix(horizon(),gradeSkyMood(col),smoothstep(.0,.095,h));
           gl_FragColor = sRGBTransferEOTF(vec4(max(col,0.),1.));
           #include <colorspace_fragment>
         }
@@ -281,8 +282,12 @@ function makeArchipelago(uniforms) {
 }
 
 export function createSky(scene, renderer, camera, height, ponds) {
+  scene.fog = new THREE.Fog(0xbfe8ff, 220, 1300)
   const uniforms = {
     weather: { value: weatherNoise() },
+    airColor: { value: scene.fog.color },
+    environmentLight: { value: new THREE.Color() },
+    keyStrength: { value: 1 },
     biome: { value: 0 }, influence:{value:1},
     icePool: { value: new THREE.Vector2() },
     seconds: { value: 0 },
@@ -327,16 +332,15 @@ export function createSky(scene, renderer, camera, height, ponds) {
     shadow.normalBias=.011+.44*texel
   }
   fitShadow(contacts.quality)
-  scene.fog = new THREE.Fog(0xbfe8ff, 220, 1300)
   scene.add(sky, hills, hemi, sun, sun.target)
   const sunColor = color(0xffcd86),
     skyColor = color(0xbacff6)
-  const fogColor = color(0xffe2c9),
+  const fogColor = color(0xffbb91),
     groundColor = color(0xdcb795)
   const axisU=new THREE.Vector3(),axisV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
-  const midnight=color(0x85b2eb),bounce=color(0x625586),nightFog=color(0x1c2f59)
+  const midnight=color(0x85b2eb),bounce=color(0x625586),nightFog=color(0x293d68)
   const warmSunTint=color(0xffaa55),coolSunTint=color(0x9fd4ff)
-  const axes=[axisU,axisV]
+  const axes=[axisU,axisV], directTint=new THREE.Color()
   let azureClarity=0
   function update(time, phase, playerPosition, aerial = 0) {
     const resolution=contacts.quality.shadow,shadowSpan=contacts.drawShadows??contacts.quality.shadowSpan
@@ -365,7 +369,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
 
     const key = solar.y > -0.025 ? solar : lunar
     sun.position.copy(key)
-    sun.position.y = Math.max(0.285, sun.position.y)
+    sun.position.y = Math.max(0.135, sun.position.y)
     sun.position.normalize()
     // Quantize translation in the two axes of the light's orthographic view.
     axisU.crossVectors(up,sun.position).normalize()
@@ -378,7 +382,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
     }
     sun.position.multiplyScalar(135).add(target)
     sun.color.set(0xffefd6).lerp(sunColor, dusk)
-    sun.intensity = (2.72 + dusk * 0.49) * smoothstep(solar.y, -0.025, 0.107)
+    sun.intensity = (2.88 + dusk * 0.31) * smoothstep(solar.y, -0.025, 0.107)
     if (key === lunar) {
       sun.color.set(0x7faef8)
       sun.intensity = 1.05 * smoothstep(lunar.y, 0.01, 0.096)
@@ -395,7 +399,7 @@ export function createSky(scene, renderer, camera, height, ponds) {
       .set(0xc9bf99)
       .lerp(groundColor, dusk)
       .lerp(bounce, 1 - day)
-    hemi.intensity = lerp(0.81, 2.42, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
+    hemi.intensity = lerp(0.85, 2.32, day) * lerp(1, uniforms.sunIntensityMult.value, 0.45)
     scene.fog.color
       .set(0xbfe8ff)
       .lerp(fogColor, dusk)
@@ -407,6 +411,10 @@ export function createSky(scene, renderer, camera, height, ponds) {
     }
     if (warmth > 0) scene.fog.color.lerp(warmSunTint, Math.min(1, warmth) * 0.22)
     else if (warmth < 0) scene.fog.color.lerp(coolSunTint, Math.min(1, -warmth) * 0.22)
+    // Linear light shared by unlit vegetation, spray, foam and water.
+    uniforms.keyStrength.value = sun.intensity / (key === lunar ? 1.05 : 3.0)
+    uniforms.environmentLight.value.copy(hemi.color).multiplyScalar(hemi.intensity * .29)
+      .add(directTint.copy(sun.color).multiplyScalar(sun.intensity * .18))
     return day
   }
   return { update, sun, sky, sea, uniforms, seaLevelOnly: ponds?.length === 0 }

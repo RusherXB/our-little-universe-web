@@ -73,18 +73,18 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     normals.push(0,1,0)
     colors.push(c.r,c.g,c.b)
   }
-  const base=new T.Color(palette.grassBase ?? 0x528041), tip=new T.Color(palette.grassTip ?? 0xbdd769)
+  const base=new T.Color(palette.grassBase ?? 0x528041), tip=new T.Color(palette.grassTip ?? 0xa9cf73)
   const cream=new T.Color(0xfffbee), amber=new T.Color(0xecaf42)
   for (let j=0;j<(bloom?1:5);j++){
-    const a=j*2.4, x=cos(a), z=sin(a),r=bloom?0:.045*j, w=bloom?.018:.039
+    const a=j*2.4, x=cos(a), z=sin(a),r=bloom?0:.045*j, w=bloom?.018:.029
     const k=positions.length/3
     vertex(x*r+w*z,-.068,z*r-w*x,base)
     vertex(x*r-w*z,-.068,z*r+w*x,base)
     if(!bloom){
       // A broad shoulder and curved, off-centre tip on the lavender sedges.
       const h=.164+.041*sin(j*5), bend=.065+.036*cos(j)
-      vertex(x*r*1.31+.63*w*z,h*.85,z*r*1.31-.63*w*x,tip)
-      vertex(x*r*1.31-.63*w*z,h*.85,z*r*1.31+.63*w*x,tip)
+      vertex(x*r*1.31+.63*w*z,h*.63,z*r*1.31-.63*w*x,tip)
+      vertex(x*r*1.31-.63*w*z,h*.63,z*r*1.31+.63*w*x,tip)
       vertex(x*(r*1.63+bend),h,z*(r*1.63+bend),tip)
       indices.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)
     }else{
@@ -121,7 +121,17 @@ export function gardenMesh(scene, sky, points, bloom, palette) {
     vec3 anchor = (modelMatrix*instanceMatrix[3]).xyz;
     float phase = dot(anchor.xz,vec2(.82,.36))-1.9*seconds;
     float flex = max(position.y,0.);
-    transformed.xz += flex * vec2(.24,.13)*sin(phase+.63*sin(.4*phase+anchor.z));
+    // Two joint bend with a pinned root and a lagging flexible tip.
+    float hinge=max(0.,flex-.085);
+    // Transform world wind into each rotated tuft's rest frame.
+    vec2 wind=normalize((vec3(.88,0.,.47)*mat3(instanceMatrix)).xz);
+    float gust=sin(phase+.63*sin(.4*phase+anchor.z));
+    float angle=.23*gust;
+    float tipAngle=angle+.34*sin(phase+.72);
+    float rotation=flex>.085?tipAngle:angle;
+    float lateral=dot(position.xz,wind)*smoothstep(.0,.085,flex);
+    transformed.xz+=wind*((flex-hinge)*sin(angle)+hinge*sin(tipAngle)+lateral*(cos(rotation)-1.));
+    transformed.y+=(flex-hinge)*(cos(angle)-1.)+hinge*(cos(tipAngle)-1.)-lateral*sin(rotation);
     transformed += flex * (bendAt(anchor)*mat3(instanceMatrix));
     float edge=pow(max(dot(normalize(anchor-cameraPosition),solar),0.),4.);
     leafLight=vec2(flex,edge*(1.14+.12*sin(phase*2.1)));

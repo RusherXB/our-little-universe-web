@@ -13,9 +13,9 @@ export function decorateSeaArch(mat) {
 
 const waterColor = /* glsl */ `
   uniform float day, seconds;
-  uniform vec3 solar;
+  uniform vec3 solar, environmentLight;
   vec3 lightWater(vec3 c) {
-    return c * mix(vec3(.19,.30,.58), vec3(1.), day);
+    return c * environmentLight;
   }
 `
 const output = /* glsl */ `
@@ -239,7 +239,7 @@ export function spray(scene, anchors, uniforms, beach = false) {
         ${beach ? 'visibility *= smoothstep(.01,.93,sin(seconds*1.51+position.x*.54));' : ''}
         vec4 mv = modelViewMatrix * vec4(p,1.);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = min(157.,mix(42.,940.+640.*t,mist)/max(1.,-mv.z));
+        gl_PointSize = min(157.,projectionMatrix[1][1]*mix(23.,520.+360.*t,mist)/max(1.,-mv.z));
       }`,
     fragmentShader:
       waterColor +
@@ -247,7 +247,10 @@ export function spray(scene, anchors, uniforms, beach = false) {
       varying float mist, visibility;
       void main(){
         float d = distance(gl_PointCoord,vec2(.5))*2.;
-        float alpha = (1.-smoothstep(.0,.99,d))*visibility;
+        vec2 q=gl_PointCoord-.5;
+        float swirl=sin(seconds*2.7+q.y*11.)*cos(q.x*14.-seconds*1.8);
+        float alpha = (1.-smoothstep(.0,.99,d+.11*mist*swirl))*visibility;
+        if(alpha<.002)discard;
         gl_FragColor = vec4(lightWater(vec3(.85,.96,1.)),alpha);
       ` +
       output
@@ -301,6 +304,7 @@ export function splashRings(scene, anchors, uniforms) {
 export function createWaterscape(scene, height) {
   const sky = scene.getObjectByName('StraitWater')?.material.uniforms
   const uniforms = {
+    environmentLight: sky?.environmentLight || { value: new T.Color() },
     weather: sky?.weather || { value: null },
     solar: sky?.solar || { value: vec(0.2, 0.8, 0.4) },
     day: { value: 1 },

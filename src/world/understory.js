@@ -22,7 +22,7 @@ export function understory(root,sky,bed,routes,plots){
   g.setAttribute('origin',origin)
   const focus={value:new T.Vector2()}
   const mat=new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms:{focus,plots:{value:plots},bed:{value:bed},paths:{value:routes},radius:floraRadius,clock:sky.uniforms.seconds,day:sky.uniforms.day},
+    side:T.DoubleSide,uniforms:{focus,plots:{value:plots},bed:{value:bed},paths:{value:routes},radius:floraRadius,clock:sky.uniforms.seconds,environmentLight:sky.uniforms.environmentLight},
     vertexShader:`
       uniform sampler2D bed,paths,plots;
       uniform vec2 focus;
@@ -58,9 +58,9 @@ export function understory(root,sky,bed,routes,plots){
       }`,
     fragmentShader:`
       varying vec3 hue;
-      uniform float day;
+      uniform vec3 environmentLight;
       void main(){
-        gl_FragColor=vec4(hue*(.13+day*.97),1.);
+        gl_FragColor=vec4(hue*environmentLight,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

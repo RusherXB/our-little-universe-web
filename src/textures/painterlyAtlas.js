@@ -41,8 +41,8 @@ export function painterlyAtlas(){
       }else if(layer===1){
         const brush=sin(56*a-19*b+3*swirl+2*cos(13*b))
         const clover=clamp((sin(17*a+swirl)*cos(14*b)+.22*sin(38*a+22*b)-.74)*6)
-        h+=.07*brush+.09*clover
-        l+=.12*brush+.11*clover+.04*sin(24*b+swirl)
+        h+=.035*brush+.09*clover
+        l+=.055*brush+.11*clover+.026*sin(24*b+swirl)
         r=.74+.21*clover;g=1.11;blue=.76
         ao=.91+.08*brush
       }else if(layer===3){

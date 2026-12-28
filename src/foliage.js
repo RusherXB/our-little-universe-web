@@ -91,11 +91,12 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
     `
   }
 
+  const leafCutoff = .45
   function makeDepthMaterial(map, macroSway, rippleSway) {
     const depthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       map,
-      alphaTest: 0.45,
+      alphaTest: leafCutoff,
       side: THREE.DoubleSide
     })
     depthMat.customProgramCacheKey = () => `leaf-depth/${macroSway}/${rippleSway}`
@@ -112,7 +113,7 @@ export function createFoliageMaterials(timeUniform, skyUniforms) {
     if (map) map.anisotropy = 4
     const mat = new THREE.MeshLambertMaterial({
       map,
-      alphaTest: 0.45,
+      alphaTest: leafCutoff,
       transparent: false,
       side: THREE.DoubleSide,
       vertexColors: true
